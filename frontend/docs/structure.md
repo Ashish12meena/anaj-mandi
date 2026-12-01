@@ -24,6 +24,9 @@ frontend/
     │   ├── feedback/          EmptyState, CancelRecordDialog (reason required)
     │   └── navigation/        nav.ts (menu groups), Sidebar, Topbar (firm switcher, language, user)
     ├── features/              One folder per area of the app
+    │   ├── auth/              AuthLayout (+ RequireAuth / GuestOnly / NewAccountOnly guards),
+    │   │                      LoginPage, RegisterPage, ForgotPasswordPage, CreateFirmPage;
+    │   │                      components/OtpStep, PasswordInput. Design phase: mocks/authStore
     │   ├── dashboard/         DashboardPage
     │   ├── purchases/         PurchasesPage (register), NewPurchasePage, PurchaseDetailPage (bill)
     │   │   ├── calculation/   purchaseCalculation.ts (+ tests) - preview per PRD 9.4;

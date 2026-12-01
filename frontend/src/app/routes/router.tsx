@@ -1,5 +1,9 @@
 import { createBrowserRouter } from 'react-router'
-import { AppLayout } from '@/app/layouts/AppLayout'
+import { AuthLayout, GuestOnly, NewAccountOnly, RequireAuth } from '@/features/auth/AuthLayout'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { RegisterPage } from '@/features/auth/RegisterPage'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { CreateFirmPage } from '@/features/auth/CreateFirmPage'
 import { plannedItems } from '@/components/navigation/nav'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { PurchasesPage } from '@/features/purchases/PurchasesPage'
@@ -35,10 +39,27 @@ import { NotFoundPage, PlannedPage } from '@/features/planned/PlannedPage'
 /**
  * Feature routes (guideline 4.1). Every route can be refreshed / deep-linked.
  * Large screens become lazy routes when the bundle grows (Tech Stack 5).
+ *
+ * Sign-in (PRD 4.1-4.2): log in / sign up / reset password for visitors; create firm right after
+ * sign-up; everything else needs a signed-in user (RequireAuth renders the app shell).
  */
 export const router = createBrowserRouter([
   {
-    element: <AppLayout />,
+    element: <AuthLayout />,
+    children: [
+      {
+        element: <GuestOnly />,
+        children: [
+          { path: '/login', element: <LoginPage /> },
+          { path: '/register', element: <RegisterPage /> },
+          { path: '/forgot-password', element: <ForgotPasswordPage /> },
+        ],
+      },
+      { element: <NewAccountOnly />, children: [{ path: '/create-firm', element: <CreateFirmPage /> }] },
+    ],
+  },
+  {
+    element: <RequireAuth />,
     children: [
       { path: '/', element: <DashboardPage /> },
       { path: '/purchases', element: <PurchasesPage /> },

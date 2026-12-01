@@ -52,6 +52,109 @@
     "designPreview": "Design preview · sample data",
     "booksLocked": "Books locked up to {{date}}"
   },
+  "auth": {
+    "tagline": "Purchases, sales, stock and ledgers for your mandi firm, in one place.",
+    "features": {
+      "bills": "Farmer bills calculated with your mandi’s charges, shown step by step",
+      "ledgers": "Farmer, client, cash and bank books that always agree",
+      "stock": "Stock across godowns, in kg and quintal",
+      "language": "Works in English and हिंदी"
+    },
+    "demo": {
+      "title": "Demo account",
+      "body": "Design preview with sample data. Nothing you enter is sent or saved to a server.",
+      "fill": "Fill demo details"
+    },
+    "mobile": "Mobile number",
+    "mobileHelper": "10-digit number, e.g. 98765 43210",
+    "password": "Password",
+    "passwordHelper": "At least 8 characters.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "signedOut": "You have been signed out.",
+    "errors": {
+      "mobileRequired": "Enter your mobile number.",
+      "mobileInvalid": "Enter a valid 10-digit mobile number, e.g. 98765 43210.",
+      "passwordRequired": "Enter a password.",
+      "passwordShort": "Use at least 8 characters.",
+      "nameRequired": "Enter your name.",
+      "firmNameRequired": "Enter the firm name.",
+      "emailInvalid": "Enter a valid email, e.g. name@example.com, or leave it empty.",
+      "pinInvalid": "PIN code has 6 digits, e.g. 141401.",
+      "wrongLogin": "Mobile number or password is incorrect. Check both and try again.",
+      "blocked": "Too many failed attempts. Login is paused for 15 minutes. You can reset your password instead.",
+      "exists": "An account already exists for this mobile number.",
+      "noAccount": "No account is registered with this mobile number.",
+      "otpLength": "Enter the 6-digit code.",
+      "otpWrong": "Incorrect code. {{count}} attempts left.",
+      "otpLocked": "Too many wrong codes. Request a new code."
+    },
+    "login": {
+      "title": "Log in",
+      "description": "Use your mobile number and password.",
+      "submit": "Log in",
+      "forgot": "Forgot password?",
+      "noAccount": "New to Mandi?",
+      "create": "Create an account",
+      "welcome": "Logged in."
+    },
+    "steps": {
+      "stepOf": "Step {{step}} of {{total}}",
+      "details": "Your details",
+      "verify": "Verify mobile",
+      "firm": "Create firm"
+    },
+    "register": {
+      "title": "Create your account",
+      "description": "You will verify your mobile number with a one-time code.",
+      "name": "Your name",
+      "mobileHelper": "Used to log in. One account per mobile number.",
+      "email": "Email",
+      "emailHelper": "Optional. For contact only.",
+      "submit": "Send verification code",
+      "haveAccount": "Already have an account?",
+      "login": "Log in",
+      "loginInstead": "Log in with this number instead",
+      "verified": "Mobile number verified. Your account is active."
+    },
+    "otp": {
+      "title": "Verify your mobile",
+      "description": "Enter the 6-digit code sent by SMS to {{mobile}}.",
+      "changeNumber": "Change number",
+      "demoHint": "Design preview: no SMS is sent. Use code {{code}}.",
+      "code": "Verification code",
+      "helper": "Valid for 10 minutes.",
+      "verify": "Verify",
+      "resend": "Resend code",
+      "resendIn": "Resend code in {{seconds}} s",
+      "resent": "A new code was sent to {{mobile}}."
+    },
+    "forgot": {
+      "title": "Reset password",
+      "description": "We will send a one-time code to your registered mobile number.",
+      "submit": "Send code",
+      "newTitle": "Set a new password",
+      "newDescription": "For {{mobile}}.",
+      "newPassword": "New password",
+      "save": "Save new password",
+      "done": "Password changed. Log in with your new password.",
+      "demoUnchanged": "Code verified. The shared demo account keeps its password, mandi@123.",
+      "back": "Back to log in"
+    },
+    "firm": {
+      "title": "Create your firm",
+      "description": "You will be the owner of this firm. Everything here can be changed later in Firm Settings.",
+      "basics": "Firm details",
+      "namePlaceholder": "e.g. Ramesh Traders",
+      "mandi": "Mandi",
+      "mandiHelper": "Optional. Its standard charges are copied into your firm for you to review.",
+      "mandiDefault": "Skip: use the app default ({{name}})",
+      "addressTitle": "Address and business details",
+      "submit": "Create firm",
+      "created": "{{firm}} created. The preview continues with sample firms and data.",
+      "signOut": "Sign out and finish later"
+    }
+  },
   "common": {
     "loading": "Loading…",
     "cancel": "Cancel",
