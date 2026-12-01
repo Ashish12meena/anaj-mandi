@@ -75,8 +75,8 @@ function FarmerRow({ farmer }: { farmer: ReturnType<typeof useFarmers>[number] }
   const { t } = useTranslation()
   return (
     <Tr>
-      <Td className="font-medium"><Link to={`/farmers/${farmer.id}`} className="text-primary hover:underline">{farmer.name}</Link></Td>
-      <Td>{farmer.village}</Td>
+      <Td primary className="font-medium"><Link to={`/farmers/${farmer.id}`} className="text-primary hover:underline">{farmer.name}</Link></Td>
+      <Td primary>{farmer.village}</Td>
       <Td className="tabular whitespace-nowrap">{farmer.mobile}</Td>
       <Td numeric><BalanceCell value={farmer.balance} words={{ positive: t('farmers.owes'), negative: t('farmers.advance'), settled: t('farmers.settled') }} /></Td>
       <Td className="whitespace-nowrap">{formatDate(farmer.lastActivity)}</Td>

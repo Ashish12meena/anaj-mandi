@@ -19,10 +19,10 @@ const buttonVariants = cva(
         link: 'h-auto px-0 text-primary underline-offset-4 hover:underline',
       },
       size: {
-        md: 'h-10 px-4 text-sm',        // standard 40px
-        sm: 'h-9 px-3 text-sm',         // compact 36px
-        icon: 'size-10',
-        'icon-sm': 'size-9',
+        md: 'h-10 px-4 text-sm max-md:h-11',        // standard 40px; 44px touch target on phones
+        sm: 'h-9 px-3 text-sm max-md:h-10',         // compact 36px; 40px on phones
+        icon: 'size-10 max-md:size-11',
+        'icon-sm': 'size-9 max-md:size-10',
       },
     },
     defaultVariants: { variant: 'primary', size: 'md' },

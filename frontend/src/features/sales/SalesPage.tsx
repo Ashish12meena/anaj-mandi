@@ -8,6 +8,7 @@ import { Panel } from '@/components/ui/panel'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/forms/field'
+import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { DocumentStatusBadge, PaymentStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -71,15 +72,17 @@ export function SalesPage() {
       />
 
       <Panel>
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
+        <FilterPanel className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7" activeCount={FILTER_KEYS.filter((k) => f[k]).length} onClear={() => setParams({}, { replace: true })}>
           <Field label={t('common.from')}><Input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className="h-9" /></Field>
           <Field label={t('common.to')}><Input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
-          <Field label={t('sales.filters.client')}>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-              <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('sales.filters.clientPlaceholder')} className="h-9 pl-9" />
-            </div>
-          </Field>
+          <FilterPrimary>
+            <Field label={t('sales.filters.client')}>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
+                <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('sales.filters.clientPlaceholder')} className="h-9 pl-9" />
+              </div>
+            </Field>
+          </FilterPrimary>
           <Field label={t('sales.filters.crop')}>
             <Select value={f.crop} onChange={(e) => set('crop', e.target.value)} className="h-9">
               <option value="">{t('common.all')}</option>
@@ -104,7 +107,7 @@ export function SalesPage() {
               {(['unpaid', 'partially_paid', 'paid'] as const).map((s) => <option key={s} value={s}>{t(`status.receipt.${s}`)}</option>)}
             </Select>
           </Field>
-        </div>
+        </FilterPanel>
 
         {rows.length === 0 ? (
           <EmptyState
@@ -123,9 +126,9 @@ export function SalesPage() {
                 <Th>{t('sales.columns.client')}</Th>
                 <Th>{t('sales.columns.crop')}</Th>
                 <Th numeric>{t('sales.columns.quantity')}</Th>
-                <Th numeric>{t('sales.columns.rate')}</Th>
-                <Th numeric>{t('sales.columns.gross')}</Th>
-                <Th numeric>{t('sales.columns.deductions')}</Th>
+                <Th numeric optional>{t('sales.columns.rate')}</Th>
+                <Th numeric optional>{t('sales.columns.gross')}</Th>
+                <Th numeric optional>{t('sales.columns.deductions')}</Th>
                 <Th numeric>{t('sales.columns.receivable')}</Th>
                 <Th>{t('sales.columns.payment')}</Th>
                 <Th numeric>{t('sales.columns.margin')}</Th>
@@ -139,7 +142,7 @@ export function SalesPage() {
                 return (
                   <Tr key={s.id} className={cancelled ? 'text-ink-secondary [&_td]:text-ink-secondary' : undefined}>
                     <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
-                    <Td className="whitespace-nowrap">
+                    <Td primary className="whitespace-nowrap">
                       <span className="flex flex-col items-start gap-1">
                         <Link to={`/sales/${s.id}`} className={cn('font-medium text-primary hover:underline', cancelled && 'line-through')}>
                           {s.saleNo ?? t('sales.noBillYet')}
@@ -147,18 +150,18 @@ export function SalesPage() {
                         {s.status !== 'confirmed' && <DocumentStatusBadge status={s.status} />}
                       </span>
                     </Td>
-                    <Td className="min-w-32">{clientName(s.clientId)}</Td>
+                    <Td primary className="min-w-32">{clientName(s.clientId)}</Td>
                     <Td>{pickName(crop, i18n.language)}</Td>
                     <Td numeric>{formatQtl(s.quantity, t('common.qtl'))}</Td>
-                    <Td numeric>{formatRate(s.rate)}{t('common.perQtl')}</Td>
-                    <Td numeric>{formatRupees(s.grossAmount)}</Td>
-                    <Td numeric>{formatRupees(s.invoiceDeductions)}</Td>
+                    <Td optional numeric>{formatRate(s.rate)}{t('common.perQtl')}</Td>
+                    <Td optional numeric>{formatRupees(s.grossAmount)}</Td>
+                    <Td optional numeric>{formatRupees(s.invoiceDeductions)}</Td>
                     <Td numeric className="font-semibold">{formatRupees(s.netReceivable)}</Td>
                     <Td>{s.status === 'confirmed' ? <PaymentStatusBadge status={s.paymentStatus} receipt /> : <span aria-hidden="true">–</span>}</Td>
                     <Td numeric className={cn(s.status === 'confirmed' && s.margin.isNegative() && 'text-danger')}>
                       {s.status === 'confirmed' ? formatRupees(s.margin) : <span aria-hidden="true">–</span>}
                     </Td>
-                    <Td className="w-10">
+                    <Td actions className="w-10">
                       <DropdownMenu>
                         <DropdownMenuTrigger className="flex size-9 items-center justify-center rounded-md hover:bg-surface-muted" aria-label={`${t('common.actions')} ${s.saleNo ?? ''}`}>
                           <MoreHorizontal className="size-4" aria-hidden="true" />

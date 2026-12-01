@@ -43,7 +43,7 @@ export function UsersPage() {
           <TBody>
             {members.map((m) => (
               <Tr key={m.id} className={m.status === 'deactivated' ? '[&_td]:text-ink-secondary' : undefined}>
-                <Td className="font-medium">{m.name}{m.you && <span className="ml-2 text-xs font-normal text-ink-secondary">{t('users.you')}</span>}</Td>
+                <Td primary className="font-medium">{m.name}{m.you && <span className="ml-2 text-xs font-normal text-ink-secondary">{t('users.you')}</span>}</Td>
                 <Td className="tabular whitespace-nowrap">{m.mobile}</Td>
                 <Td>{m.role === 'owner' ? <Badge tone="primary"><ShieldCheck className="size-3" aria-hidden="true" />{t('shell.roles.owner')}</Badge> : <Badge tone="neutral">{t('shell.roles.staff')}</Badge>}</Td>
                 <Td><Badge tone={m.status === 'active' ? 'success' : m.status === 'invited' ? 'warning' : 'neutral'}>{t(`users.status.${m.status}`)}</Badge></Td>
@@ -71,7 +71,7 @@ export function UsersPage() {
           <TBody>
             {permissions.map((p) => (
               <Tr key={p.key}>
-                <Td>{t(`users.permissions.${p.key}`)}</Td>
+                <Td primary>{t(`users.permissions.${p.key}`)}</Td>
                 <Td className="text-center"><Yes /></Td>
                 <Td className="text-center">{p.staff ? <Yes /> : <><Minus className="mx-auto size-4 text-ink-secondary" aria-hidden="true" /><span className="sr-only">{t('users.no')}</span></>}</Td>
               </Tr>

@@ -51,3 +51,8 @@ export const navGroups: NavGroup[] = [
 ]
 
 export const plannedItems = navGroups.flatMap((g) => g.items).filter((i) => !i.built)
+
+/** Phones: entry screens (…/new) keep the screen for the form and its own action bar, so no bottom bar. */
+export function hidesBottomNav(pathname: string): boolean {
+  return /\/new$/.test(pathname)
+}

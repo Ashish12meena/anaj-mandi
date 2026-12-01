@@ -5,6 +5,8 @@ React + Vite app (installable PWA) for the Grain Trading & Mandi Firm Management
 | Document | What it covers |
 |---|---|
 | [design-guideline.md](design-guideline.md) | **The authority for design and UX** (decided by the owner, 29 Nov 2026): tokens, shell, components, forms, calculation panels, page specs, states, responsive, accessibility, Definition of Done |
+| [responsive-spec.md](responsive-spec.md) | **Owner's specification for phones and tablets** (1 Dec 2026): priorities, patterns per module, QA checklist |
+| [responsive.md](responsive.md) | What was built against it: audit, decisions per screen, shared patterns (table cards, filter panel, bottom bar, sticky summary), QA report, open items |
 | [setup.md](setup.md) | Install, run, build, test; the Windows drive-letter issue |
 | [structure.md](structure.md) | Folders, routing, data fetching, API client, generated API types |
 | [i18n.md](i18n.md) | English / Hindi: what is translated, what is not, how to add text |
@@ -55,6 +57,7 @@ The screens are designed for the desktop browser with sample data from `src/mock
 | 3 | Sales register, New Sale with stock check and margin, Sale detail with client bill (§8.8–8.9, §8.23). Clients / Mills list and detail with statement (§8.7). Stock with transfer and adjustment, Stock Movements, Godowns (§8.10–8.11) | Built; checked at 1440 px in English and Hindi |
 | 4 | Farmer Payments and Client Receipts: registers and one shared entry screen with oldest-first allocation, advance and balance effects (§8.12–8.13). Expenses with paid/unpaid, automatic charge-line expenses and duplicate block (§8.14). Cash & Bank: account books, transfer, owner add/withdraw, negative-balance warning (§8.15). Record-keeping only: no bank link | Built; checked at 1440 px in English and Hindi |
 | 5 | Reports landing and seven reports with print and CSV export (§8.17). Financial Overview as of any date, both sides agreeing (§8.18). Opening Balances in six steps with summary (§8.16). Firm Settings in sections, Mandis & Charges with effective dates, past versions and standard-charge notice, Crops (§8.19–8.20). Users & Permissions (§8.21). Lock date and closing a year (PRD 20.4). Audit log (§8.22) | Built; checked at 1440 px in English and Hindi |
+| 6 | **Phones and tablets** ([responsive.md](responsive.md)): no page scrolls sideways at 320–1280 px; tables become cards on phones; Filters button; bottom bar (Home, Purchases, Sales, Farmers, Menu); sticky Net payable bar on New Purchase / New Sale; 44 px touch targets | Built 1 Dec 2026; checked at 320, 360, 390, 430, 768, 820, 1024, 1280 px |
 
 **Changes from the owner's review**
 

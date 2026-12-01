@@ -106,7 +106,7 @@ export function LockDatePage() {
               <Tr key={h.at}>
                 <Td className="whitespace-nowrap">{formatDate(h.at.slice(0, 10))} {h.at.slice(11, 16)}</Td>
                 <Td>{h.user}</Td>
-                <Td>{t('lock.changed', { from: h.from ? formatDate(h.from) : t('lock.notSet'), to: formatDate(h.to) })}</Td>
+                <Td primary>{t('lock.changed', { from: h.from ? formatDate(h.from) : t('lock.notSet'), to: formatDate(h.to) })}</Td>
                 <Td>{h.reason || '–'}</Td>
               </Tr>
             ))}

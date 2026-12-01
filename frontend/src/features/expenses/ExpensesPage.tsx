@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Field } from '@/components/forms/field'
+import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { formatDate, formatRupees } from '@/utils/format'
@@ -64,7 +65,7 @@ export function ExpensesPage() {
       </div>
 
       <Panel>
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        <FilterPanel className="sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6" activeCount={FILTER_KEYS.filter((k) => f[k]).length} onClear={() => setParams({}, { replace: true })}>
           <Field label={t('common.from')}><Input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className="h-9" /></Field>
           <Field label={t('common.to')}><Input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
           <Field label={t('expenses.filters.category')}>
@@ -73,12 +74,14 @@ export function ExpensesPage() {
               {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{t(`expenseCategory.${c}`)}</option>)}
             </Select>
           </Field>
-          <Field label={t('expenses.filters.payee')}>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-              <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('expenses.filters.payeePlaceholder')} className="h-9 pl-9" />
-            </div>
-          </Field>
+          <FilterPrimary>
+            <Field label={t('expenses.filters.payee')}>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
+                <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('expenses.filters.payeePlaceholder')} className="h-9 pl-9" />
+              </div>
+            </Field>
+          </FilterPrimary>
           <Field label={t('expenses.filters.status')}>
             <Select value={f.status} onChange={(e) => set('status', e.target.value)} className="h-9">
               <option value="">{t('common.all')}</option>
@@ -92,7 +95,7 @@ export function ExpensesPage() {
               {moneyAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </Select>
           </Field>
-        </div>
+        </FilterPanel>
 
         {rows.length === 0 ? (
           <EmptyState icon={Receipt} message={anyFilter ? t('expenses.noResults') : t('expenses.empty')}
@@ -118,8 +121,8 @@ export function ExpensesPage() {
               {rows.map((e) => (
                 <Tr key={e.id}>
                   <Td className="whitespace-nowrap">{formatDate(e.date)}</Td>
-                  <Td className="whitespace-nowrap font-medium">{e.expenseNo}</Td>
-                  <Td className="whitespace-nowrap">{t(`expenseCategory.${e.category}`)}</Td>
+                  <Td primary className="whitespace-nowrap font-medium">{e.expenseNo}</Td>
+                  <Td primary className="whitespace-nowrap">{t(`expenseCategory.${e.category}`)}</Td>
                   <Td>
                     {e.payee ?? '–'}
                     {e.description && <span className="block max-w-72 text-xs text-ink-secondary">{e.description}</span>}

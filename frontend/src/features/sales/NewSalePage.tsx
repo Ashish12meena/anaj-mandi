@@ -24,6 +24,7 @@ import { OverrideDialog } from '@/features/purchases/components/OverrideDialog'
 import { OneOffChargeDialog } from '@/features/purchases/components/OneOffChargeDialog'
 import { previewSale, type SaleSettings } from './calculation/saleCalculation'
 import { SaleCalculationPanel } from './components/SaleCalculationPanel'
+import { StickySummaryBar } from '@/components/data-display/StickySummaryBar'
 
 const DECIMAL = /^\d+(\.\d+)?$/
 const NO_CHARGES: SaleSettings = { charges: [] }
@@ -195,6 +196,7 @@ export function NewSalePage() {
         </div>
 
         <SaleCalculationPanel
+          id="sale-calculation"
           preview={preview}
           rate={DECIMAL.test(v.rate) ? v.rate : undefined}
           rateUnit={v.rateUnit}
@@ -213,6 +215,12 @@ export function NewSalePage() {
           }
         />
       </div>
+
+      <StickySummaryBar
+        targetId="sale-calculation"
+        label={t('newSale.calc.receivable')}
+        value={preview.netReceivable ? formatRupees(preview.netReceivable) : '–'}
+      />
 
       <OverrideDialog
         line={overriding}

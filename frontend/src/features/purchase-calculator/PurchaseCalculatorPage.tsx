@@ -94,7 +94,7 @@ export function PurchaseCalculatorPage() {
               </div>
             </fieldset>
 
-            <div className={cn('grid gap-4', v.weightMode === 'bags' ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
+            <div className={cn('grid gap-4', v.weightMode === 'bags' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3')}>
               <Field label={t('newPurchase.fields.bagCount')}>
                 <Input inputMode="numeric" unit={t('common.bags')} value={v.bagCount} onChange={set('bagCount')} autoFocus />
               </Field>

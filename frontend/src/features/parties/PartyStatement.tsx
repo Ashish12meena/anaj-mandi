@@ -76,8 +76,8 @@ export function PartyStatement({ entries, title, firmName, increaseLabel, decrea
           {rows.map(({ entry, balance }, i) => (
             <Tr key={i}>
               <Td className="whitespace-nowrap">{formatDate(entry.date)}</Td>
-              <Td>{entry.label}</Td>
-              <Td className="whitespace-nowrap">{entry.to ? <Link to={entry.to} className="text-primary hover:underline">{entry.ref}</Link> : entry.ref}</Td>
+              <Td primary>{entry.label}</Td>
+              <Td primary className="whitespace-nowrap">{entry.to ? <Link to={entry.to} className="text-primary hover:underline">{entry.ref}</Link> : entry.ref}</Td>
               <Td numeric>{entry.change.gt(0) ? formatRupees(entry.change) : ''}</Td>
               <Td numeric>{entry.change.lt(0) ? formatRupees(entry.change.abs()) : ''}</Td>
               <Td numeric><BalanceCell value={balance} words={words} /></Td>

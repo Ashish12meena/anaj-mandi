@@ -7,6 +7,7 @@ import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Field } from '@/components/forms/field'
+import { FilterPanel } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { pickName } from '@/i18n'
@@ -48,7 +49,7 @@ export function StockMovementsPage() {
       />
 
       <Panel>
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <FilterPanel className="sm:grid-cols-2 lg:grid-cols-5" activeCount={FILTER_KEYS.filter((k) => f[k]).length} onClear={() => setParams({}, { replace: true })}>
           <Field label={t('common.from')}><Input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className="h-9" /></Field>
           <Field label={t('common.to')}><Input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
           <Field label={t('movements.filters.godown')}>
@@ -69,7 +70,7 @@ export function StockMovementsPage() {
               {TYPES.map((x) => <option key={x} value={x}>{t(`movements.types.${x}`)}</option>)}
             </Select>
           </Field>
-        </div>
+        </FilterPanel>
 
         {rows.length === 0 ? (
           <EmptyState icon={History} message={t('movements.noResults')}
@@ -94,8 +95,8 @@ export function StockMovementsPage() {
               {rows.map((m) => (
                 <Tr key={m.id}>
                   <Td className="whitespace-nowrap">{formatDate(m.date)}</Td>
-                  <Td className="whitespace-nowrap">{t(`movements.types.${m.type}`)}</Td>
-                  <Td className="whitespace-nowrap">
+                  <Td primary className="whitespace-nowrap">{t(`movements.types.${m.type}`)}</Td>
+                  <Td primary className="whitespace-nowrap">
                     {m.link ? <Link to={m.link} className="font-medium text-primary hover:underline">{m.ref}</Link> : m.ref}
                   </Td>
                   <Td className="whitespace-nowrap">{godowns.find((g) => g.id === m.godownId)?.name_en}</Td>

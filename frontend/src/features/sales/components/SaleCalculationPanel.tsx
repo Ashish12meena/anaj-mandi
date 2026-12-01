@@ -17,7 +17,8 @@ import type { SalePreview } from '../calculation/saleCalculation'
  * RECEIVABLE -> cost of goods -> firm-paid -> SALE MARGIN -> stock left. "Other party" lines are
  * shown for information with no money effect (PRD 14.3).
  */
-export function SaleCalculationPanel({ preview, rate, rateUnit, avgCostPerKg, optionalRules, actions, onOverride, onToggleRemove, onAdd, onAddOneOff }: {
+export function SaleCalculationPanel({ id, preview, rate, rateUnit, avgCostPerKg, optionalRules, actions, onOverride, onToggleRemove, onAdd, onAddOneOff }: {
+  id?: string
   preview: SalePreview
   rate?: string
   rateUnit: 'per_quintal' | 'per_kg'
@@ -39,7 +40,7 @@ export function SaleCalculationPanel({ preview, rate, rateUnit, avgCostPerKg, op
   const q = preview.quantityKg
 
   return (
-    <Panel className="xl:sticky xl:top-20">
+    <Panel id={id} className="scroll-mt-20 xl:sticky xl:top-20">
       <PanelHeader title={t('newSale.sections.calculation')} description={t('newSale.calc.preview')} />
 
       {!preview.grossAmount || !q ? (
@@ -111,7 +112,7 @@ export function SaleCalculationPanel({ preview, rate, rateUnit, avgCostPerKg, op
         </dl>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4">{actions}</div>
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4 max-sm:[&>button]:flex-1">{actions}</div>
     </Panel>
   )
 }

@@ -42,8 +42,8 @@ export function GodownsPage() {
           return (
             <Panel key={g.id}>
               <PanelBody className="space-y-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
                       {g.name_en}{g.isDefault && <Badge tone="primary">{t('godowns.default')}</Badge>}
                     </h2>
@@ -70,8 +70,8 @@ export function GodownsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3 text-sm">
-                  <Link to={`/stock?godown=${g.id}`} className="font-medium text-primary hover:underline">{t('godowns.viewStock')}</Link>
-                  <Link to={`/stock-movements?godown=${g.id}`} className="font-medium text-primary hover:underline">{t('godowns.viewMovements')}</Link>
+                  <Link to={`/stock?godown=${g.id}`} className="font-medium text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('godowns.viewStock')}</Link>
+                  <Link to={`/stock-movements?godown=${g.id}`} className="font-medium text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('godowns.viewMovements')}</Link>
                   {isOwner && (
                     <span className="ml-auto flex items-center gap-2">
                       {blocked && <span className="text-xs text-ink-secondary">{blocked}</span>}

@@ -18,6 +18,8 @@ export const FarmerPicker = forwardRef<HTMLButtonElement, {
       ref={ref}
       {...props}
       parties={useFarmers()}
+      title={t('farmers.choose')}
+      balanceWords={{ positive: t('farmers.owes'), negative: t('farmers.advance'), settled: t('farmers.settled') }}
       placeholder={t('newPurchase.fields.farmerSearch')}
       noneLabel={t('newPurchase.fields.noFarmer')}
       addLabel={t('newPurchase.fields.addFarmer')}

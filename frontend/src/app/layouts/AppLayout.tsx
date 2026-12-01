@@ -1,9 +1,11 @@
-import { useState } from 'react'
-import { Outlet } from 'react-router'
+import { useState, type CSSProperties } from 'react'
+import { Outlet, useLocation } from 'react-router'
 import * as RadixDialog from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
 import { Sidebar } from '@/components/navigation/Sidebar'
 import { Topbar } from '@/components/navigation/Topbar'
+import { BottomNav } from '@/components/navigation/BottomNav'
+import { hidesBottomNav } from '@/components/navigation/nav'
 import { FirmProvider } from '@/app/providers/FirmProvider'
 import { cn } from '@/utils/cn'
 
@@ -19,12 +21,14 @@ function readCollapsed(): boolean {
 
 /**
  * Guideline 3.1 / 10.2: desktop = sticky sidebar (collapsible) + top bar; below 1024px the
- * sidebar becomes a drawer. Pages render in <main>.
+ * sidebar becomes a drawer. Phones also get a bottom bar for the most-used screens (docs/responsive.md).
+ * Pages render in <main>.
  */
 export function AppLayout() {
   const { t } = useTranslation()
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const { pathname } = useLocation()
 
   const toggle = () => {
     setCollapsed((c) => {
@@ -35,7 +39,7 @@ export function AppLayout() {
 
   return (
     <FirmProvider>
-      <div className="flex min-h-screen bg-canvas">
+      <div className="flex min-h-screen bg-canvas" style={{ '--sidebar-width': collapsed ? '72px' : '240px' } as CSSProperties}>
         <aside className={cn('no-print sticky top-0 hidden h-screen shrink-0 lg:block', collapsed ? 'w-[72px]' : 'w-60')}>
           <Sidebar collapsed={collapsed} onToggle={toggle} />
         </aside>
@@ -52,12 +56,14 @@ export function AppLayout() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar onOpenMenu={() => setDrawerOpen(true)} />
-          <main className="flex-1 px-4 py-6 lg:px-6 print:p-0">
+          {/* Phones: room at the bottom for the bottom bar (or an entry screen's action bar). */}
+          <main className={cn('flex-1 px-4 py-5 md:py-6 lg:px-6 print:p-0', hidesBottomNav(pathname) ? 'max-xl:pb-24' : 'max-md:pb-24')}>
             <div className="mx-auto max-w-[1440px]">
               <Outlet />
             </div>
           </main>
         </div>
+        <BottomNav onOpenMenu={() => setDrawerOpen(true)} />
       </div>
     </FirmProvider>
   )

@@ -3,7 +3,8 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from '@/utils/cn'
 
 const control =
-  'h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-muted ' +
+  // Phones: 44px touch height and 16px text (smaller text makes iPhones zoom in on focus).
+  'h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-muted max-md:h-11 max-md:text-base ' +
   'disabled:cursor-not-allowed disabled:bg-surface-muted aria-[invalid=true]:border-danger'
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & {

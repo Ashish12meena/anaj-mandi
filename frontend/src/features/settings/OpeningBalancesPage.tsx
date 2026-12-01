@@ -65,7 +65,7 @@ export function OpeningBalancesPage() {
         </span>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <nav aria-label={t('opening.title')} className="lg:sticky lg:top-20">
           <ol className="space-y-0.5">
             {SECTIONS.map(({ key, icon: Icon }, i) => (
@@ -89,7 +89,7 @@ export function OpeningBalancesPage() {
                 <TBody>
                   {moneyAccounts.filter((a) => Number(a.openingBalance) > 0).map((a) => (
                     <Tr key={a.id}>
-                      <Td className="font-medium">{a.name}</Td><Td>{t(`cashBank.types.${a.type}`)}</Td>
+                      <Td primary className="font-medium">{a.name}</Td><Td>{t(`cashBank.types.${a.type}`)}</Td>
                       <Td numeric className="font-semibold">{formatRupees(a.openingBalance)}</Td>
                       <Td className="text-right">{cancelButton(a.id)}</Td>
                     </Tr>
@@ -114,7 +114,7 @@ export function OpeningBalancesPage() {
                         const amount = new Decimal(o.amount)
                         return (
                           <Tr key={o.id}>
-                            <Td className="font-medium"><Link to={`/${ns}/${o.partyId}?tab=ledger`} className="text-primary hover:underline">{list.find((p) => p.id === o.partyId)?.name}</Link></Td>
+                            <Td primary className="font-medium"><Link to={`/${ns}/${o.partyId}?tab=ledger`} className="text-primary hover:underline">{list.find((p) => p.id === o.partyId)?.name}</Link></Td>
                             <Td>{o.note}</Td>
                             <Td numeric className="font-semibold">{formatRupees(amount.abs())}</Td>
                             <Td>{amount.isNegative() ? t(`${ns}.advance`) : t(`${ns}.owes`)}</Td>
@@ -139,8 +139,8 @@ export function OpeningBalancesPage() {
                     const blocked = now.lt(o.kg) ? t('opening.stockBlocked') : undefined
                     return (
                       <Tr key={o.id}>
-                        <Td>{godowns.find((g) => g.id === o.godownId)?.name_en}</Td>
-                        <Td>{pickName(crops.find((c) => c.id === o.cropId)!, i18n.language)}</Td>
+                        <Td primary>{godowns.find((g) => g.id === o.godownId)?.name_en}</Td>
+                        <Td primary>{pickName(crops.find((c) => c.id === o.cropId)!, i18n.language)}</Td>
                         <Td numeric>{formatKg(o.kg, t('common.kg'))}</Td>
                         <Td numeric>
                           {formatRupees(o.costPerKg)}

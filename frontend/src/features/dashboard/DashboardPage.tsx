@@ -30,13 +30,13 @@ export function DashboardPage() {
         title={t('dashboard.title')}
         description={t('dashboard.subtitle', { date: formatDate(TODAY), fy: FINANCIAL_YEAR })}
         actions={
-          <>
-            <Link to="/purchases/new" className={buttonVariants()}><Plus aria-hidden="true" />{t('dashboard.quick.newPurchase')}</Link>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&>a]:max-sm:h-auto [&>a]:max-sm:min-h-11 [&>a]:max-sm:justify-start [&>a]:max-sm:whitespace-normal [&>a]:max-sm:py-2 [&>a]:max-sm:text-left">
+            <Link to="/purchases/new" className={cn(buttonVariants(), 'col-span-2 max-sm:justify-center!')}><Plus aria-hidden="true" />{t('dashboard.quick.newPurchase')}</Link>
             <Link to="/sales/new" className={buttonVariants({ variant: 'secondary' })}><Store aria-hidden="true" />{t('dashboard.quick.newSale')}</Link>
             <Link to="/farmer-payments/new" className={buttonVariants({ variant: 'secondary' })}><HandCoins aria-hidden="true" />{t('dashboard.quick.farmerPayment')}</Link>
             <Link to="/client-receipts/new" className={buttonVariants({ variant: 'secondary' })}><Coins aria-hidden="true" />{t('dashboard.quick.clientReceipt')}</Link>
             <Link to="/expenses?new=1" className={buttonVariants({ variant: 'secondary' })}><Receipt aria-hidden="true" />{t('dashboard.quick.expense')}</Link>
-          </>
+          </div>
         }
       />
 
@@ -123,10 +123,10 @@ export function DashboardPage() {
               <Tr key={tx.id}>
                 <Td className="whitespace-nowrap">{formatDate(tx.date)}</Td>
                 <Td><Badge>{t(`dashboard.kinds.${tx.kind}`)}</Badge></Td>
-                <Td className="whitespace-nowrap font-medium">
+                <Td primary className="whitespace-nowrap font-medium">
                   {tx.to ? <Link to={tx.to} className="text-primary hover:underline">{tx.number}</Link> : tx.number}
                 </Td>
-                <Td>{tx.party}</Td>
+                <Td primary>{tx.party}</Td>
                 <Td numeric className="font-medium">{formatRupees(tx.amount)}</Td>
               </Tr>
             ))}
@@ -139,12 +139,12 @@ export function DashboardPage() {
 
 function Kpi({ to, label, value, sub, tone }: { to: string; label: string; value: ReactNode; sub?: ReactNode; tone?: 'warning' }) {
   return (
-    <Link to={to} className="group rounded-lg border border-line bg-surface p-5 hover:border-primary">
+    <Link to={to} className="group rounded-lg border border-line bg-surface p-4 hover:border-primary sm:p-5">
       <span className="flex items-start justify-between gap-2">
         <span className="text-sm text-ink-secondary">{label}</span>
         <ChevronRight className="size-4 text-ink-secondary group-hover:text-primary" aria-hidden="true" />
       </span>
-      <span className={cn('tabular mt-2 block text-kpi font-semibold', tone === 'warning' ? 'text-warning-ink' : 'text-ink')}>{value}</span>
+      <span className={cn('tabular mt-1 block text-2xl font-semibold sm:mt-2 sm:text-kpi', tone === 'warning' ? 'text-warning-ink' : 'text-ink')}>{value}</span>
       {sub && <span className="tabular mt-1 block text-xs text-ink-secondary">{sub}</span>}
     </Link>
   )
@@ -152,5 +152,5 @@ function Kpi({ to, label, value, sub, tone }: { to: string; label: string; value
 
 function RegisterLink({ to }: { to: string }) {
   const { t } = useTranslation()
-  return <Link to={to} className="text-sm font-medium text-primary hover:underline">{t('dashboard.viewRegister')}</Link>
+  return <Link to={to} className="text-sm font-medium text-primary hover:underline max-md:-my-2 max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('dashboard.viewRegister')}</Link>
 }

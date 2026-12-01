@@ -115,15 +115,15 @@ export function StockPage() {
             <TBody>
               {rows.map((r) => (
                 <Tr key={`${r.godownId}|${r.cropId}`}>
-                  <Td>{godowns.find((g) => g.id === r.godownId)?.name_en}</Td>
-                  <Td>{pickName(crops.find((c) => c.id === r.cropId)!, i18n.language)}</Td>
+                  <Td primary>{godowns.find((g) => g.id === r.godownId)?.name_en}</Td>
+                  <Td primary>{pickName(crops.find((c) => c.id === r.cropId)!, i18n.language)}</Td>
                   <Td numeric>
                     <span className="font-semibold">{formatQtl(r.kg, qtl)}</span>
                     <span className="block text-xs text-ink-secondary">{formatKg(r.kg, kg)}</span>
                   </Td>
                   <Td numeric>{formatRupees(r.avgCostPerKg)}</Td>
                   <Td numeric className="font-medium">{formatRupees(r.value)}</Td>
-                  <Td className="whitespace-nowrap text-right">
+                  <Td actions className="whitespace-nowrap text-right">
                     <Link to={`/stock-movements?godown=${r.godownId}&crop=${r.cropId}`} className="text-sm font-medium text-primary hover:underline">{t('stock.movements')}</Link>
                   </Td>
                 </Tr>
@@ -158,8 +158,8 @@ export function StockPage() {
               {waiting.map((p) => (
                 <Tr key={p.id}>
                   <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
-                  <Td className="whitespace-nowrap"><Link to={`/purchases/${p.id}`} className="font-medium text-primary hover:underline">{p.billNo}</Link></Td>
-                  <Td>{farmers.find((f) => f.id === p.farmerId)?.name}</Td>
+                  <Td primary className="whitespace-nowrap"><Link to={`/purchases/${p.id}`} className="font-medium text-primary hover:underline">{p.billNo}</Link></Td>
+                  <Td primary>{farmers.find((f) => f.id === p.farmerId)?.name}</Td>
                   <Td>{godowns.find((g) => g.id === p.godownId)?.name_en}</Td>
                   <Td>{pickName(crops.find((c) => c.id === p.cropId)!, i18n.language)}</Td>
                   <Td numeric>{formatQtl(p.netWeightKg, qtl)}</Td>

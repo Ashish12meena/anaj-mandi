@@ -34,12 +34,12 @@ export function CropsPage() {
           <TBody>
             {cropSettings.map((c) => (
               <Tr key={c.id} className={c.active ? undefined : '[&_td]:text-ink-secondary'}>
-                <Td className="font-medium">{c.name_en}</Td>
+                <Td primary className="font-medium">{c.name_en}</Td>
                 <Td lang="hi">{c.name_hi || <span className="text-ink-secondary">{t('crops.noHindi')}</span>}</Td>
                 <Td>{c.system ? <Badge tone="neutral">{t('crops.system')}</Badge> : <Badge tone="info">{t('crops.firm')}</Badge>}</Td>
                 <Td numeric>{c.bagKg ? `${formatNumber(c.bagKg, 1)} ${t('common.kg')}` : '–'}</Td>
                 <Td>{c.active ? <Badge tone="success">{t('crops.active')}</Badge> : <Badge tone="neutral">{t('crops.inactive')}</Badge>}</Td>
-                <Td className="text-right">
+                <Td actions className="text-right">
                   <Button size="sm" variant="ghost" onClick={() => toast(t('common.notSaved'))}>{c.active ? t('crops.deactivate') : t('crops.activate')}</Button>
                 </Td>
               </Tr>

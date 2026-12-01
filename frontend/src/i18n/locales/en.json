@@ -50,7 +50,15 @@
       "staff": "Staff"
     },
     "designPreview": "Design preview · sample data",
-    "booksLocked": "Books locked up to {{date}}"
+    "booksLocked": "Books locked up to {{date}}",
+    "bottomNav": {
+      "label": "Quick navigation",
+      "home": "Home",
+      "purchases": "Purchases",
+      "sales": "Sales",
+      "farmers": "Farmers",
+      "menu": "Menu"
+    }
   },
   "auth": {
     "tagline": "Purchases, sales, stock and ledgers for your mandi firm, in one place.",
@@ -184,7 +192,10 @@
     "unsavedFirmBody": "This entry has not been saved. Switching firm will discard what you entered.",
     "notSaved": "Design preview: nothing was saved.",
     "bags": "bags",
-    "invalidNumber": "Enter a number, e.g. 100 or 49.5."
+    "invalidNumber": "Enter a number, e.g. 100 or 49.5.",
+    "filters": "Filters",
+    "hideFilters": "Hide filters",
+    "viewCalculation": "See calculation"
   },
   "status": {
     "document": {
@@ -438,7 +449,8 @@
     "duplicateMobile": "{{name}} already has this mobile number. You can still add this farmer.",
     "nameRequired": "Enter the farmer's name.",
     "add": "Add farmer",
-    "added": "{{name}} added. Design preview: not stored."
+    "added": "{{name}} added. Design preview: not stored.",
+    "choose": "Choose farmer"
   },
   "planned": {
     "title": "{{page}}",
@@ -803,7 +815,8 @@
     "settled": "Settled",
     "noResults": "No client matches this search.",
     "newTitle": "Add client",
-    "add": "Add client"
+    "add": "Add client",
+    "choose": "Choose client / mill"
   },
   "clientDetail": {
     "tabs": {

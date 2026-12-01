@@ -65,14 +65,14 @@ export function MandiChargesPage() {
           <TBody>
             {rows.map((r) => (
               <Tr key={r.id} className={cn(r.to && '[&_td]:text-ink-secondary')}>
-                <Td className="font-medium">{r.nameEn}{r.nameHi && <span className="block text-xs font-normal text-ink-secondary">{r.nameHi}</span>}</Td>
+                <Td primary className="font-medium">{r.nameEn}{r.nameHi && <span className="block text-xs font-normal text-ink-secondary">{r.nameHi}</span>}</Td>
                 <Td>{cropName(r.crop)}</Td>
                 <Td className="tabular whitespace-nowrap">{rateText(r, t)}</Td>
                 <Td>{t(`reports.treatments.${r.treatment}`)}</Td>
                 <Td>{r.autoApply ? <Badge tone="primary">{t('mandis.autoYes')}</Badge> : <Badge tone="neutral">{t('mandis.autoNo')}</Badge>}</Td>
                 <Td>{r.expenseCategory ? t(`expenseCategory.${r.expenseCategory}`) : '–'}</Td>
                 <Td className="whitespace-nowrap">{period(r.from, r.to)}{r.to && <Badge tone="neutral" className="ml-2">{t('mandis.closed')}</Badge>}</Td>
-                <Td className="text-right">
+                <Td actions className="text-right">
                   {!r.to && <Button size="sm" variant="ghost" onClick={() => setEditing({ rule: r, appliesTo })}><Pencil aria-hidden="true" />{t('mandis.changeRate')}</Button>}
                 </Td>
               </Tr>
@@ -128,7 +128,7 @@ export function MandiChargesPage() {
               <TBody>
                 {weightRules.map((w) => (
                   <Tr key={w.id} className={cn(w.to && '[&_td]:text-ink-secondary')}>
-                    <Td>{cropName(w.crop)}</Td>
+                    <Td primary>{cropName(w.crop)}</Td>
                     <Td>{t(`mandis.weightBasis.${w.basis}`)}</Td>
                     <Td className="tabular">{w.basis === 'percent' ? `${w.value}%` : `${w.value} ${t('common.kg')}`}</Td>
                     <Td className="whitespace-nowrap">{period(w.from, w.to)}{w.to && <Badge tone="neutral" className="ml-2">{t('mandis.closed')}</Badge>}</Td>
@@ -155,7 +155,7 @@ export function MandiChargesPage() {
               <TBody>
                 {bagWeights.map((b) => (
                   <Tr key={b.cropId}>
-                    <Td>{cropName(b.cropId)}</Td>
+                    <Td primary>{cropName(b.cropId)}</Td>
                     <Td numeric>{formatNumber(b.kg, 1)} {t('common.kg')}</Td>
                     <Td>{t(`mandis.bagSource.${b.source}`)}</Td>
                   </Tr>

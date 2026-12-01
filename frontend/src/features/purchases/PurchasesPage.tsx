@@ -10,6 +10,7 @@ import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Dialog } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/forms/field'
+import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { DocumentStatusBadge, PaymentStatusBadge, StockStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -81,7 +82,7 @@ export function PurchasesPage() {
       />
 
       <Panel>
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
+        <FilterPanel className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8" activeCount={FILTER_KEYS.filter((k) => f[k]).length} onClear={() => setParams({}, { replace: true })}>
           <Field label={t('common.from')}><Input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className="h-9" /></Field>
           <Field label={t('common.to')}><Input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
           <Field label={t('purchases.filters.mandi')}>
@@ -96,12 +97,14 @@ export function PurchasesPage() {
               {crops.map((c) => <option key={c.id} value={c.id}>{pickName(c, i18n.language)}</option>)}
             </Select>
           </Field>
-          <Field label={t('purchases.filters.farmer')}>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-              <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('purchases.filters.farmerPlaceholder')} className="h-9 pl-9" />
-            </div>
-          </Field>
+          <FilterPrimary>
+            <Field label={t('purchases.filters.farmer')}>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
+                <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('purchases.filters.farmerPlaceholder')} className="h-9 pl-9" />
+              </div>
+            </Field>
+          </FilterPrimary>
           <Field label={t('purchases.filters.status')}>
             <Select value={f.status} onChange={(e) => set('status', e.target.value)} className="h-9">
               <option value="">{t('common.all')}</option>
@@ -120,7 +123,7 @@ export function PurchasesPage() {
               {(['not_received', 'partially_received', 'received'] as const).map((s) => <option key={s} value={s}>{t(`status.stock.${s}`)}</option>)}
             </Select>
           </Field>
-        </div>
+        </FilterPanel>
 
         {rows.length === 0 ? (
           <EmptyState
@@ -139,12 +142,12 @@ export function PurchasesPage() {
                 <Th>{t('purchases.columns.farmer')}</Th>
                 <Th>{t('purchases.columns.crop')}</Th>
                 <Th numeric>{t('purchases.columns.netWeight')}</Th>
-                <Th numeric>{t('purchases.columns.rate')}</Th>
-                <Th numeric>{t('purchases.columns.gross')}</Th>
-                <Th numeric>{t('purchases.columns.deductions')}</Th>
+                <Th numeric optional>{t('purchases.columns.rate')}</Th>
+                <Th numeric optional>{t('purchases.columns.gross')}</Th>
+                <Th numeric optional>{t('purchases.columns.deductions')}</Th>
                 <Th numeric>{t('purchases.columns.netPayable')}</Th>
                 <Th>{t('purchases.columns.payment')}</Th>
-                <Th>{t('purchases.columns.stock')}</Th>
+                <Th optional>{t('purchases.columns.stock')}</Th>
                 <Th><span className="sr-only">{t('common.actions')}</span></Th>
               </Tr>
             </THead>
@@ -154,7 +157,7 @@ export function PurchasesPage() {
                 return (
                   <Tr key={p.id} className={p.status === 'cancelled' ? 'text-ink-secondary [&_td]:text-ink-secondary' : undefined}>
                     <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
-                    <Td className="whitespace-nowrap">
+                    <Td primary className="whitespace-nowrap">
                       <span className="flex flex-col items-start gap-1">
                         <Link to={`/purchases/${p.id}`} className={p.status === 'cancelled' ? 'font-medium text-primary line-through hover:underline' : 'font-medium text-primary hover:underline'}>
                           {p.billNo ?? t('purchases.noBillYet')}
@@ -162,16 +165,16 @@ export function PurchasesPage() {
                         {p.status !== 'confirmed' && <DocumentStatusBadge status={p.status} />}
                       </span>
                     </Td>
-                    <Td className="whitespace-nowrap">{farmerName(p.farmerId)}</Td>
+                    <Td primary className="whitespace-nowrap">{farmerName(p.farmerId)}</Td>
                     <Td>{pickName(crop, i18n.language)}</Td>
                     <Td numeric>{formatQtl(p.netWeightKg, t('common.qtl'))}</Td>
-                    <Td numeric>{formatRate(p.rate)}{p.rateUnit === 'per_quintal' ? t('common.perQtl') : t('common.perKg')}</Td>
-                    <Td numeric>{formatRupees(p.grossAmount)}</Td>
-                    <Td numeric>{formatRupees(p.deductions)}</Td>
+                    <Td numeric optional>{formatRate(p.rate)}{p.rateUnit === 'per_quintal' ? t('common.perQtl') : t('common.perKg')}</Td>
+                    <Td numeric optional>{formatRupees(p.grossAmount)}</Td>
+                    <Td numeric optional>{formatRupees(p.deductions)}</Td>
                     <Td numeric className="font-semibold">{formatRupees(p.netPayable)}</Td>
                     <Td>{p.status === 'confirmed' ? <PaymentStatusBadge status={p.paymentStatus} /> : <span aria-hidden="true">–</span>}</Td>
-                    <Td>{p.status === 'confirmed' ? <StockStatusBadge status={p.stockStatus} /> : <span aria-hidden="true">–</span>}</Td>
-                    <Td className="w-10">
+                    <Td optional>{p.status === 'confirmed' ? <StockStatusBadge status={p.stockStatus} /> : <span aria-hidden="true">–</span>}</Td>
+                    <Td actions className="w-10">
                       <DropdownMenu>
                         <DropdownMenuTrigger className="flex size-9 items-center justify-center rounded-md hover:bg-surface-muted" aria-label={`${t('common.actions')} ${p.billNo ?? ''}`}>
                           <MoreHorizontal className="size-4" aria-hidden="true" />

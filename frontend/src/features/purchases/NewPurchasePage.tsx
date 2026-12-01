@@ -19,6 +19,7 @@ import { FarmerPicker } from '@/features/farmers/components/FarmerPicker'
 import { previewPurchase, type ChargeLineResult } from './calculation/purchaseCalculation'
 import { useChargeLines } from './calculation/useChargeLines'
 import { CalculationPanel } from './components/CalculationPanel'
+import { StickySummaryBar } from '@/components/data-display/StickySummaryBar'
 import { OverrideDialog } from './components/OverrideDialog'
 import { OneOffChargeDialog } from './components/OneOffChargeDialog'
 
@@ -165,7 +166,7 @@ export function NewPurchasePage() {
                 </div>
               </fieldset>
 
-              <div className={cn('grid gap-4', v.weightMode === 'bags' ? 'md:grid-cols-4' : 'md:grid-cols-3')}>
+              <div className={cn('grid gap-4', v.weightMode === 'bags' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3')}>
                 <Field label={t('newPurchase.fields.bagCount')} required={v.weightMode === 'bags'} error={show('bagCount')}>
                   <Input inputMode="numeric" unit={t('common.bags')} {...register('bagCount')} />
                 </Field>
@@ -228,6 +229,7 @@ export function NewPurchasePage() {
         </div>
 
         <CalculationPanel
+          id="purchase-calculation"
           preview={preview}
           settings={charges.settings}
           rate={v.rate && DECIMAL.test(v.rate) ? v.rate : undefined}
@@ -247,6 +249,12 @@ export function NewPurchasePage() {
           }
         />
       </form>
+
+      <StickySummaryBar
+        targetId="purchase-calculation"
+        label={t('newPurchase.calc.netPayable')}
+        value={preview.netPayable ? formatRupees(preview.netPayable.value) : '–'}
+      />
 
       <OverrideDialog
         line={overriding}

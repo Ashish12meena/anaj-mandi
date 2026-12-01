@@ -19,10 +19,13 @@ frontend/
     ├── components/
     │   ├── ui/                Base components, shadcn/ui style on Radix: button, input/select,
     │   │                      badge, panel, table, dialog, dropdown-menu, tooltip, tabs
-    │   ├── forms/             Field (label, helper, error, required marker)
-    │   ├── data-display/      PageHeader, status badges (document / payment / stock)
+    │   ├── forms/             Field (label, helper, error, required marker); FilterPanel / FilterPrimary
+    │   │                      (register filters; phones: search + "Filters" button)
+    │   ├── data-display/      PageHeader, status badges (document / payment / stock), StickySummaryBar
+    │   │                      (entry screens below 1280 px)
     │   ├── feedback/          EmptyState, CancelRecordDialog (reason required)
-    │   └── navigation/        nav.ts (menu groups), Sidebar, Topbar (firm switcher, language, user)
+    │   └── navigation/        nav.ts (menu groups), Sidebar, Topbar (firm switcher, language, user),
+    │                          LanguageMenu, BottomNav (phones only)
     ├── features/              One folder per area of the app
     │   ├── auth/              AuthLayout (+ RequireAuth / GuestOnly / NewAccountOnly guards),
     │   │                      LoginPage, RegisterPage, ForgotPasswordPage, CreateFirmPage;
@@ -58,7 +61,8 @@ frontend/
     │   └── planned/           NotFoundPage (and PlannedPage, unused now that every menu item is built)
     ├── services/api/          client.ts (fetch + envelope); schema.d.ts from "npm run gen:api"
     ├── mocks/                 STATIC DESIGN DATA ONLY (see conventions.md 3.2); removed before production
-    ├── hooks/                 useOnlineStatus, useUnsavedGuard (leave-page warning)
+    ├── hooks/                 useOnlineStatus, useUnsavedGuard (leave-page warning), useTyping (hide bottom bars
+    │                          while the phone keyboard is open)
     ├── utils/                 format.ts (₹, kg, qtl, rate, date), cn.ts (class names)
     ├── i18n/                  Language setup, locales/en.json, locales/hi.json
     └── styles/index.css       Design tokens (guideline §2) and base styles

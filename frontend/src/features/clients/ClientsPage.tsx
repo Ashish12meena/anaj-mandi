@@ -63,8 +63,8 @@ export function ClientsPage() {
             <TBody>
               {rows.map((c) => (
                 <Tr key={c.id}>
-                  <Td className="font-medium"><Link to={`/clients/${c.id}`} className="text-primary hover:underline">{c.name}</Link></Td>
-                  <Td>{c.village}</Td>
+                  <Td primary className="font-medium"><Link to={`/clients/${c.id}`} className="text-primary hover:underline">{c.name}</Link></Td>
+                  <Td primary>{c.village}</Td>
                   <Td className="tabular whitespace-nowrap">{c.mobile}</Td>
                   <Td numeric><BalanceCell value={c.balance} words={words} /></Td>
                   <Td className="whitespace-nowrap">{formatDate(c.lastActivity)}</Td>

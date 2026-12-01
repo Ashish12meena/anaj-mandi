@@ -182,7 +182,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
                     const err = s.lineErrors[b.id]
                     return (
                       <Tr key={b.id}>
-                        <Td className="whitespace-nowrap"><Link to={b.to} className="font-medium text-primary hover:underline">{b.ref === OPENING_REF ? t('openingBalances.item') : b.ref}</Link></Td>
+                        <Td primary className="whitespace-nowrap"><Link to={b.to} className="font-medium text-primary hover:underline">{b.ref === OPENING_REF ? t('openingBalances.item') : b.ref}</Link></Td>
                         <Td className="whitespace-nowrap">{formatDate(b.date)}</Td>
                         <Td numeric>{formatRupees(b.amount)}</Td>
                         <Td numeric>{formatRupees(b.outstanding)}</Td>

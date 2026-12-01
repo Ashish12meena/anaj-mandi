@@ -9,6 +9,7 @@ import { Panel } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Field } from '@/components/forms/field'
+import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { formatDate, formatRupees } from '@/utils/format'
@@ -60,15 +61,17 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
       />
 
       <Panel>
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <FilterPanel className="sm:grid-cols-2 lg:grid-cols-5" activeCount={FILTER_KEYS.filter((k) => f[k]).length} onClear={() => setParams({}, { replace: true })}>
           <Field label={t('common.from')}><Input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className="h-9" /></Field>
           <Field label={t('common.to')}><Input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
-          <Field label={t(`${ns}.filters.party`)}>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-              <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t(`${ns}.filters.partyPlaceholder`)} className="h-9 pl-9" />
-            </div>
-          </Field>
+          <FilterPrimary>
+            <Field label={t(`${ns}.filters.party`)}>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
+                <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t(`${ns}.filters.partyPlaceholder`)} className="h-9 pl-9" />
+              </div>
+            </Field>
+          </FilterPrimary>
           <Field label={t(`${ns}.filters.account`)}>
             <Select value={f.account} onChange={(e) => set('account', e.target.value)} className="h-9">
               <option value="">{t('common.all')}</option>
@@ -81,7 +84,7 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
               {MODES.map((m) => <option key={m} value={m}>{t(`farmerDetail.modes.${m}`)}</option>)}
             </Select>
           </Field>
-        </div>
+        </FilterPanel>
 
         {rows.length === 0 ? (
           <EmptyState icon={HandCoins} message={anyFilter ? t(`${ns}.noResults`) : t(`${ns}.empty`)}
@@ -105,8 +108,8 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
               {rows.map((r) => (
                 <Tr key={r.id}>
                   <Td className="whitespace-nowrap">{formatDate(r.date)}</Td>
-                  <Td className="whitespace-nowrap font-medium">{r.voucherNo}</Td>
-                  <Td><Link to={cfg.partyPath(r.partyId)} className="text-primary hover:underline">{partyName(r.partyId)}</Link></Td>
+                  <Td primary className="whitespace-nowrap font-medium">{r.voucherNo}</Td>
+                  <Td primary><Link to={cfg.partyPath(r.partyId)} className="text-primary hover:underline">{partyName(r.partyId)}</Link></Td>
                   <Td>{t(`farmerDetail.modes.${r.mode}`)}{r.reference && <span className="block text-xs text-ink-secondary">{r.reference}</span>}</Td>
                   <Td>{moneyAccounts.find((a) => a.id === r.accountId)?.name}</Td>
                   <Td>

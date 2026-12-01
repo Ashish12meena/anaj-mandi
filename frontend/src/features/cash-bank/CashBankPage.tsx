@@ -114,8 +114,8 @@ export function CashBankPage() {
               <Tr key={`${e.voucherNo}-${i}`}>
                 <Td className="whitespace-nowrap">{formatDate(e.date)}</Td>
                 <Td className="whitespace-nowrap font-medium">{e.voucherNo || '–'}</Td>
-                <Td className="whitespace-nowrap">{t(`cashBank.kinds.${e.kind}`)}</Td>
-                <Td>{e.to ? <Link to={e.to} className="text-primary hover:underline">{e.detail}</Link> : e.detail}</Td>
+                <Td primary className="whitespace-nowrap">{t(`cashBank.kinds.${e.kind}`)}</Td>
+                <Td primary>{e.to ? <Link to={e.to} className="text-primary hover:underline">{e.detail}</Link> : e.detail}</Td>
                 <Td numeric className="text-success">{e.change.gt(0) ? formatRupees(e.change) : ''}</Td>
                 <Td numeric>{e.change.lt(0) ? formatRupees(e.change.abs()) : ''}</Td>
                 <Td numeric className={cn('font-medium', e.balance.isNegative() && 'text-danger')}>{formatRupees(e.balance)}</Td>

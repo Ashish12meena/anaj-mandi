@@ -132,8 +132,8 @@ function SaleMarginReport() {
           {rows.map((s) => (
             <Tr key={s.id}>
               <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
-              <Td className="whitespace-nowrap"><Link to={`/sales/${s.id}`} className="font-medium text-primary hover:underline">{s.saleNo}</Link></Td>
-              <Td>{name(s.clientId)}</Td>
+              <Td primary className="whitespace-nowrap"><Link to={`/sales/${s.id}`} className="font-medium text-primary hover:underline">{s.saleNo}</Link></Td>
+              <Td primary>{name(s.clientId)}</Td>
               <Td>{pickName(crops.find((c) => c.id === s.cropId)!, i18n.language)}</Td>
               <Td numeric>{formatQtl(s.quantity, t('common.qtl'))}</Td>
               <Td numeric>{formatRupees(s.netReceivable)}</Td>
@@ -189,7 +189,7 @@ function ChargesReport() {
         <TBody>
           {rows.map((r) => (
             <Tr key={r.rule.id}>
-              <Td className="font-medium">{pickName({ name_en: r.rule.nameEn, name_hi: r.rule.nameHi }, i18n.language)}{r.rule.oneOff && <Badge tone="neutral" className="ml-2">{t('oneOff.badge')}</Badge>}</Td>
+              <Td primary className="font-medium">{pickName({ name_en: r.rule.nameEn, name_hi: r.rule.nameHi }, i18n.language)}{r.rule.oneOff && <Badge tone="neutral" className="ml-2">{t('oneOff.badge')}</Badge>}</Td>
               <Td>{t(`reports.treatments.${r.rule.treatment}`)}</Td>
               <Td numeric>{r.count}</Td>
               <Td numeric className="font-semibold">{formatRupees(r.total)}</Td>
@@ -240,8 +240,8 @@ function PartyBalancesReport({ kind }: { kind: 'farmer' | 'client' }) {
         <TBody>
           {rows.map((p) => (
             <Tr key={p.id}>
-              <Td className="font-medium"><Link to={`/${kind === 'farmer' ? 'farmers' : 'clients'}/${p.id}?tab=ledger`} className="text-primary hover:underline">{p.name}</Link></Td>
-              <Td>{p.village}</Td>
+              <Td primary className="font-medium"><Link to={`/${kind === 'farmer' ? 'farmers' : 'clients'}/${p.id}?tab=ledger`} className="text-primary hover:underline">{p.name}</Link></Td>
+              <Td primary>{p.village}</Td>
               <Td className="tabular whitespace-nowrap">{p.mobile}</Td>
               <Td numeric className="font-semibold">{p.balance.gt(0) ? formatRupees(p.balance) : ''}</Td>
               <Td numeric className="font-semibold text-info">{p.balance.lt(0) ? formatRupees(p.balance.abs()) : ''}</Td>
@@ -287,7 +287,7 @@ function ExpensesByCategoryReport() {
         <TBody>
           {rows.map((r) => (
             <Tr key={r.c}>
-              <Td className="font-medium"><Link to={`/expenses?category=${r.c}&from=${from}&to=${to}`} className="text-primary hover:underline">{t(`expenseCategory.${r.c}`)}</Link></Td>
+              <Td primary className="font-medium"><Link to={`/expenses?category=${r.c}&from=${from}&to=${to}`} className="text-primary hover:underline">{t(`expenseCategory.${r.c}`)}</Link></Td>
               <Td numeric>{r.count}</Td>
               <Td numeric>{formatRupees(r.paid)}</Td>
               <Td numeric className={cn(r.unpaid.gt(0) && 'text-warning-ink')}>{formatRupees(r.unpaid)}</Td>

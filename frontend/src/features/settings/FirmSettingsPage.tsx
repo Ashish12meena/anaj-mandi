@@ -57,7 +57,7 @@ export function FirmSettingsPage() {
     <div className="space-y-6">
       <PageHeader title={t('firmSettings.title')} description={t('firmSettings.description', { firm: firm.name })} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <nav aria-label={t('firmSettings.title')} className="space-y-4 lg:sticky lg:top-20">
           <ul className="space-y-0.5">
             {SECTIONS.map(({ key, icon: Icon }) => (

@@ -9,6 +9,7 @@ import { Badge, type BadgeTone } from '@/components/ui/badge'
 import { Dialog } from '@/components/ui/dialog'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Field } from '@/components/forms/field'
+import { FilterPanel } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { formatDate } from '@/utils/format'
@@ -46,7 +47,7 @@ export function AuditLogPage() {
     <div className="space-y-6">
       <PageHeader title={t('audit.title')} description={t('audit.description')} />
       <Panel>
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <FilterPanel className="sm:grid-cols-2 lg:grid-cols-5" activeCount={FILTER_KEYS.filter((k) => f[k]).length} onClear={() => setParams({}, { replace: true })}>
           <Field label={t('common.from')}><Input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className="h-9" /></Field>
           <Field label={t('common.to')}><Input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
           <Field label={t('audit.columns.user')}>
@@ -64,7 +65,7 @@ export function AuditLogPage() {
               <option value="">{t('common.all')}</option>{ACTIONS.map((x) => <option key={x} value={x}>{t(`audit.actions.${x}`)}</option>)}
             </Select>
           </Field>
-        </div>
+        </FilterPanel>
 
         {rows.length === 0 ? (
           <EmptyState icon={History} message={t('audit.noResults')}
@@ -73,7 +74,7 @@ export function AuditLogPage() {
           <Table>
             <THead><Tr>
               <Th>{t('audit.columns.when')}</Th><Th>{t('audit.columns.user')}</Th><Th>{t('audit.columns.action')}</Th><Th>{t('audit.columns.type')}</Th>
-              <Th>{t('audit.columns.record')}</Th><Th>{t('audit.columns.reason')}</Th><Th><span className="sr-only">{t('common.actions')}</span></Th>
+              <Th>{t('audit.columns.record')}</Th><Th optional>{t('audit.columns.reason')}</Th><Th><span className="sr-only">{t('common.actions')}</span></Th>
             </Tr></THead>
             <TBody>
               {shown.map((e) => (
@@ -82,9 +83,9 @@ export function AuditLogPage() {
                   <Td className="whitespace-nowrap">{e.user}</Td>
                   <Td><Badge tone={TONE[e.action] ?? 'neutral'}>{t(`audit.actions.${e.action}`)}</Badge></Td>
                   <Td className="whitespace-nowrap">{t(`audit.types.${e.recordType}`)}</Td>
-                  <Td>{e.ref}{e.party && <span className="block text-xs text-ink-secondary">{e.party}</span>}</Td>
-                  <Td className="max-w-64 text-ink-secondary">{e.reason ?? ''}</Td>
-                  <Td className="text-right">
+                  <Td primary>{e.ref}{e.party && <span className="block text-xs text-ink-secondary">{e.party}</span>}</Td>
+                  <Td optional className="max-w-64 text-ink-secondary">{e.reason ?? ''}</Td>
+                  <Td actions className="text-right">
                     <Button size="sm" variant="ghost" onClick={() => setOpen(e)} aria-label={`${t('audit.details')} ${e.ref}`}><Eye aria-hidden="true" />{t('audit.details')}</Button>
                   </Td>
                 </Tr>

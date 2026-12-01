@@ -131,7 +131,7 @@ export function ClientDetailPage() {
                   {own.map((s) => (
                     <Tr key={s.id} className={s.status === 'cancelled' ? '[&_td]:text-ink-secondary' : undefined}>
                       <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
-                      <Td className="whitespace-nowrap">
+                      <Td primary className="whitespace-nowrap">
                         <Link to={`/sales/${s.id}`} className={cn('font-medium text-primary hover:underline', s.status === 'cancelled' && 'line-through')}>{s.saleNo}</Link>
                       </Td>
                       <Td>{pickName(crops.find((c) => c.id === s.cropId)!, i18n.language)}</Td>
@@ -166,7 +166,7 @@ export function ClientDetailPage() {
                   {receipts.map((r) => (
                     <Tr key={r.id}>
                       <Td className="whitespace-nowrap">{formatDate(r.date)}</Td>
-                      <Td className="whitespace-nowrap font-medium">{r.voucherNo}</Td>
+                      <Td primary className="whitespace-nowrap font-medium">{r.voucherNo}</Td>
                       <Td>{t(`farmerDetail.modes.${r.mode}`)}{r.reference && <span className="block text-xs text-ink-secondary">{r.reference}</span>}</Td>
                       <Td>{accountName(r.accountId)}</Td>
                       <Td>

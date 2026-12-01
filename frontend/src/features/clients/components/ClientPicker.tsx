@@ -18,6 +18,8 @@ export const ClientPicker = forwardRef<HTMLButtonElement, {
       ref={ref}
       {...props}
       parties={useClients()}
+      title={t('clients.choose')}
+      balanceWords={{ positive: t('clients.owes'), negative: t('clients.advance'), settled: t('clients.settled') }}
       placeholder={t('newSale.fields.clientSearch')}
       noneLabel={t('newSale.fields.noClient')}
       addLabel={t('newSale.fields.addClient')}

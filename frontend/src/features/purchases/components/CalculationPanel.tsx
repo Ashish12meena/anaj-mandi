@@ -17,7 +17,8 @@ import { chargeBasisText } from './chargeText'
  * rate and gross amount -> itemised farmer deductions -> firm-paid charges (separate) ->
  * NET FARMER PAYABLE. Nothing is hidden behind one total.
  */
-export function CalculationPanel({ preview, settings, rate, rateUnit, bagCount, optionalRules, actions, onOverride, onToggleRemove, onAdd, onAddOneOff, note }: {
+export function CalculationPanel({ id, preview, settings, rate, rateUnit, bagCount, optionalRules, actions, onOverride, onToggleRemove, onAdd, onAddOneOff, note }: {
+  id?: string
   preview: PurchasePreview
   settings: PurchaseSettings
   rate?: string
@@ -41,7 +42,7 @@ export function CalculationPanel({ preview, settings, rate, rateUnit, bagCount, 
   const basisText = (line: ChargeLineResult) => chargeBasisText(line, t)
 
   return (
-    <Panel className="xl:sticky xl:top-20">
+    <Panel id={id} className="scroll-mt-20 xl:sticky xl:top-20">
       <PanelHeader title={t('newPurchase.sections.calculation')} description={note ?? t('newPurchase.calc.preview')} />
 
       {!preview.grossWeight ? (
@@ -117,7 +118,7 @@ export function CalculationPanel({ preview, settings, rate, rateUnit, bagCount, 
         </dl>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4">{actions}</div>
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4 max-sm:[&>button]:flex-1">{actions}</div>
     </Panel>
   )
 }

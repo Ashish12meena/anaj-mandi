@@ -36,6 +36,13 @@ export function AddPartyDialog({ open, onOpenChange, title, addLabel, create, on
   const nameError = submitted && name.trim() === '' ? t('farmers.nameRequired') : undefined
   const reset = () => { setName(initialName); setVillage(''); setMobile(''); setSubmitted(false) }
 
+  // The dialog stays mounted, so take the name typed in the picker each time it opens.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setName(initialName)
+  }
+
   const save = () => {
     setSubmitted(true)
     if (name.trim() === '') return

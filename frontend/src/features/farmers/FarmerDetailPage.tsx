@@ -139,7 +139,7 @@ export function FarmerDetailPage() {
                   {own.map((p) => (
                     <Tr key={p.id} className={p.status === 'cancelled' ? '[&_td]:text-ink-secondary' : undefined}>
                       <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
-                      <Td className="whitespace-nowrap">
+                      <Td primary className="whitespace-nowrap">
                         <Link to={`/purchases/${p.id}`} className={cn('font-medium text-primary hover:underline', p.status === 'cancelled' && 'line-through')}>{p.billNo}</Link>
                       </Td>
                       <Td>{pickName(crops.find((c) => c.id === p.cropId)!, i18n.language)}</Td>
@@ -174,7 +174,7 @@ export function FarmerDetailPage() {
                   {payments.map((p) => (
                     <Tr key={p.id}>
                       <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
-                      <Td className="whitespace-nowrap font-medium">{p.voucherNo}</Td>
+                      <Td primary className="whitespace-nowrap font-medium">{p.voucherNo}</Td>
                       <Td>{t(`farmerDetail.modes.${p.mode}`)}{p.reference && <span className="block text-xs text-ink-secondary">{p.reference}</span>}</Td>
                       <Td>{accountName(p.accountId)}</Td>
                       <Td>
@@ -214,10 +214,10 @@ export function FarmerDetailPage() {
                   {deductions.map((d) => (
                     <Tr key={d.id}>
                       <Td className="whitespace-nowrap">{formatDate(d.date)}</Td>
-                      <Td className="whitespace-nowrap">
+                      <Td primary className="whitespace-nowrap">
                         {d.purchaseId ? <Link to={`/purchases/${d.purchaseId}`} className="text-primary hover:underline">{billNo(d.purchaseId)}</Link> : '–'}
                       </Td>
-                      <Td>{d.reason}</Td>
+                      <Td primary>{d.reason}</Td>
                       <Td>{d.requestedBy}</Td>
                       <Td numeric className="font-medium">{formatRupees(d.amount)}</Td>
                       <Td>
