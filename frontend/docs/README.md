@@ -1,0 +1,80 @@
+# Frontend Documentation
+
+React + Vite app (installable PWA) for the Grain Trading & Mandi Firm Management System.
+
+| Document | What it covers |
+|---|---|
+| [design-guideline.md](design-guideline.md) | **The authority for design and UX** (decided by the owner, 29 Nov 2026): tokens, shell, components, forms, calculation panels, page specs, states, responsive, accessibility, Definition of Done |
+| [setup.md](setup.md) | Install, run, build, test; the Windows drive-letter issue |
+| [structure.md](structure.md) | Folders, routing, data fetching, API client, generated API types |
+| [i18n.md](i18n.md) | English / Hindi: what is translated, what is not, how to add text |
+| [conventions.md](conventions.md) | Money and dates, styling, offline (PWA), testing, known issues |
+
+**Order of authority:** PRD v2 (business rules) → design-guideline.md (how it looks and behaves) →
+the other documents here (how the code is organised). If two disagree, the higher one wins; raise
+the conflict instead of guessing (guideline §20).
+
+## At a glance
+
+| | |
+|---|---|
+| Framework | React 19 + TypeScript |
+| Build tool | Vite 8 |
+| Routing | React Router |
+| Server data | TanStack Query |
+| Forms | React Hook Form + Zod |
+| Styling | Tailwind CSS 4 with the guideline's design tokens |
+| UI primitives | shadcn/ui: the one component foundation (guideline §13.3) |
+| Icons | Lucide (guideline §2.6) |
+| Fonts | Inter (English), Noto Sans Devanagari (Hindi), both self-hosted so they work offline |
+| Money / weight maths | decimal.js |
+| Languages | react-i18next (English, Hindi) |
+| Offline / install | vite-plugin-pwa |
+| Tests | Vitest |
+| Lint | oxlint |
+
+## Alignment with the current code
+
+**Done (29 Nov 2026):** the code now follows the guideline's foundation:
+- colour, type, spacing and shape tokens (§2), contrast-checked ([conventions.md §3.1](conventions.md));
+- Inter + Noto Sans Devanagari with tabular numerals;
+- Lucide icons;
+- base components (§5);
+- the application shell with sidebar, firm switcher, language and user menu (§3);
+- the folder layout (§13.2).
+
+## Design progress (web first, static data)
+
+The screens are designed for the desktop browser with sample data from `src/mocks`
+([conventions.md §3.2](conventions.md)), then connected to the backend.
+
+| Round | Screens | Status |
+|---|---|---|
+| 1 | Shell, Dashboard (§8.1), Purchases register (§8.2), New Purchase with live calculation (§8.3, §7), Farmers (§8.5) | Built; checked at 1440 px in English and Hindi |
+| 2 | Purchase detail with bill preview: English/Hindi, A4/80 mm receipt, CANCELLED mark (§8.23). Farmer detail: balance, statement for a period, purchases, payments, additional deductions (§8.6). Purchase Calculator with online/offline and settings date (§8.4). One-off charges (PRD 9.5) | Built; checked at 1440 px |
+| 3 | Sales register, New Sale with stock check and margin, Sale detail with client bill (§8.8–8.9, §8.23). Clients / Mills list and detail with statement (§8.7). Stock with transfer and adjustment, Stock Movements, Godowns (§8.10–8.11) | Built; checked at 1440 px in English and Hindi |
+| 4 | Farmer Payments and Client Receipts: registers and one shared entry screen with oldest-first allocation, advance and balance effects (§8.12–8.13). Expenses with paid/unpaid, automatic charge-line expenses and duplicate block (§8.14). Cash & Bank: account books, transfer, owner add/withdraw, negative-balance warning (§8.15). Record-keeping only: no bank link | Built; checked at 1440 px in English and Hindi |
+| 5 | Reports landing and seven reports with print and CSV export (§8.17). Financial Overview as of any date, both sides agreeing (§8.18). Opening Balances in six steps with summary (§8.16). Firm Settings in sections, Mandis & Charges with effective dates, past versions and standard-charge notice, Crops (§8.19–8.20). Users & Permissions (§8.21). Lock date and closing a year (PRD 20.4). Audit log (§8.22) | Built; checked at 1440 px in English and Hindi |
+
+**Changes from the owner's review**
+
+| Date | Change | Still needed in the backend |
+|---|---|---|
+| 30 Nov 2026 | **Extra weight (part-filled bag)** in Bags mode on New Purchase and the Purchase Calculator: gross weight = bags × bag weight + extra kg. The extra kg is not counted as a bag, so per-bag charges and deductions use the full-bag count. Shown on the calculation panel and the bill. | Column `extra_weight_kg` on `purchases` (sql/v1/07_purchase.sql); PRD 9.3/9.4 wording in the next PRD version; same rule in the Java engine |
+| 30 Nov 2026 | **Wording: "cash / bank book", not "account"** (Hindi "नकद / बैंक बही") on every money screen, so nobody thinks a bank is connected. Sample bank books no longer show a masked account number. The user-profile menu and the farmer/client ledger ("खाता विवरण") keep their words. | None (screen text only) |
+
+All menu items are now designed. Next: review by the owner, then connect the screens to the
+backend feature by feature (PRD §29 steps), replacing `src/mocks` imports with API hooks.
+
+## Quick start
+
+```powershell
+cd D:\Project\mandi\frontend     # capital D: see setup.md
+npm install
+npm run dev                       # http://localhost:5173
+```
+
+Start the backend first so that the home page shows **Server: Connected**.
+
+Related: [backend docs](../../backend/docs/README.md) · [Tech stack](../../prd/v2/tech_stack_v1.md) ·
+[PRD v2](../../prd/v2/grain_trading_mandi_management_prd_v2.md)

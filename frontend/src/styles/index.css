@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens - docs/design-guideline.md section 2.
+ * Use only these in components (guideline 13.7): bg-surface, text-ink, border-line, ...
+ * Contrast-checked (WCAG AA) on 29 Nov 2026; three values adjusted, see docs/conventions.md 3.1.
+ */
+@theme {
+  /* ---- colour ---- */
+  --color-primary: #176b45;
+  --color-primary-hover: #125638;
+  --color-primary-subtle: #e8f3ed;
+
+  --color-canvas: #f5f7f6;          /* app background */
+  --color-surface: #ffffff;         /* cards, forms, panels, dialogs */
+  --color-surface-muted: #f0f3f2;   /* secondary surfaces, table header */
+
+  --color-ink: #17211c;             /* text primary */
+  --color-ink-secondary: #66736c;   /* supporting + helper text (4.96:1) */
+  --color-ink-muted: #89948e;       /* placeholders only (3.1:1, not for real text) */
+
+  --color-line: #dce3df;            /* borders, dividers, table lines */
+
+  --color-success: #23804d;
+  --color-success-subtle: #e7f4ec;
+  --color-warning: #b7791f;         /* icons / borders */
+  --color-warning-ink: #8a5a10;     /* warning text and badges (5.3:1; #B7791F is 3.6:1) */
+  --color-warning-subtle: #fbf1e1;
+  --color-danger: #c0392b;
+  --color-danger-subtle: #fbe9e7;
+  --color-info: #2563a6;
+  --color-info-subtle: #e6eff8;
+
+  --color-focus: #4e9a7a;           /* focus ring (3.4:1; #7DB9A0 is 2.3:1) */
+
+  /* ---- type (Inter for English, Noto Sans Devanagari for Hindi) ---- */
+  --font-sans: "Inter Variable", "Noto Sans Devanagari", system-ui, "Segoe UI", sans-serif;
+  --text-label: 0.8125rem;          /* 13px field labels */
+  --text-label--line-height: 1.25rem;
+  --text-kpi: 1.625rem;             /* 26px KPI values */
+  --text-kpi--line-height: 2rem;
+
+  /* ---- shape ---- */
+  --radius-md: 8px;                 /* standard */
+  --radius-lg: 12px;                /* larger panels */
+  --shadow-float: 0 8px 24px rgb(23 33 28 / 0.12), 0 2px 6px rgb(23 33 28 / 0.08);  /* menus, dialogs only */
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-size: 0.875rem;            /* body 14px */
+    line-height: 1.5;
+  }
+
+  /* Figures line up in columns (amounts, weights). */
+  .tabular,
+  td,
+  input[inputmode="decimal"],
+  input[inputmode="numeric"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* Printing: only the document (bill, statement) is printed - no shell, no buttons. */
+  @media print {
+    html, body { background: #fff !important; }
+    .no-print { display: none !important; }
+  }
+}

@@ -1,0 +1,41 @@
+package com.mandi.common.error;
+
+/**
+ * Every failure a caller can observe (docs/architecture.md section 6.7).
+ *
+ * <p>General cases use the shared wire codes below. Resource failures are added as
+ * {@code <RESOURCE>_<PROBLEM>} when the feature is built, e.g. {@code PURCHASE_NOT_FOUND},
+ * {@code PURCHASE_LOCKED_PERIOD}. Never rename a constant: the frontend translates by code.
+ */
+public enum MandiErrorCode implements ErrorCode {
+
+    // ---- shared wire codes -------------------------------------------------
+    BAD_REQUEST("BAD_REQUEST", 400, ErrorCategory.CLIENT, "The request could not be read."),
+    UNAUTHORIZED("UNAUTHORIZED", 401, ErrorCategory.CLIENT, "Please log in."),
+    FORBIDDEN("FORBIDDEN", 403, ErrorCategory.CLIENT, "You do not have permission for this action."),
+    NOT_FOUND("NOT_FOUND", 404, ErrorCategory.CLIENT, "Not found."),
+    METHOD_NOT_ALLOWED("METHOD_NOT_ALLOWED", 405, ErrorCategory.CLIENT, "This action is not supported here."),
+    CONFLICT("CONFLICT", 409, ErrorCategory.BUSINESS, "The record was changed by someone else. Please reload."),
+    VALIDATION_FAILED("VALIDATION_FAILED", 422, ErrorCategory.CLIENT, "Some fields are not valid."),
+    DEPENDENCY_FAILURE("DEPENDENCY_FAILURE", 502, ErrorCategory.EXTERNAL_SERVICE, "A connected service is not responding. Please try again."),
+    TIMEOUT("TIMEOUT", 504, ErrorCategory.EXTERNAL_SERVICE, "The request took too long. Please try again."),
+    INTERNAL_ERROR("INTERNAL_ERROR", 500, ErrorCategory.SYSTEM, "Something went wrong. Please try again.");
+
+    private final String code;
+    private final int httpStatus;
+    private final ErrorCategory category;
+    private final String defaultMessage;
+
+    MandiErrorCode(String code, int httpStatus, ErrorCategory category, String defaultMessage) {
+        this.code = code;
+        this.httpStatus = httpStatus;
+        this.category = category;
+        this.defaultMessage = defaultMessage;
+    }
+
+    @Override public String code() { return code; }
+    @Override public int httpStatus() { return httpStatus; }
+    @Override public ErrorCategory category() { return category; }
+    @Override public String defaultMessage() { return defaultMessage; }
+    @Override public String key() { return name(); }
+}

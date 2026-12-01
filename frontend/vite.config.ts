@@ -1,0 +1,45 @@
+import { fileURLToPath, URL } from 'node:url'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    // Installable app + offline support (offline purchase calculator, PRD 9.10).
+    VitePWA({
+      registerType: 'autoUpdate',
+      manifest: {
+        name: 'Mandi - Grain Trading',
+        short_name: 'Mandi',
+        description: 'Grain trading and mandi firm management',
+        lang: 'en',
+        theme_color: '#176b45',
+        background_color: '#ffffff',
+        display: 'standalone',
+        start_url: '/',
+        icons: [{ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
+      },
+      workbox: {
+        // Never cache API calls in the service worker; data comes live from the server.
+        navigateFallbackDenylist: [/^\/api\//, /^\/actuator\//, /^\/v3\//],
+      },
+    }),
+  ],
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
+  server: {
+    port: 5173,
+    // The backend runs on :8080. Proxying keeps app and API on one address,
+    // as in production (app.<domain> and app.<domain>/api), so no CORS is needed.
+    proxy: {
+      '/api': 'http://localhost:8080',
+      '/actuator': 'http://localhost:8080',
+      '/v3/api-docs': 'http://localhost:8080',
+    },
+  },
+})

@@ -1,0 +1,96 @@
+# Backend Setup
+
+## 1. Tools
+
+| Tool | Version | Notes |
+|---|---|---|
+| JDK | **23** | Already installed on the development machine (`C:\Program Files\Java\jdk-23`). Java 25 (LTS) is recommended before production |
+| Maven | Not needed | The project includes the Maven wrapper (`mvnw.cmd`), which downloads Maven 3.9.11 on first use |
+| PostgreSQL | 17 or later | Installed locally (or in Docker later) |
+| IDE | Any | IntelliJ IDEA or VS Code with the Java extensions; open the `backend` folder as a Maven project |
+
+Check Java:
+
+```powershell
+java -version        # must show version "23..." or later
+```
+
+If more than one JDK is installed, set `JAVA_HOME` to the JDK 23 folder before running `mvnw.cmd`.
+
+## 2. Create the local database
+
+The backend connects to **`localhost:5432`, database `mandi_dev`, user `root`**.
+
+PostgreSQL has no `root` user out of the box (its built-in superuser is `postgres`). If you
+haven't created `root` yet, run this once in `psql` as `postgres`:
+
+```sql
+CREATE ROLE root LOGIN PASSWORD 'your-password';
+CREATE DATABASE mandi_dev OWNER root;
+```
+
+If `root` already exists, only the second line is needed.
+
+**Put the password in `backend/.env`** (already created, git-ignored, never committed):
+
+```properties
+DB_USERNAME=root
+DB_PASSWORD=your-password
+```
+
+`application.yaml` reads `.env` on start. The same file holds every other setting (host, port,
+database name, pool size, server port); see [configuration.md](configuration.md) §2. A new
+developer copies `.env.example` to `.env` and fills it in.
+
+## 3. Create the tables (first time only)
+
+```powershell
+cd D:\Project\mandi\backend
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,db-init"
+```
+
+The `db-init` profile runs the 14 module SQL files from `sql/v1` in order
+and creates all 45 tables. Run it **only on an empty database**. See
+[database.md](database.md) to start again from scratch.
+
+## 4. Run the backend
+
+```powershell
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+| Address | What |
+|---|---|
+| <http://localhost:8080/api/v1/system/info> | Reference endpoint: business date and financial year, in the standard envelope |
+| <http://localhost:8080/actuator/health> | Health check, including the database connection |
+| <http://localhost:8080/swagger-ui.html> | API explorer (the API is added module by module) |
+| <http://localhost:8080/v3/api-docs> | OpenAPI description (used by the frontend's `npm run gen:api`) |
+
+## 5. Build and test
+
+```powershell
+.\mvnw.cmd test        # layer rules, domain, web tests (no database needed)
+.\mvnw.cmd package     # builds target\mandi-backend-0.1.0-SNAPSHOT.jar
+java -jar target\mandi-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=dev
+```
+
+`mvnw.cmd test` runs `LayerRulesTest` (architecture), plain JUnit domain tests and `@WebMvcTest` web
+tests. A class in the wrong layer fails the build; see [architecture.md](architecture.md) §8.
+
+## 6. Running with the frontend
+
+Start the backend on port 8080 first, then the frontend (`frontend/docs/setup.md`).
+The frontend forwards `/api`, `/actuator` and `/v3/api-docs` to the
+backend, so both work from <http://localhost:5173>. Its home page calls
+`/api/v1/system/info`.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `release version 23 not supported` | Maven is using an older JDK. Set `JAVA_HOME` to JDK 23 |
+| `Connection refused` on startup | PostgreSQL is not running, or DB_URL / port is wrong |
+| `password authentication failed for user "root"` | `DB_PASSWORD` in `.env` is empty or wrong, or the `root` role doesn't exist (step 2) |
+| `database "mandi_dev" does not exist` | Run the `CREATE DATABASE` line in step 2 |
+| `relation "users" already exists` | You ran `db-init` on a database that already has the tables. Use the `dev` profile only, or reset ([database.md](database.md)) |
+| `Port 8080 already in use` | Another backend is running; stop it or set `$env:PORT = "8081"` |

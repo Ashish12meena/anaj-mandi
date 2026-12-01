@@ -1,0 +1,13 @@
+# Normalise text files to LF in the repo; Windows checkouts may still use CRLF.
+* text=auto
+# Shell scripts must stay LF so they run on Linux/CI.
+*.sh text eol=lf
+mvnw text eol=lf
+# Windows scripts keep CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+# Binaries
+*.pdf binary
+*.jar binary
+*.png binary
+*.ico binary

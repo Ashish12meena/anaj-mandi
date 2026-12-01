@@ -1,0 +1,17 @@
+# =====================================================================
+# Profile "dev" - local development on a developer machine.
+# Start with:  mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+#
+# Database: localhost:5432/mandi_dev as user "root".
+# Put your password in backend/.env (DB_PASSWORD=...), git-ignored.
+# =====================================================================
+
+logging:
+  level:
+    com.mandi: DEBUG
+    org.hibernate.SQL: DEBUG               # print SQL run by Hibernate
+
+management:
+  endpoint:
+    health:
+      show-details: always

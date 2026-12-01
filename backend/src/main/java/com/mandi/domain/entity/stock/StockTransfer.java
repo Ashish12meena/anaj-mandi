@@ -1,0 +1,82 @@
+package com.mandi.domain.entity.stock;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
+
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import com.mandi.domain.entity.base.AuditableEntity;
+import com.mandi.domain.enums.RecordStatus;
+
+/**
+ * Stock moved between two godowns of the firm (PRD 11.4).
+ *
+ * <p>Table {@code stock_transfers} - sql/v1/09_stock.sql. The database enforces that file's
+ * constraints; the rules in its "Backend must enforce" header belong to the use cases.
+ * Setters are open for now: when this table's feature is built, fields that must not
+ * change after confirmation lose their setters in favour of business methods
+ * (docs/architecture.md section 4.4).
+ */
+@Entity
+@Table(name = "stock_transfers")
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true, callSuper = true)
+public class StockTransfer extends AuditableEntity {
+
+    @ToString.Include
+    @Setter(AccessLevel.NONE)
+    @Column(name = "public_id", nullable = false, updatable = false)
+    private UUID publicId = UUID.randomUUID();
+
+    @Column(name = "firm_id", nullable = false)
+    private Long firmId;
+
+    @Column(name = "transfer_date", nullable = false)
+    private LocalDate transferDate;
+
+    @Column(name = "crop_id", nullable = false)
+    private Long cropId;
+
+    @Column(name = "from_godown_id", nullable = false)
+    private Long fromGodownId;
+
+    @Column(name = "to_godown_id", nullable = false)
+    private Long toGodownId;
+
+    @Column(name = "quantity_kg", nullable = false, precision = 14, scale = 3)
+    private BigDecimal quantityKg;
+
+    @Column(name = "bag_count")
+    private Integer bagCount;
+
+    @Column(name = "cost_per_kg", nullable = false, precision = 18, scale = 6)
+    private BigDecimal costPerKg;
+
+    @Column(name = "notes")
+    private String notes;
+
+    @Convert(converter = RecordStatus.JpaConverter.class)
+    @Column(name = "status", nullable = false)
+    private RecordStatus status = RecordStatus.ACTIVE;
+
+    @Column(name = "cancelled_by")
+    private Long cancelledBy;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Column(name = "cancel_reason")
+    private String cancelReason;
+
+}

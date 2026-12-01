@@ -1,0 +1,15 @@
+# =====================================================================
+# Profile "db-init" - create all tables from sql/v1 on an EMPTY database.
+#
+#   mvnw spring-boot:run -Dspring-boot.run.profiles=dev,db-init
+#
+# Run it once. The SQL files use plain CREATE TABLE, so running it again
+# on a database that already has the tables stops with "already exists".
+# To start again from scratch, drop and recreate the database
+# (docs/database.md).
+# =====================================================================
+
+spring:
+  sql:
+    init:
+      mode: always

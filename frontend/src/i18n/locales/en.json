@@ -1,0 +1,1708 @@
+{
+  "app": {
+    "name": "Mandi",
+    "product": "Grain Trading & Mandi Management"
+  },
+  "nav": {
+    "groups": {
+      "overview": "Overview",
+      "trading": "Trading",
+      "parties": "Parties",
+      "inventory": "Inventory",
+      "money": "Money",
+      "reports": "Reports",
+      "setup": "Setup"
+    },
+    "dashboard": "Dashboard",
+    "purchases": "Purchases",
+    "sales": "Sales",
+    "calculator": "Purchase Calculator",
+    "farmers": "Farmers",
+    "clients": "Clients / Mills",
+    "stock": "Stock",
+    "godowns": "Godowns",
+    "stockMovements": "Stock Movements",
+    "farmerPayments": "Farmer Payments",
+    "clientReceipts": "Client Receipts",
+    "expenses": "Expenses",
+    "cashBank": "Cash & Bank",
+    "reports": "Reports",
+    "financialOverview": "Financial Overview",
+    "firmSettings": "Firm Settings",
+    "mandisCharges": "Mandis & Charges",
+    "crops": "Crops",
+    "users": "Users & Permissions",
+    "openingBalances": "Opening Balances",
+    "lockDate": "Financial Year / Lock Date",
+    "auditLog": "Audit Log"
+  },
+  "shell": {
+    "collapse": "Collapse menu",
+    "expand": "Expand menu",
+    "openMenu": "Open menu",
+    "activeFirm": "Active firm",
+    "switchFirm": "Switch firm",
+    "language": "Language",
+    "account": "Account",
+    "signOut": "Sign out",
+    "roles": {
+      "owner": "Owner",
+      "staff": "Staff"
+    },
+    "designPreview": "Design preview · sample data",
+    "booksLocked": "Books locked up to {{date}}"
+  },
+  "common": {
+    "loading": "Loading…",
+    "cancel": "Cancel",
+    "back": "Back",
+    "close": "Close",
+    "search": "Search",
+    "clearFilters": "Clear filters",
+    "all": "All",
+    "from": "From",
+    "to": "To",
+    "previous": "Previous",
+    "next": "Next",
+    "pageInfo": "Page {{page}} of {{pages}} · {{total}} records",
+    "actions": "Actions",
+    "view": "View / print",
+    "editDraft": "Edit draft",
+    "deleteDraft": "Delete draft",
+    "kg": "kg",
+    "qtl": "qtl",
+    "perQtl": "/qtl",
+    "perKg": "/kg",
+    "perBag": "/bag",
+    "stay": "Stay on this page",
+    "discard": "Discard changes",
+    "unsavedTitle": "Discard unsaved changes?",
+    "unsavedBody": "This entry has not been saved. If you leave now, what you entered will be lost.",
+    "unsavedFirmBody": "This entry has not been saved. Switching firm will discard what you entered.",
+    "notSaved": "Design preview: nothing was saved.",
+    "bags": "bags",
+    "invalidNumber": "Enter a number, e.g. 100 or 49.5."
+  },
+  "status": {
+    "document": {
+      "draft": "Draft",
+      "confirmed": "Confirmed",
+      "cancelled": "Cancelled"
+    },
+    "payment": {
+      "unpaid": "Unpaid",
+      "partially_paid": "Partially paid",
+      "paid": "Paid"
+    },
+    "stock": {
+      "not_received": "Stock not received",
+      "partially_received": "Partially received",
+      "received": "Received"
+    },
+    "receipt": {
+      "unpaid": "Payment due",
+      "partially_paid": "Partly received",
+      "paid": "Fully received"
+    }
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Today, {{date}} · Financial year {{fy}}",
+    "quick": {
+      "newPurchase": "New Purchase",
+      "newSale": "New Sale",
+      "farmerPayment": "Record Farmer Payment",
+      "clientReceipt": "Record Client Receipt",
+      "expense": "Add Expense"
+    },
+    "purchasesToday": "Purchases today",
+    "salesToday": "Sales today",
+    "entries_one": "{{count}} entry",
+    "entries_other": "{{count}} entries",
+    "stockAvailable": "Stock available",
+    "stockValue": "Value {{amount}}",
+    "cashBank": "Cash & bank",
+    "farmerOutstanding": "Owed to farmers",
+    "farmerAdvances": "Advances held by farmers",
+    "clientReceivable": "Due from clients",
+    "clientAdvances": "Client advances",
+    "unpaidExpenses": "Unpaid expenses",
+    "pendingApprovals": "Deductions awaiting your approval",
+    "pendingApprovalsValue_one": "{{count}} request",
+    "pendingApprovalsValue_other": "{{count}} requests",
+    "recent": "Recent transactions",
+    "viewRegister": "Open register",
+    "kinds": {
+      "purchase": "Purchase",
+      "sale": "Sale",
+      "farmer_payment": "Farmer payment",
+      "client_receipt": "Client receipt",
+      "expense": "Expense"
+    },
+    "columns": {
+      "date": "Date",
+      "type": "Type",
+      "number": "Number",
+      "party": "Party",
+      "amount": "Amount"
+    }
+  },
+  "purchases": {
+    "title": "Purchases",
+    "description": "Every purchase from farmers in this firm",
+    "new": "New Purchase",
+    "filters": {
+      "mandi": "Mandi",
+      "crop": "Crop",
+      "farmer": "Farmer",
+      "farmerPlaceholder": "Name or bill number",
+      "status": "Status",
+      "payment": "Payment",
+      "stock": "Stock"
+    },
+    "columns": {
+      "date": "Date",
+      "billNo": "Bill no.",
+      "farmer": "Farmer",
+      "crop": "Crop",
+      "netWeight": "Net weight",
+      "rate": "Rate",
+      "gross": "Gross amount",
+      "deductions": "Deductions",
+      "netPayable": "Net payable",
+      "payment": "Payment",
+      "stock": "Stock"
+    },
+    "noBillYet": "Draft (no bill no.)",
+    "empty": "No purchases yet. Start with your first purchase from a farmer.",
+    "noResults": "No purchases match these filters.",
+    "cancelPurchase": "Cancel purchase",
+    "cancelTitle": "Cancel purchase {{billNo}}?",
+    "cancelBody": "The bill stays visible as Cancelled. Its farmer payable, stock and linked expenses are reversed on the bill date ({{date}}), and any payments allocated to it become a farmer advance. This cannot be undone; a correction is entered as a new purchase.",
+    "cancelReason": "Reason for cancellation",
+    "cancelReasonHelper": "Required. Saved in the audit log.",
+    "cancelReasonRequired": "Enter a reason to cancel.",
+    "cancelConfirm": "Cancel purchase",
+    "cancelLocked": "Dated in the locked period: cannot be cancelled.",
+    "deleteTitle": "Delete this draft?",
+    "deleteBody": "The draft has no bill number and has not changed any balance or stock. It will be removed.",
+    "deleteConfirm": "Delete draft"
+  },
+  "newPurchase": {
+    "title": "New Purchase",
+    "firmContext": "Firm: {{firm}}",
+    "sections": {
+      "details": "Purchase details",
+      "weight": "Weight and rate",
+      "charges": "Charges and deductions",
+      "additional": "Additional details",
+      "calculation": "Calculation"
+    },
+    "fields": {
+      "date": "Purchase date",
+      "dateLocked": "Books are locked up to {{date}}. Choose a later date.",
+      "mandi": "Mandi",
+      "farmer": "Farmer",
+      "farmerSearch": "Search by name, village or mobile",
+      "addFarmer": "Add new farmer",
+      "noFarmer": "No farmer found",
+      "crop": "Crop",
+      "godown": "Godown",
+      "godownHelper": "Stock is recorded when the purchase is confirmed.",
+      "weightMode": "Weight from",
+      "modeBags": "Bags × bag weight",
+      "modeActual": "Actual weight",
+      "bagCount": "Number of bags",
+      "bagWeight": "Bag weight",
+      "bagWeightSource": {
+        "mandi_crop": "Default for this mandi and crop",
+        "crop": "Firm default for this crop",
+        "transaction": "Entered for this purchase (setting unchanged)",
+        "manual": "No default: entered manually"
+      },
+      "actualWeight": "Actual weight",
+      "extraWeight": "Extra weight",
+      "extraWeightHelper": "Part-filled bag: added to the total, not counted as a bag.",
+      "bagCountForRules": "Bag count is needed for per-bag charges",
+      "rate": "Rate",
+      "rateUnit": "Rate unit",
+      "vehicles": "Vehicles",
+      "variety": "Variety",
+      "moisture": "Moisture",
+      "quality": "Quality / grade note",
+      "lotRef": "Boli / lot / Patti ref.",
+      "vehicleNo": "Vehicle number",
+      "weighmentRef": "Weighment slip no.",
+      "notes": "Notes",
+      "recordOnly": "For the record and the bill only; does not change the calculation."
+    },
+    "required": "Required",
+    "missing": {
+      "bagCount": "Enter the number of bags.",
+      "bagWeight": "Enter the bag weight.",
+      "actualWeight": "Enter the actual weight.",
+      "rate": "Enter the rate.",
+      "bagCountForRules": "Enter the number of bags: a per-bag charge or deduction applies."
+    },
+    "charges": {
+      "farmer": "Deducted from farmer",
+      "firm": "Paid by firm (recorded as an expense)",
+      "firmNote": "Does not reduce the farmer's amount.",
+      "basis": {
+        "per_quintal": "{{rate}} per qtl × {{base}} qtl",
+        "per_kg": "{{rate}} per kg × {{base}} kg",
+        "per_bag": "{{rate}} per bag × {{base}} bags",
+        "per_vehicle": "{{rate}} per vehicle × {{base}}",
+        "percent": "{{rate}}% of {{base}}",
+        "fixed": "Fixed amount"
+      },
+      "override": "Override",
+      "remove": "Remove",
+      "restore": "Restore",
+      "removed": "Removed",
+      "overridden": "Overridden: {{reason}}",
+      "calculated": "Calculated {{amount}}",
+      "addOptional": "Add charge",
+      "noOptional": "No more charges available",
+      "overrideTitle": "Override {{name}}",
+      "overrideAmount": "Amount",
+      "overrideReason": "Reason",
+      "overrideReasonHelper": "Required. Shown on the purchase and saved in the audit log.",
+      "overrideReasonRequired": "Enter a reason for the override.",
+      "overrideApply": "Apply override",
+      "overrideAmountInvalid": "Enter an amount in rupees, e.g. 400 or 400.50."
+    },
+    "calc": {
+      "bagWeight": "Bag weight",
+      "grossWeight": "Gross weight",
+      "weightDeduction": "Weight deduction",
+      "netWeight": "Net weight",
+      "amountWeight": "Weight used for amount",
+      "amountWeightRule": {
+        "net_weight": "Net weight (mandi setting)",
+        "gross_weight": "Gross weight (mandi setting)"
+      },
+      "grossAmount": "Gross amount",
+      "farmerDeductions": "Farmer deductions",
+      "firmCharges": "Firm-paid charges",
+      "netPayable": "Net farmer payable",
+      "unrounded": "before rounding {{value}}",
+      "waiting": "Enter the weight and rate to see the calculation.",
+      "preview": "Preview. The server recalculates when the purchase is confirmed."
+    },
+    "effects": {
+      "title": "What confirming does",
+      "billNo": "Assigns the next bill number (P/2026-27/…).",
+      "payable": "Farmer payable increases by {{amount}}.",
+      "stock": "{{weight}} of {{crop}} is added to {{godown}}.",
+      "stockLater": "Stock is recorded later, when it is received.",
+      "expenses": "Firm-paid charges ({{amount}}) are recorded as an expense.",
+      "noCash": "Cash and bank do not change: the farmer is paid separately."
+    },
+    "saveDraft": "Save Draft",
+    "confirm": "Confirm Purchase",
+    "review": "Review and confirm",
+    "confirmTitle": "Confirm this purchase?",
+    "confirmBody": "After confirmation the farmer, crop, weights, rate, charges, date and mandi cannot be changed. A mistake is corrected by cancelling and entering a new purchase.",
+    "expensePaid": "Firm-paid charges",
+    "expenseUnpaid": "Not paid yet (unpaid expense)",
+    "expensePaidFrom": "Already paid from {{account}}",
+    "draftSaved": "Draft saved. Design preview: not stored.",
+    "confirmed": "Purchase confirmed. Design preview: not stored.",
+    "fixErrors": "Complete the required fields to confirm."
+  },
+  "farmers": {
+    "title": "Farmers",
+    "description": "Farmers this firm buys from",
+    "new": "Add Farmer",
+    "search": "Search by name, village or mobile",
+    "columns": {
+      "farmer": "Farmer",
+      "village": "Village",
+      "mobile": "Mobile",
+      "balance": "Balance",
+      "lastActivity": "Last activity"
+    },
+    "owes": "Firm owes farmer",
+    "advance": "Advance held by farmer",
+    "settled": "Settled",
+    "noResults": "No farmer matches this search.",
+    "newTitle": "Add farmer",
+    "name": "Name",
+    "village": "Village / city",
+    "mobile": "Mobile",
+    "mobileHelper": "For contact only; no messages are sent.",
+    "duplicateMobile": "{{name}} already has this mobile number. You can still add this farmer.",
+    "nameRequired": "Enter the farmer's name.",
+    "add": "Add farmer",
+    "added": "{{name}} added. Design preview: not stored."
+  },
+  "planned": {
+    "title": "{{page}}",
+    "body": "This screen is designed in a later round. Its layout follows design guideline section {{section}}.",
+    "back": "Back to dashboard"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "back": "Back to dashboard"
+  },
+  "ledgerAccount": {
+    "stock": "Stock",
+    "stock_in_transit": "Stock in transit",
+    "client_receivable": "Client receivable",
+    "farmer_payable": "Farmer payable",
+    "expenses_payable": "Expenses payable",
+    "owner_capital": "Owner capital",
+    "owner_drawings": "Owner drawings",
+    "opening_balance_equity": "Opening balance equity",
+    "sales": "Sales",
+    "farmer_deductions_recovered": "Farmer deductions recovered",
+    "farmer_adjustments_recovered": "Farmer adjustments recovered",
+    "stock_adjustment_gain": "Stock adjustment gain",
+    "cost_of_goods_sold": "Cost of goods sold",
+    "sale_invoice_deductions": "Sale invoice deductions",
+    "stock_adjustment_loss": "Stock adjustment loss"
+  },
+  "expenseCategory": {
+    "labour": "Labour/Hamali",
+    "transport": "Transport/Freight",
+    "loading": "Loading/Unloading",
+    "mandi_fee": "Mandi fee paid",
+    "weighment": "Weighment",
+    "bags": "Bags",
+    "rent": "Rent",
+    "salary": "Salary",
+    "electricity": "Electricity",
+    "misc": "Miscellaneous"
+  },
+  "bill": {
+    "title": "Purchase Bill",
+    "billNo": "Bill no.",
+    "date": "Date",
+    "farmer": "Farmer",
+    "village": "Village",
+    "mobile": "Mobile",
+    "mandi": "Mandi",
+    "crop": "Crop",
+    "variety": "Variety",
+    "moisture": "Moisture",
+    "quality": "Quality",
+    "lotRef": "Boli / lot / Patti",
+    "vehicleNo": "Vehicle no.",
+    "weighmentRef": "Weighment slip",
+    "weights": "Weight",
+    "bags": "Bags",
+    "bagWeight": "Bag weight",
+    "extraWeight": "Extra weight (part bag)",
+    "grossWeight": "Gross weight",
+    "weightDeduction": "Weight deduction",
+    "netWeight": "Net weight",
+    "rate": "Rate",
+    "grossAmount": "Gross amount",
+    "deductions": "Deductions from farmer",
+    "totalDeductions": "Total deductions",
+    "netPayable": "Net payable to farmer",
+    "paymentsApplied": "Paid against this bill up to {{date}}",
+    "balanceDue": "Balance due on this bill",
+    "firmSignature": "For {{firm}}",
+    "farmerSignature": "Farmer's signature",
+    "cancelled": "CANCELLED",
+    "cancelledReason": "Cancelled: {{reason}}",
+    "printed": "Printed {{date}}",
+    "snapshotNote": "Amounts as calculated when the bill was confirmed."
+  },
+  "purchaseDetail": {
+    "title": "Purchase {{billNo}}",
+    "draftTitle": "Draft purchase",
+    "print": "Print",
+    "billLanguage": "Bill language",
+    "format": "Paper",
+    "a4": "A4",
+    "receipt": "Receipt 80 mm",
+    "paymentsTitle": "Payments",
+    "netPayable": "Net payable",
+    "paid": "Paid",
+    "outstanding": "Outstanding",
+    "noPayments": "No payment applied yet.",
+    "stockTitle": "Stock",
+    "godown": "Godown",
+    "historyTitle": "History",
+    "created": "Created by {{name}}",
+    "confirmed": "Confirmed by {{name}}, {{date}}",
+    "cancelledNote": "Cancelled: {{reason}}",
+    "draftNoBill": "A bill is available once the purchase is confirmed.",
+    "notFound": "This purchase does not exist in this firm.",
+    "printLogged": "Print recorded. Design preview: not stored.",
+    "deductionsTitle": "Additional deductions",
+    "deductionPending": "Awaiting approval"
+  },
+  "farmerDetail": {
+    "tabs": {
+      "overview": "Overview",
+      "ledger": "Ledger / statement",
+      "purchases": "Purchases",
+      "payments": "Payments",
+      "deductions": "Additional deductions"
+    },
+    "contact": "Contact",
+    "owes": "The firm owes {{name}}",
+    "advance": "{{name}} holds an advance",
+    "settled": "Settled: nothing owed either way",
+    "printStatement": "Print statement",
+    "recordPayment": "Record Payment",
+    "requestDeduction": "Request deduction",
+    "stats": {
+      "purchases": "Confirmed purchases",
+      "bought": "Bought (net payable)",
+      "paid": "Paid",
+      "pending": "Deductions awaiting approval"
+    },
+    "statementTitle": "Statement of {{name}}",
+    "statementPeriod": "{{from}} to {{to}}",
+    "opening": "Opening balance",
+    "closing": "Closing balance",
+    "columns": {
+      "date": "Date",
+      "entry": "Entry",
+      "ref": "Reference",
+      "increase": "Firm owes more (+)",
+      "decrease": "Paid / deducted (−)",
+      "balance": "Balance"
+    },
+    "kinds": {
+      "purchase": "Purchase",
+      "payment": "Payment",
+      "deduction": "Additional deduction",
+      "opening": "Opening balance"
+    },
+    "noEntries": "No entries in this period.",
+    "paymentColumns": {
+      "voucher": "Voucher",
+      "date": "Date",
+      "mode": "Mode",
+      "account": "Cash / bank book",
+      "amount": "Amount",
+      "appliedTo": "Applied to"
+    },
+    "advanceNote": "Advance (not applied to a purchase)",
+    "modes": {
+      "cash": "Cash",
+      "upi": "UPI",
+      "neft_rtgs": "NEFT / RTGS",
+      "cheque": "Cheque",
+      "other": "Other"
+    },
+    "deductionColumns": {
+      "date": "Date",
+      "purchase": "Purchase",
+      "reason": "Reason",
+      "amount": "Amount",
+      "status": "Status",
+      "requestedBy": "Requested by"
+    },
+    "deductionStatus": {
+      "pending": "Awaiting approval",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "cancelled": "Cancelled"
+    },
+    "approve": "Approve",
+    "reject": "Reject",
+    "noDeductions": "No additional deductions.",
+    "noPayments": "No payments yet.",
+    "noPurchases": "No purchases yet.",
+    "notFound": "This farmer does not exist in this firm.",
+    "reasonRequired": "Enter the reason for the deduction."
+  },
+  "calculator": {
+    "title": "Purchase Calculator",
+    "description": "Work out a purchase at the mandi, with or without internet.",
+    "disclaimer": "Calculator only. It does not save a purchase, create a bill or change any balance or stock, and nothing is sent when the device is back online.",
+    "online": "Online",
+    "offline": "Offline",
+    "settingsAsOf": "Settings as of {{datetime}}",
+    "refreshes": "Settings refresh automatically while online.",
+    "stale": "Offline: using the settings saved on this device. They may be out of date.",
+    "clear": "Clear",
+    "panelNote": "Same calculation as the purchase screen. Nothing is saved."
+  },
+  "oneOff": {
+    "add": "One-off charge…",
+    "title": "One-off charge for this purchase",
+    "name": "Name",
+    "amount": "Amount",
+    "treatment": "Who bears it",
+    "farmer": "Deducted from farmer",
+    "firm": "Paid by firm",
+    "helper": "Only for this purchase; the settings are not changed.",
+    "nameRequired": "Enter a name.",
+    "amountInvalid": "Enter an amount in rupees, e.g. 200 or 200.50.",
+    "badge": "One-off",
+    "addButton": "Add charge",
+    "category": "Expense category",
+    "invoice": "Deducted from client bill",
+    "otherParty": "Paid by another party (no effect)",
+    "titleSale": "One-off charge for this sale",
+    "helperSale": "Only for this sale; the settings are not changed."
+  },
+  "sales": {
+    "title": "Sales",
+    "description": "Every sale to clients and mills in this firm",
+    "new": "New Sale",
+    "filters": {
+      "client": "Client",
+      "clientPlaceholder": "Client or bill number",
+      "crop": "Crop",
+      "godown": "Godown",
+      "status": "Status",
+      "payment": "Payment"
+    },
+    "columns": {
+      "date": "Date",
+      "billNo": "Bill no.",
+      "client": "Client",
+      "crop": "Crop",
+      "quantity": "Quantity",
+      "rate": "Rate",
+      "gross": "Gross sale",
+      "deductions": "Deductions",
+      "receivable": "Receivable",
+      "payment": "Payment",
+      "margin": "Margin"
+    },
+    "noBillYet": "Draft (no bill no.)",
+    "empty": "No sales yet. Record your first sale to a mill or buyer.",
+    "noResults": "No sales match these filters.",
+    "cancelSale": "Cancel sale",
+    "cancelTitle": "Cancel sale {{billNo}}?",
+    "cancelBody": "The bill stays visible as Cancelled. Its stock returns to the godown at the same cost, the client receivable and linked expenses are reversed on the bill date ({{date}}), and any receipts applied to it become a client advance. This cannot be undone; a correction is entered as a new sale.",
+    "cancelConfirm": "Cancel sale"
+  },
+  "newSale": {
+    "title": "New Sale",
+    "sections": {
+      "details": "Sale details",
+      "stock": "Stock available",
+      "quantity": "Quantity and rate",
+      "calculation": "Calculation",
+      "additional": "Additional details"
+    },
+    "fields": {
+      "date": "Sale date",
+      "client": "Client / mill",
+      "clientSearch": "Search by name, place or mobile",
+      "addClient": "Add new client",
+      "noClient": "No client found",
+      "crop": "Crop",
+      "godown": "Godown",
+      "godownHelper": "One godown per sale. If the stock is in two godowns, make two sales or transfer first.",
+      "quantity": "Quantity",
+      "quantityUnit": "Unit",
+      "rate": "Rate",
+      "rateUnit": "Rate unit",
+      "bags": "Bags",
+      "vehicleNo": "Vehicle number",
+      "clientRef": "Client's reference / invoice no.",
+      "mandi": "Mandi (loads its sale charges)",
+      "notes": "Notes"
+    },
+    "stock": {
+      "available": "Available in {{godown}}",
+      "avgCost": "Average cost",
+      "value": "Stock value",
+      "notReceived": "Purchased, not yet received",
+      "notReceivedNote": "Cannot be sold until it is received.",
+      "after": "Left after this sale",
+      "none": "None",
+      "insufficient": "Not enough stock: {{available}} available in {{godown}}. Reduce the quantity, choose another godown, or transfer stock first."
+    },
+    "charges": {
+      "invoice": "Deducted from client bill",
+      "firm": "Paid by firm (recorded as an expense)",
+      "firmNote": "Does not change what the client owes.",
+      "other": "Paid by another party",
+      "otherNote": "For information only; no money effect."
+    },
+    "calc": {
+      "gross": "Gross sale amount",
+      "invoiceDeductions": "Deductions from client bill",
+      "receivable": "Net client receivable",
+      "cogs": "Cost of goods sold",
+      "cogsNote": "{{qty}} × {{cost}}/kg average",
+      "firmCharges": "Firm-paid charges",
+      "margin": "Sale margin",
+      "waiting": "Choose crop and godown, then enter the quantity and rate.",
+      "preview": "Preview. The server recalculates when the sale is confirmed."
+    },
+    "effects": {
+      "title": "What confirming does",
+      "billNo": "Assigns the next sale bill number (S/2026-27/…).",
+      "stock": "{{qty}} of {{crop}} leaves {{godown}} at the average cost ({{cost}}).",
+      "receivable": "The client's receivable increases by {{amount}}.",
+      "advance": "Any client advance is applied to this sale first.",
+      "expenses": "Firm-paid charges ({{amount}}) are recorded as an expense.",
+      "noCash": "Cash and bank do not change: money comes in when a receipt is recorded."
+    },
+    "saveDraft": "Save Draft",
+    "confirm": "Confirm Sale",
+    "confirmTitle": "Confirm this sale?",
+    "confirmBody": "After confirmation the client, crop, godown, quantity, rate, charges and date cannot be changed. A mistake is corrected by cancelling and entering a new sale.",
+    "draftSaved": "Draft saved. Design preview: not stored.",
+    "confirmed": "Sale confirmed. Design preview: not stored.",
+    "fixErrors": "Complete the required fields to confirm.",
+    "required": "Required",
+    "missing": {
+      "quantity": "Enter the quantity.",
+      "rate": "Enter the rate."
+    }
+  },
+  "saleBill": {
+    "title": "Sale Bill",
+    "client": "Client",
+    "clientRef": "Client ref.",
+    "quantity": "Quantity",
+    "deductions": "Deductions from bill",
+    "receivable": "Net amount due",
+    "received": "Received against this bill up to {{date}}",
+    "balanceDue": "Balance due on this bill",
+    "clientSignature": "Received by",
+    "place": "Place",
+    "godown": "Dispatched from"
+  },
+  "saleDetail": {
+    "title": "Sale {{billNo}}",
+    "draftTitle": "Draft sale",
+    "receiptsTitle": "Receipts",
+    "receivable": "Net receivable",
+    "received": "Received",
+    "outstanding": "Outstanding",
+    "noReceipts": "No receipt applied yet.",
+    "costTitle": "Cost and margin",
+    "notFound": "This sale does not exist in this firm.",
+    "draftNoBill": "A bill is available once the sale is confirmed.",
+    "stockLeft": "Left in {{godown}} now",
+    "marginNote": "Freight and costs the firm pays are not printed on the client bill."
+  },
+  "clients": {
+    "title": "Clients / Mills",
+    "description": "Mills and buyers this firm sells to",
+    "new": "Add Client",
+    "search": "Search by name, place or mobile",
+    "columns": {
+      "client": "Client",
+      "place": "Place",
+      "mobile": "Mobile",
+      "balance": "Balance",
+      "lastActivity": "Last activity"
+    },
+    "owes": "Client owes firm",
+    "advance": "Advance from client",
+    "settled": "Settled",
+    "noResults": "No client matches this search.",
+    "newTitle": "Add client",
+    "add": "Add client"
+  },
+  "clientDetail": {
+    "tabs": {
+      "overview": "Overview",
+      "ledger": "Ledger / statement",
+      "sales": "Sales",
+      "receipts": "Receipts"
+    },
+    "owes": "{{name}} owes the firm",
+    "advance": "{{name}} has paid an advance (the firm owes the client)",
+    "settled": "Settled: nothing owed either way",
+    "recordReceipt": "Record Receipt",
+    "stats": {
+      "sales": "Confirmed sales",
+      "sold": "Sold (net receivable)",
+      "received": "Received",
+      "margin": "Margin on these sales"
+    },
+    "statementTitle": "Statement of {{name}}",
+    "increase": "Client owes more (+)",
+    "decrease": "Received (−)",
+    "kinds": {
+      "sale": "Sale",
+      "receipt": "Receipt",
+      "opening": "Opening balance"
+    },
+    "receiptColumns": {
+      "voucher": "Voucher",
+      "date": "Date",
+      "mode": "Mode",
+      "account": "Cash / bank book",
+      "amount": "Amount",
+      "appliedTo": "Applied to"
+    },
+    "advanceNote": "Advance (not applied to a sale)",
+    "noSales": "No sales yet.",
+    "noReceipts": "No receipts yet.",
+    "notFound": "This client does not exist in this firm."
+  },
+  "stock": {
+    "title": "Stock",
+    "description": "Grain the firm holds, by godown and crop, at weighted average cost",
+    "filters": {
+      "godown": "Godown",
+      "crop": "Crop"
+    },
+    "columns": {
+      "godown": "Godown",
+      "crop": "Crop",
+      "quantity": "Quantity",
+      "avgCost": "Average cost /kg",
+      "value": "Value"
+    },
+    "total": "Total",
+    "notReceived": "Purchased, not yet received",
+    "notReceivedNone": "Nothing is waiting to be received.",
+    "notReceivedNote": "Cannot be sold until it is received.",
+    "transfer": "Transfer Stock",
+    "adjust": "Stock Adjustment",
+    "movements": "Movement register",
+    "empty": "No stock for this godown and crop.",
+    "transferTitle": "Transfer stock between godowns",
+    "transferHelper": "The cost per kg moves with the stock (PRD 11.4).",
+    "from": "From godown",
+    "to": "To godown",
+    "quantity": "Quantity",
+    "date": "Date",
+    "available": "Available: {{qty}}",
+    "sameGodown": "Choose two different godowns.",
+    "tooMuch": "Only {{qty}} available in {{godown}}.",
+    "transferConfirm": "Transfer",
+    "adjustTitle": "Stock adjustment",
+    "adjustHelper": "Owner only. Valued at the current average cost; shown in reports as a stock gain or loss.",
+    "adjustQty": "Quantity (+ add, − remove)",
+    "reason": "Reason",
+    "reasons": {
+      "moisture_loss": "Drying / moisture loss",
+      "damage": "Damage",
+      "count_correction": "Count correction",
+      "other": "Other"
+    },
+    "note": "Note",
+    "noteRequired": "Explain the adjustment.",
+    "valueEffect": "Value effect: {{value}} at {{cost}}/kg",
+    "negative": "This would take the stock below zero: only {{qty}} available.",
+    "adjustConfirm": "Record adjustment",
+    "invalidQty": "Enter a quantity in kg, e.g. 120 or -120."
+  },
+  "movements": {
+    "title": "Stock Movements",
+    "description": "Every addition and reduction, linked to its source",
+    "filters": {
+      "godown": "Godown",
+      "crop": "Crop",
+      "type": "Type"
+    },
+    "columns": {
+      "date": "Date",
+      "type": "Type",
+      "ref": "Source",
+      "godown": "Godown",
+      "crop": "Crop",
+      "in": "In",
+      "out": "Out",
+      "cost": "Cost /kg",
+      "value": "Value",
+      "balance": "Balance after"
+    },
+    "types": {
+      "opening": "Opening",
+      "purchase_receipt": "Purchase receipt",
+      "sale_dispatch": "Sale",
+      "transfer_out": "Transfer out",
+      "transfer_in": "Transfer in",
+      "adjustment": "Adjustment",
+      "reversal": "Cancellation reversal"
+    },
+    "noResults": "No movements match these filters."
+  },
+  "godowns": {
+    "title": "Godowns",
+    "description": "Where the firm stores grain",
+    "new": "Add Godown",
+    "default": "Default",
+    "stock": "Stock",
+    "value": "Value",
+    "noStock": "Empty",
+    "viewStock": "View stock",
+    "viewMovements": "Movements",
+    "deactivate": "Deactivate",
+    "deactivateBlocked": "Holds stock: move or sell it before deactivating.",
+    "deactivateDefault": "The default godown cannot be deactivated.",
+    "newTitle": "Add godown",
+    "name": "Name",
+    "address": "Address",
+    "nameRequired": "Enter a name.",
+    "add": "Add godown",
+    "added": "{{name}} added. Design preview: not stored.",
+    "deactivateTitle": "Deactivate {{name}}?",
+    "deactivateBody": "It will no longer be offered for new entries. Its history stays.",
+    "deactivateConfirm": "Deactivate"
+  },
+  "money": {
+    "fields": {
+      "date": "Date",
+      "amount": "Amount",
+      "account": "Cash / bank book",
+      "mode": "Mode",
+      "reference": "Reference (UTR / cheque no.)",
+      "notes": "Notes"
+    },
+    "allocation": {
+      "title": "Apply to bills",
+      "helper": "Oldest unpaid bill first. You can change the amounts.",
+      "bill": "Bill",
+      "date": "Date",
+      "billAmount": "Bill amount",
+      "outstanding": "Outstanding",
+      "apply": "Apply now",
+      "reset": "Apply oldest first",
+      "none": "No unpaid bills: the whole amount will be an advance.",
+      "pickParty": "Choose who the money is for to see the unpaid bills.",
+      "overOutstanding": "More than this bill's outstanding ({{amount}}).",
+      "invalid": "Enter rupees, e.g. 5000 or 5000.50.",
+      "overApplied": "{{applied}} is applied to bills, more than the amount of {{amount}}. Reduce a line."
+    },
+    "summary": {
+      "title": "Summary",
+      "amount": "Amount",
+      "applied": "Applied to bills",
+      "advance": "Left as advance",
+      "balanceNow": "Balance now",
+      "balanceAfter": "Balance after",
+      "accountNow": "{{account}} now",
+      "accountAfter": "{{account}} after"
+    },
+    "recordOnly": "This only records the entry. The app does not send or receive money and is not connected to any bank.",
+    "required": "Required.",
+    "amountInvalid": "Enter an amount in rupees, e.g. 5000 or 5000.50.",
+    "negativeWarning": "{{account}} would go below zero ({{balance}}). Save only if this is right, e.g. an overdraft.",
+    "negativeConfirm": "Yes, {{account}} goes below zero",
+    "voucher": "Voucher number {{no}} is given when saved.",
+    "effectsTitle": "Saving this will:",
+    "fixErrors": "Fix the highlighted fields.",
+    "noMoneyMoved": "Nothing is sent from or to a bank: this is your record of what was paid.",
+    "advanceNote": "Advance",
+    "shownTotal": "Total of the rows shown"
+  },
+  "farmerPayments": {
+    "title": "Farmer Payments",
+    "description": "Payments made to farmers and the bills each one settled",
+    "new": "Record Payment",
+    "newTitle": "Record Farmer Payment",
+    "party": "Farmer",
+    "partySearch": "Search farmer by name, village or mobile",
+    "noParty": "No farmer found",
+    "filters": {
+      "party": "Farmer",
+      "partyPlaceholder": "Farmer or voucher number",
+      "account": "Cash / bank book",
+      "mode": "Mode"
+    },
+    "columns": {
+      "date": "Date",
+      "voucher": "Voucher",
+      "party": "Farmer",
+      "mode": "Mode",
+      "account": "Paid from",
+      "appliedTo": "Applied to",
+      "amount": "Amount"
+    },
+    "empty": "No farmer payments yet.",
+    "noResults": "No payments match these filters.",
+    "excess": "This is {{extra}} more than the firm owes {{name}}. The extra becomes an advance: {{name}} will owe the firm.",
+    "allAdvance": "The firm owes {{name}} nothing now, so the whole amount is an advance.",
+    "effects": {
+      "balance": "Change {{name}}'s balance from {{before}} to {{after}}.",
+      "money": "Reduce {{account}} from {{before}} to {{after}}.",
+      "applied": "Settle: {{bills}}.",
+      "advance": "Record {{amount}} as an advance to {{name}}."
+    },
+    "confirm": "Save Payment",
+    "confirmTitle": "Save this farmer payment?",
+    "saved": "Design preview: payment not saved.",
+    "moneyDirection": "Money goes out of",
+    "detailsTitle": "Payment details"
+  },
+  "clientReceipts": {
+    "title": "Client Receipts",
+    "description": "Money received from clients and mills and the sales it settled",
+    "new": "Record Receipt",
+    "newTitle": "Record Client Receipt",
+    "party": "Client / mill",
+    "partySearch": "Search client by name, place or mobile",
+    "noParty": "No client found",
+    "filters": {
+      "party": "Client",
+      "partyPlaceholder": "Client or voucher number",
+      "account": "Cash / bank book",
+      "mode": "Mode"
+    },
+    "columns": {
+      "date": "Date",
+      "voucher": "Voucher",
+      "party": "Client",
+      "mode": "Mode",
+      "account": "Received into",
+      "appliedTo": "Applied to",
+      "amount": "Amount"
+    },
+    "empty": "No client receipts yet.",
+    "noResults": "No receipts match these filters.",
+    "excess": "This is {{extra}} more than {{name}} owes. The extra is a client advance: the firm will owe {{name}}.",
+    "allAdvance": "{{name}} owes nothing now, so the whole amount is a client advance.",
+    "effects": {
+      "balance": "Change {{name}}'s balance from {{before}} to {{after}}.",
+      "money": "Increase {{account}} from {{before}} to {{after}}.",
+      "applied": "Settle: {{bills}}.",
+      "advance": "Record {{amount}} as an advance from {{name}}."
+    },
+    "confirm": "Save Receipt",
+    "confirmTitle": "Save this client receipt?",
+    "saved": "Design preview: receipt not saved.",
+    "moneyDirection": "Money comes into",
+    "detailsTitle": "Receipt details"
+  },
+  "expenses": {
+    "title": "Expenses",
+    "description": "What the firm spends, paid and unpaid",
+    "new": "Add Expense",
+    "filters": {
+      "category": "Category",
+      "payee": "Payee",
+      "payeePlaceholder": "Payee, note or number",
+      "status": "Paid / unpaid",
+      "account": "Paid from"
+    },
+    "statuses": {
+      "paid": "Paid",
+      "unpaid": "Unpaid"
+    },
+    "columns": {
+      "date": "Date",
+      "number": "Expense no.",
+      "category": "Category",
+      "payee": "Payee",
+      "source": "Linked to",
+      "account": "Paid from",
+      "status": "Status",
+      "amount": "Amount"
+    },
+    "auto": "Auto",
+    "autoTitle": "Created automatically from the firm-paid charge “{{charge}}” on {{ref}}. It is not entered again.",
+    "unpaidTotal": "Unpaid",
+    "recordPayment": "Record payment",
+    "payTitle": "Record payment for {{no}}",
+    "payBody": "{{amount}} to {{payee}}. That cash / bank book goes down from the payment date.",
+    "newTitle": "Add expense",
+    "category": "Category",
+    "amount": "Amount",
+    "payee": "Payee",
+    "payeeHelper": "Free text: labourer, transporter, mandi office…",
+    "paidNow": "Paid now?",
+    "paidYes": "Paid now",
+    "paidNo": "Not yet paid",
+    "unpaidNote": "Recorded as unpaid. Firm money does not change until you record the payment.",
+    "related": "Related purchase or sale",
+    "relatedNone": "None",
+    "attachment": "Attachment",
+    "attachmentHelper": "Photo or PDF of the bill. Upload is added with the backend.",
+    "duplicate": "{{ref}} already has “{{charge}}” ({{amount}}) recorded automatically as an expense. Do not enter it again.",
+    "save": "Save Expense",
+    "empty": "No expenses yet.",
+    "noResults": "No expenses match these filters.",
+    "descriptionField": "Description"
+  },
+  "cashBank": {
+    "title": "Cash & Bank",
+    "description": "The firm's own cash and bank books",
+    "notice": "Balances come only from the entries recorded in this app. The app is not connected to any bank and cannot see your real bank balance: compare with your passbook or statement.",
+    "total": "Total money with the firm",
+    "totalNote": "Cash and bank together. Not what is owed to farmers, and not stock.",
+    "types": {
+      "cash": "Cash",
+      "bank": "Bank"
+    },
+    "inactive": "Inactive",
+    "addAccount": "Add book",
+    "transfer": "Transfer",
+    "ownerAdd": "Owner Adds Money",
+    "ownerWithdraw": "Owner Withdraws",
+    "book": "Book: {{account}}",
+    "columns": {
+      "date": "Date",
+      "voucher": "Voucher",
+      "entry": "Entry",
+      "detail": "Party / note",
+      "in": "In",
+      "out": "Out",
+      "balance": "Balance"
+    },
+    "kinds": {
+      "opening": "Opening balance",
+      "farmer_payment": "Farmer payment",
+      "client_receipt": "Client receipt",
+      "expense": "Expense paid",
+      "owner_add": "Owner added money",
+      "owner_withdraw": "Owner withdrew money",
+      "transfer_in": "Transfer in",
+      "transfer_out": "Transfer out"
+    },
+    "closing": "Closing balance",
+    "periodOpening": "Balance brought forward",
+    "noEntries": "No entries in this period.",
+    "belowZero": "Below zero",
+    "addTitle": "Add cash or bank book",
+    "name": "Book name",
+    "nameHelper": "The name you use for this book, e.g. “SBI Current”. Record only: nothing is linked to the bank, no bank login or details needed.",
+    "type": "Type",
+    "opening": "Opening balance",
+    "openingHelper": "Money in this book on the go-live date.",
+    "nameRequired": "Enter a name.",
+    "added": "{{name}} added. Design preview: not stored.",
+    "transferTitle": "Transfer between books",
+    "transferHelper": "For example, cash drawn from the bank. Total money does not change.",
+    "fromAccount": "From",
+    "toAccount": "To",
+    "sameAccount": "Choose two different books.",
+    "ownerAddTitle": "Owner adds money to the firm",
+    "ownerWithdrawTitle": "Owner withdraws money from the firm",
+    "ownerHelper": "Owner only. Kept apart from business expenses.",
+    "note": "Note",
+    "save": "Save"
+  },
+  "reports": {
+    "title": "Reports",
+    "description": "Registers and reports, grouped by area. Each one can be printed or exported.",
+    "groups": {
+      "profit": "Profit",
+      "overview": "Position",
+      "purchases": "Purchases",
+      "sales": "Sales",
+      "stock": "Stock",
+      "farmers": "Farmers",
+      "clients": "Clients",
+      "money": "Payments and receipts",
+      "expenses": "Expenses",
+      "cashBank": "Cash and bank"
+    },
+    "items": {
+      "profit": {
+        "title": "Profit",
+        "desc": "Profit for a period, based on recorded data (PRD 17.3)"
+      },
+      "saleMargins": {
+        "title": "Margin per sale",
+        "desc": "Each sale's receivable, cost of goods, firm-paid charges and margin"
+      },
+      "financialOverview": {
+        "title": "Financial Overview",
+        "desc": "What the firm has and owes on a chosen date"
+      },
+      "openingSummary": {
+        "title": "Opening balance summary",
+        "desc": "Totals entered on the go-live date and the starting position"
+      },
+      "purchaseRegister": {
+        "title": "Purchase register",
+        "desc": "Every purchase with weights, deductions and status"
+      },
+      "unpaidPurchases": {
+        "title": "Unpaid purchases",
+        "desc": "Purchases with money still owed to farmers"
+      },
+      "charges": {
+        "title": "Purchase charges",
+        "desc": "Deductions and firm-paid charges, by charge"
+      },
+      "salesRegister": {
+        "title": "Sales register",
+        "desc": "Every sale with receivable and margin"
+      },
+      "unpaidSales": {
+        "title": "Unpaid sales",
+        "desc": "Sales with money still due from clients"
+      },
+      "saleCharges": {
+        "title": "Sale charges",
+        "desc": "Sale charges by type and who bears them"
+      },
+      "currentStock": {
+        "title": "Current stock",
+        "desc": "By godown and crop, at average cost"
+      },
+      "movements": {
+        "title": "Stock movement register",
+        "desc": "Every addition and reduction"
+      },
+      "transfers": {
+        "title": "Stock transfers",
+        "desc": "Moves between godowns"
+      },
+      "adjustments": {
+        "title": "Stock adjustments",
+        "desc": "Gains and losses recorded by the owner"
+      },
+      "farmerBalances": {
+        "title": "Farmer balances",
+        "desc": "Who the firm owes, and who holds an advance"
+      },
+      "deductions": {
+        "title": "Additional deductions",
+        "desc": "Requests: pending, approved and rejected"
+      },
+      "clientBalances": {
+        "title": "Client balances",
+        "desc": "Who owes the firm, and who paid in advance"
+      },
+      "paymentRegister": {
+        "title": "Farmer payment register",
+        "desc": "All payments to farmers"
+      },
+      "receiptRegister": {
+        "title": "Client receipt register",
+        "desc": "All money received from clients"
+      },
+      "expensesByCategory": {
+        "title": "Expenses by category",
+        "desc": "Paid and unpaid, including charge-line expenses"
+      },
+      "unpaidExpenses": {
+        "title": "Unpaid expenses",
+        "desc": "Expenses not yet paid"
+      },
+      "cashBook": {
+        "title": "Cash and bank book",
+        "desc": "Every entry per cash / bank book with running balance"
+      }
+    },
+    "print": "Print",
+    "export": "Export (Excel / CSV)",
+    "empty": "No records for this period. Change the dates or filters.",
+    "lockedPeriod": "Includes the locked period up to {{date}}: those figures cannot change.",
+    "saleCount_one": "{{count}} sale",
+    "saleCount_other": "{{count}} sales",
+    "columns": {
+      "item": "Item",
+      "amount": "Amount",
+      "date": "Date",
+      "bill": "Bill no.",
+      "client": "Client",
+      "crop": "Crop",
+      "quantity": "Quantity",
+      "netReceivable": "Net receivable",
+      "cogs": "Cost of goods",
+      "firmCharges": "Firm-paid charges",
+      "margin": "Margin",
+      "marginPerQtl": "Margin /qtl",
+      "charge": "Charge",
+      "treatment": "Who bears it",
+      "times": "Times",
+      "total": "Total",
+      "entries": "Entries",
+      "fromCharges": "From charge lines",
+      "decidedBy": "Decided by"
+    },
+    "profit": {
+      "grossSales": "Gross sales",
+      "saleDeductions": "Deductions from client bills",
+      "netSales": "Net sales",
+      "cogs": "Cost of goods sold",
+      "cogsNote": "Weighted average cost of the stock sold",
+      "farmerDeductions": "Deductions recovered from farmers",
+      "farmerDeductionsNote": "Mandi fee, bags, loading etc. kept back on purchase bills",
+      "approvedDeductions": "Approved additional deductions",
+      "expenses": "Expenses",
+      "expensesNote": "Paid and unpaid, including firm-paid charge lines",
+      "adjustments": "Stock adjustments (gain / loss)",
+      "result": "Profit (based on recorded data)",
+      "basedOn": "Only what has been recorded in the app",
+      "byCategory": "Expenses by category",
+      "ownerNote": "Money the owner adds or withdraws is not profit or expense, so it is not here.",
+      "estimatedStock": "Opening stock was entered with an estimated cost ({{items}}). Profit on that stock is only as reliable as the estimate."
+    },
+    "margin": {
+      "total": "Total margin"
+    },
+    "charges": {
+      "side": "Charges on",
+      "otherNote": "“Paid by another party” charges are shown for information; they never change the firm's figures."
+    },
+    "treatments": {
+      "deduct_from_farmer": "Deducted from farmer",
+      "firm_pays": "Paid by firm",
+      "deduct_from_invoice": "Deducted from client bill",
+      "other_party": "Paid by another party"
+    },
+    "balances": {
+      "showSettled": "Show settled parties"
+    },
+    "expenses": {
+      "autoNote": "Created automatically from firm-paid charges"
+    }
+  },
+  "overview": {
+    "title": "Financial Overview",
+    "description": "What the firm has and what it owes on a date. Not a balance sheet.",
+    "asOf": "Position as of",
+    "asOfHelper": "Any date from the go-live date ({{date}}) to today.",
+    "locked": "This date is in the locked period: these figures can no longer change.",
+    "basedOn": "Figures come only from what is recorded in the app.",
+    "expensesComplete": "Expenses not yet entered are not included.",
+    "estimatedStock": "Opening stock was entered with an estimated cost: {{items}}. Stock value and profit depend on it.",
+    "review": "Review",
+    "assets": "What the firm has",
+    "assetsNote": "Money, stock, and amounts others owe the firm",
+    "cashBank": "Cash and bank",
+    "cashTotal": "Total cash and bank",
+    "stock": "Stock value",
+    "stockNote": "At weighted average cost",
+    "notReceived": "Purchased, not yet received",
+    "clientReceivables": "Due from clients",
+    "farmerAdvances": "Advances held by farmers",
+    "totalAssets": "Total the firm has",
+    "liabilitiesOwner": "What the firm owes, and the owner's share",
+    "liabilitiesNote": "Amounts owed to others, then what belongs to the owner",
+    "farmerPayables": "Owed to farmers",
+    "clientAdvances": "Advances from clients",
+    "unpaidExpenses": "Unpaid expenses",
+    "totalLiabilities": "Total owed to others",
+    "owner": "Owner's share",
+    "openingNet": "Opening net position",
+    "ownerAdded": "Money added by owner",
+    "ownerWithdrawn": "Money withdrawn by owner",
+    "profit": "Profit to date (based on recorded data)",
+    "ownerTotal": "Owner's share total",
+    "totalOther": "Total owed + owner's share",
+    "agrees": "Both sides agree: net position {{amount}}.",
+    "disagrees": "The two sides do not agree. Please report this."
+  },
+  "firmSettings": {
+    "title": "Firm Settings",
+    "description": "Settings for {{firm}}. Owner only.",
+    "elsewhere": "Other setup",
+    "save": "Save section",
+    "profileNote": "Printed on bills and statements.",
+    "sections": {
+      "profile": "Firm profile",
+      "stock": "Stock and defaults",
+      "bills": "Bills and numbering",
+      "year": "Financial year and locking"
+    },
+    "links": {
+      "mandis": "Mandis and charges",
+      "crops": "Crops and bag weights",
+      "godowns": "Godowns",
+      "users": "Users and roles",
+      "lock": "Change lock date or close year"
+    },
+    "fields": {
+      "name": "Firm name",
+      "ownerName": "Owner / contact name",
+      "mobile": "Mobile",
+      "email": "Email",
+      "address": "Address",
+      "city": "City / town",
+      "district": "District",
+      "state": "State",
+      "pin": "PIN code",
+      "businessInfo": "Business details",
+      "businessInfoHelper": "E.g. mandi licence number. Printed under the firm name.",
+      "receiptMode": "When does purchased grain enter stock?",
+      "defaultGodown": "Default godown",
+      "defaultMandi": "Default mandi",
+      "billLanguage": "Default bill language",
+      "billLanguageHelper": "Can be changed on each print.",
+      "numbering": "Document numbers",
+      "numberingHelper": "A separate series per document type and financial year; numbers are given when a record is confirmed.",
+      "fyStart": "Financial year starts in",
+      "fyStartHelper": "April for most firms.",
+      "goLive": "Go-live date",
+      "goLiveHelper": "Records start here. Fixed once entries exist."
+    },
+    "receiptModes": {
+      "on_confirm": "When the purchase is confirmed",
+      "on_confirmNote": "Simplest: grain is in stock as soon as the bill is confirmed.",
+      "on_receipt": "When it is physically received",
+      "on_receiptNote": "Use when grain reaches the godown later; until then it shows as “purchased, not yet received”."
+    },
+    "docs": {
+      "purchase": "Purchase bill",
+      "sale": "Sale bill",
+      "farmer_payment": "Farmer payment",
+      "client_receipt": "Client receipt",
+      "expense": "Expense"
+    },
+    "nextNumber": "Next:"
+  },
+  "mandis": {
+    "title": "Mandis & Charges",
+    "description": "Charges and rules belong to this firm and mandi. Past bills keep the rules they were made with.",
+    "default": "Default",
+    "updateBadge": "Update available",
+    "addedOn": "Added {{date}}",
+    "addMandiNote": "To use another mandi, add it from the supported list. Firms cannot create mandis.",
+    "updateNotice": "Updated standard charges for this mandi were published on {{date}}. Your settings have not changed.",
+    "review": "Review",
+    "reviewTitle": "Updated standard charges",
+    "reviewBody": "Applying them adds new rules from the date you choose. Your current rules stay until then, and past bills are not affected.",
+    "yours": "Your rule now",
+    "standard": "New standard",
+    "applyDate": "Apply from",
+    "applyDateHelper": "Today or later.",
+    "applyFrom": "Apply from {{date}}",
+    "notNow": "Not now",
+    "tabs": {
+      "purchase": "Purchase charges",
+      "sale": "Sale charges",
+      "weight": "Weight deductions",
+      "rounding": "Rounding",
+      "bags": "Bag weights"
+    },
+    "rulesNote": "Automatic charges are added to every matching entry; the others can be added when needed.",
+    "showHistory": "Show past versions",
+    "addCharge": "Add charge",
+    "addRule": "Add rule",
+    "changeRate": "Change rate",
+    "closed": "Closed",
+    "allCrops": "All crops",
+    "period": "{{from}} – {{to}}",
+    "from": "From {{from}}",
+    "autoYes": "Automatic",
+    "autoNo": "When needed",
+    "autoYesLong": "Add automatically",
+    "autoNoLong": "Add only when needed",
+    "columns": {
+      "name": "Charge",
+      "crop": "Crop",
+      "rate": "Rate",
+      "treatment": "Who bears it",
+      "auto": "Applies",
+      "category": "Expense category",
+      "effective": "Effective",
+      "basis": "Basis",
+      "value": "Value",
+      "bagWeight": "Bag weight",
+      "source": "Set at"
+    },
+    "basis": {
+      "per_quintal": "{{rate}} per qtl",
+      "per_kg": "{{rate}} per kg",
+      "per_bag": "{{rate}} per bag",
+      "per_vehicle": "{{rate}} per vehicle",
+      "percent": "{{rate}}% of gross amount",
+      "fixed": "{{rate}} fixed"
+    },
+    "basisName": {
+      "per_quintal": "Per quintal",
+      "per_kg": "Per kg",
+      "per_bag": "Per bag",
+      "per_vehicle": "Per vehicle",
+      "percent": "% of gross amount",
+      "fixed": "Fixed amount"
+    },
+    "weightNote": "Weight removed before the amount is worked out. Shown separately from money deductions.",
+    "weightBasis": {
+      "per_bag_kg": "Kg per bag",
+      "per_quintal_kg": "Kg per quintal",
+      "percent": "% of gross weight"
+    },
+    "roundingNone": "No rounding rule: weights keep 3 decimals (grams) and money is rounded to ₹0.01, half up.",
+    "roundingExample": "Example of a mandi rule: net weight rounded to 1 kg, half down — 3.50 kg → 3 kg; 3.51 kg → 4 kg. Both values are always saved and shown.",
+    "bagsNote": "Used when a bag weight is not typed on the entry. An entry can always override it.",
+    "bagSource": {
+      "mandi_crop": "This mandi + crop",
+      "firm_crop": "Firm crop default"
+    },
+    "addTitle": {
+      "purchase": "Add purchase charge",
+      "sale": "Add sale charge"
+    },
+    "addBody": "Starts on the date you choose. Past bills are not affected.",
+    "changeTitle": "Change {{name}}",
+    "changeBody": "The current rule closes on {{closeDate}} and the new rate starts on {{from}}. Bills already made keep their old figures.",
+    "fields": {
+      "nameEn": "Name",
+      "nameHi": "Hindi name",
+      "nameHiHelper": "Optional. Used on Hindi bills; the English name is used if empty.",
+      "categoryHelper": "Required when the firm pays: the expense is created automatically.",
+      "from": "Effective from",
+      "fromHelper": "Today or later."
+    },
+    "nameRequired": "Enter a name.",
+    "rateInvalid": "Enter a rate, e.g. 5 or 1.25.",
+    "fromPast": "Choose today or a later date.",
+    "saveRule": "Save rule",
+    "preview": "What this means",
+    "example": {
+      "purchase": "On the PRD example purchase (100 bags, 4,950 kg net, gross ₹1,23,750):",
+      "sale": "On the PRD example sale (40 qtl, gross ₹1,08,000):"
+    },
+    "exampleResult": "{{amount}}",
+    "exampleWaiting": "enter a rate to see the amount.",
+    "effect": {
+      "deduct_from_farmer": "Taken off the farmer's bill.",
+      "firm_pays": "The farmer or client is not charged; an expense is recorded.",
+      "deduct_from_invoice": "Taken off the client's bill.",
+      "other_party": "Shown for information only; no money effect for the firm."
+    }
+  },
+  "crops": {
+    "title": "Crops",
+    "description": "Crops this firm trades. System crops come with Hindi names; you can add your own.",
+    "add": "Add crop",
+    "addTitle": "Add a crop",
+    "addBody": "Visible only to this firm.",
+    "columns": {
+      "name": "Name",
+      "nameHi": "Hindi name",
+      "source": "Type",
+      "bag": "Default bag weight",
+      "status": "Status"
+    },
+    "system": "System",
+    "firm": "Added by firm",
+    "active": "Active",
+    "inactive": "Inactive",
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "noHindi": "Not set: English used on Hindi bills",
+    "nameRequired": "Enter a name.",
+    "nameHiHelper": "Optional. Used on Hindi bills.",
+    "varietyNote": "Variety (e.g. HD-2967) is typed on each purchase; it is not a separate crop."
+  },
+  "users": {
+    "title": "Users & Permissions",
+    "description": "Who can work in {{firm}}, and what they can do.",
+    "add": "Add user",
+    "columns": {
+      "name": "Name",
+      "mobile": "Mobile",
+      "role": "Role",
+      "status": "Status",
+      "lastActive": "Last active",
+      "action": "Action"
+    },
+    "status": {
+      "active": "Active",
+      "invited": "Waiting for first sign-in",
+      "deactivated": "Deactivated"
+    },
+    "you": "(you)",
+    "neverSignedIn": "Not signed in yet",
+    "changeRole": "Change role",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "passwordNote": "Each person signs in with their own mobile number and password. Owners never see or set anyone's password.",
+    "permissionsTitle": "What each role can do",
+    "permissionsNote": "Owner-only actions are marked with a dash for staff.",
+    "yes": "Allowed",
+    "no": "Not allowed",
+    "permissions": {
+      "settings": "Firm, mandi, crop, charge, rounding and godown settings",
+      "users": "Add or remove users and change roles",
+      "opening": "Opening balances",
+      "parties": "Create and edit farmers and clients",
+      "transactions": "Create and confirm purchases and sales",
+      "override": "Override a calculated charge (with reason)",
+      "money": "Record payments, receipts and expenses",
+      "requestDeduction": "Request an additional farmer deduction",
+      "approveDeduction": "Approve or reject an additional deduction",
+      "cancel": "Cancel any confirmed record",
+      "lock": "Set or unlock the lock date, close a year",
+      "adjustStock": "Stock adjustment",
+      "transferStock": "Stock transfer between godowns",
+      "print": "Print bills and statements",
+      "reports": "View reports and Financial Overview"
+    },
+    "addTitle": "Add a user",
+    "addBody": "They verify their mobile by OTP on first sign-in and set their own password.",
+    "mobileHelper": "Indian mobile number. If they already use the app, they are added to this firm.",
+    "nameRequired": "Enter a name.",
+    "mobileInvalid": "Enter a 10-digit Indian mobile number.",
+    "alreadyMember": "{{name}} already has this number in this firm.",
+    "confirm": {
+      "deactivate": {
+        "title": "Deactivate {{name}}?",
+        "body": "{{name}} can no longer open this firm. Their entries and name in history stay.",
+        "button": "Deactivate"
+      },
+      "reactivate": {
+        "title": "Reactivate {{name}}?",
+        "body": "{{name}} can open this firm again with their existing sign-in.",
+        "button": "Reactivate"
+      },
+      "role": {
+        "title": "Change role of {{name}}?",
+        "body": "{{name}} will become {{role}}. The change is recorded in the audit log.",
+        "button": "Change role"
+      }
+    }
+  },
+  "lock": {
+    "title": "Financial Year / Lock Date",
+    "description": "Protect figures that have been checked or given to a CA, bank or partner.",
+    "current": "Lock date",
+    "none": "Books are not locked",
+    "notSet": "not set",
+    "meaning": "Nothing dated on or before the lock date can be added, changed or cancelled — by anyone, including owners. Viewing, printing and reports still work.",
+    "newDate": "New lock date",
+    "newDateHelper": "Cannot be in the future. An earlier date unlocks and needs a reason.",
+    "reason": "Reason",
+    "reasonRequired": "Give a reason for unlocking.",
+    "dateRequired": "Choose a date.",
+    "future": "The lock date cannot be in the future.",
+    "same": "This is already the lock date.",
+    "unlockWarning": "Entries from {{from}} to {{to}} will be open for changes again. Lock again after the correction.",
+    "lock": "Lock books",
+    "unlock": "Unlock",
+    "confirmLockTitle": "Lock books up to {{date}}?",
+    "confirmLockBody": "Nothing dated on or before {{date}} can be added, changed or cancelled after this.",
+    "confirmUnlockTitle": "Unlock the books?",
+    "confirmUnlockBody": "The lock moves back to {{date}}. This is recorded in the audit log with your reason.",
+    "closeYear": "Close financial year {{fy}}",
+    "yearRange": "{{from}} to {{to}}",
+    "closeMeaning": "Closing sets the lock date to {{date}}. Balances carry forward automatically; no entries are needed.",
+    "openItems": "Open items in this year",
+    "openItemsNote": "These do not block closing, but check them first.",
+    "items": {
+      "drafts": "Drafts not yet confirmed",
+      "pending": "Deduction requests waiting for approval",
+      "notReceived": "Purchases not fully received"
+    },
+    "closeAfter": "Can be closed after {{date}}.",
+    "closeButton": "Close {{fy}}",
+    "history": "Lock history",
+    "columns": {
+      "when": "When",
+      "user": "By",
+      "change": "Change"
+    },
+    "changed": "{{from}} → {{to}}"
+  },
+  "opening": {
+    "title": "Opening Balances",
+    "description": "Money, dues and stock from your paper books, so balances are right from the go-live date. Owner only.",
+    "goLive": "Go-live date {{date}}.",
+    "open": "Opening balances can still be added or cancelled.",
+    "closed": "Books are locked up to {{date}}: opening balances can no longer change.",
+    "rules": "Every entry is dated on the go-live date. A wrong entry is cancelled and entered again, never edited.",
+    "sections": {
+      "accounts": "Cash and bank",
+      "farmers": "Farmers",
+      "clients": "Clients",
+      "stock": "Stock",
+      "expenses": "Unpaid expenses",
+      "summary": "Summary"
+    },
+    "notes": {
+      "accounts": "Money in each cash / bank book on the go-live date.",
+      "farmers": "What the firm owes each farmer, or the advance a farmer holds. Settled later by payments like any bill.",
+      "clients": "What each client owes, or an advance from a client. Settled later by receipts like any bill.",
+      "stock": "Quantity and cost per kg for each godown and crop. The cost sets the average for later sales.",
+      "expenses": "Optional: bills the firm still has to pay.",
+      "summary": "Totals of everything entered, dated {{date}}."
+    },
+    "add": {
+      "accounts": "Add book balance",
+      "farmers": "Add farmer balance",
+      "clients": "Add client balance",
+      "stock": "Add stock",
+      "expenses": "Add unpaid expense"
+    },
+    "columns": {
+      "account": "Cash / bank book",
+      "farmer": "Farmer",
+      "client": "Client",
+      "amount": "Amount",
+      "direction": "Which way",
+      "note": "Note"
+    },
+    "none": "Nothing entered.",
+    "noneOptional": "Nothing entered. This section is optional.",
+    "cancel": "Cancel entry",
+    "cancelTitle": "Cancel this opening balance?",
+    "cancelBody": "It is removed from the go-live date and the balances change back. Enter the correct amount as a new entry.",
+    "stockBlocked": "Stock already sold or moved",
+    "estimated": "Estimated",
+    "estimatedCheck": "Cost is an estimate (no bill)",
+    "dated": "Dated on the go-live date, {{date}}.",
+    "save": "Save",
+    "bags": "Bags",
+    "costRequired": "Enter the cost per kg, e.g. 24.10.",
+    "costHelper": "What the firm paid per kg, from the purchase records.",
+    "summary": {
+      "cash": "Cash and bank",
+      "stock": "Stock value",
+      "clients": "Due from clients",
+      "farmers": "Owed to farmers",
+      "expenses": "Unpaid expenses",
+      "net": "Starting net position",
+      "effect": "This is the owner's starting share in the Financial Overview. From here on every figure comes from recorded entries."
+    }
+  },
+  "openingBalances": {
+    "item": "Opening balance"
+  },
+  "audit": {
+    "title": "Audit Log",
+    "description": "Who did what and when. Read-only.",
+    "columns": {
+      "when": "When",
+      "user": "User",
+      "action": "Action",
+      "type": "Record type",
+      "record": "Record",
+      "reason": "Reason"
+    },
+    "types": {
+      "purchase": "Purchase",
+      "sale": "Sale",
+      "farmer_payment": "Farmer payment",
+      "client_receipt": "Client receipt",
+      "deduction": "Additional deduction",
+      "opening_balance": "Opening balances",
+      "settings": "Settings",
+      "user": "User access",
+      "lock": "Lock date",
+      "bill": "Bill"
+    },
+    "actions": {
+      "created": "Created",
+      "confirmed": "Confirmed",
+      "recorded": "Recorded",
+      "approved": "Approved",
+      "cancelled": "Cancelled",
+      "changed": "Changed",
+      "locked": "Locked",
+      "deactivated": "Deactivated",
+      "printed": "Printed"
+    },
+    "fields": {
+      "status": "Status",
+      "lockDate": "Books locked up to",
+      "rate": "Rate",
+      "access": "Access",
+      "print": "Printed as"
+    },
+    "statusValues": {
+      "draft": "Draft",
+      "confirmed": "Confirmed",
+      "cancelled": "Cancelled",
+      "pending": "Pending",
+      "approved": "Approved"
+    },
+    "details": "Details",
+    "by": "By {{user}} on {{when}}",
+    "field": "Field",
+    "old": "Before",
+    "new": "After",
+    "openRecord": "Open record",
+    "readOnly": "The audit log cannot be edited or deleted.",
+    "noResults": "No events match these filters."
+  }
+}

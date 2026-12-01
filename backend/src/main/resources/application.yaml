@@ -1,0 +1,114 @@
+# =====================================================================
+# Mandi backend - common settings (all environments).
+# Environment-specific values come from profiles (application-<profile>.yaml)
+# and environment variables. Never put real passwords in this file.
+# =====================================================================
+
+spring:
+  application:
+    name: mandi-backend
+
+  # Local values come from backend/.env (git-ignored; template: .env.example).
+  # Real environment variables always win, so servers need no .env file.
+  # The second path is for starting the backend from the repository root.
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:backend/.env[.properties]
+
+  # ---------------------------------------------------------------------
+  # PostgreSQL. Values from .env / environment variables; defaults after ':'.
+  # ---------------------------------------------------------------------
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mandi_dev}}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: mandi-db
+      maximum-pool-size: ${DB_POOL_SIZE:10}      # connections per backend instance
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      # Hikari times are in milliseconds
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:10000}   # wait at most 10 s for a free connection
+      idle-timeout: 600000                       # close idle connections after 10 min
+      max-lifetime: 1800000                      # replace connections after 30 min
+      data-source-properties:
+        ApplicationName: ${spring.application.name}   # shows in pg_stat_activity
+        reWriteBatchedInserts: true                   # faster batch inserts (journal lines, stock movements)
+
+  # ---------------------------------------------------------------------
+  # JPA (Hibernate). The tables come from sql/v1, never from Hibernate:
+  # "validate" checks every entity against the real tables at start-up and
+  # refuses to start on a mismatch (wrong column name or type).
+  # ---------------------------------------------------------------------
+  jpa:
+    open-in-view: false            # no lazy loading outside a transaction
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC           # timestamps stored and read in UTC
+          batch_size: 50           # journal lines, stock movements, charge lines
+        order_inserts: true
+        order_updates: true
+
+  # The database tables are created from the module SQL files in sql/v1
+  # (copied into the app at build time as classpath:db/schema/*.sql).
+  # Off by default: switch on once for an empty database with the
+  # "db-init" profile (see application-db-init.yaml and docs/database.md).
+  sql:
+    init:
+      mode: never
+      platform: postgresql
+      continue-on-error: false
+      schema-locations:
+        - classpath:db/schema/01_identity.sql
+        - classpath:db/schema/02_firm.sql
+        - classpath:db/schema/03_masters.sql
+        - classpath:db/schema/04_parties.sql
+        - classpath:db/schema/05_ledger.sql
+        - classpath:db/schema/06_settings.sql
+        - classpath:db/schema/07_purchase.sql
+        - classpath:db/schema/08_sales.sql
+        - classpath:db/schema/09_stock.sql
+        - classpath:db/schema/10_opening.sql
+        - classpath:db/schema/11_money.sql
+        - classpath:db/schema/12_period.sql
+        - classpath:db/schema/13_audit.sql
+        - classpath:db/schema/14_idempotency.sql
+
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+# Application settings
+app:
+  name: ${spring.application.name}
+  # Business dates (purchase date, lock date, financial year) are Indian dates.
+  business-time-zone: ${APP_BUSINESS_TIME_ZONE:Asia/Kolkata}
+
+logging:
+  pattern:
+    # Every log line carries the request id set by RequestIdFilter.
+    level: "%5p [%X{requestId:-}]"

@@ -1,0 +1,64 @@
+import { useState } from 'react'
+import { Outlet } from 'react-router'
+import * as RadixDialog from '@radix-ui/react-dialog'
+import { useTranslation } from 'react-i18next'
+import { Sidebar } from '@/components/navigation/Sidebar'
+import { Topbar } from '@/components/navigation/Topbar'
+import { FirmProvider } from '@/app/providers/FirmProvider'
+import { cn } from '@/utils/cn'
+
+const COLLAPSED_KEY = 'mandi.sidebar.collapsed'
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Guideline 3.1 / 10.2: desktop = sticky sidebar (collapsible) + top bar; below 1024px the
+ * sidebar becomes a drawer. Pages render in <main>.
+ */
+export function AppLayout() {
+  const { t } = useTranslation()
+  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+
+  const toggle = () => {
+    setCollapsed((c) => {
+      try { localStorage.setItem(COLLAPSED_KEY, String(!c)) } catch { /* private mode */ }
+      return !c
+    })
+  }
+
+  return (
+    <FirmProvider>
+      <div className="flex min-h-screen bg-canvas">
+        <aside className={cn('no-print sticky top-0 hidden h-screen shrink-0 lg:block', collapsed ? 'w-[72px]' : 'w-60')}>
+          <Sidebar collapsed={collapsed} onToggle={toggle} />
+        </aside>
+
+        <RadixDialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <RadixDialog.Portal>
+            <RadixDialog.Overlay className="fixed inset-0 z-40 bg-ink/40 lg:hidden" />
+            <RadixDialog.Content className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-float lg:hidden">
+              <RadixDialog.Title className="sr-only">{t('shell.openMenu')}</RadixDialog.Title>
+              <Sidebar inDrawer onNavigate={() => setDrawerOpen(false)} />
+            </RadixDialog.Content>
+          </RadixDialog.Portal>
+        </RadixDialog.Root>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar onOpenMenu={() => setDrawerOpen(true)} />
+          <main className="flex-1 px-4 py-6 lg:px-6 print:p-0">
+            <div className="mx-auto max-w-[1440px]">
+              <Outlet />
+            </div>
+          </main>
+        </div>
+      </div>
+    </FirmProvider>
+  )
+}

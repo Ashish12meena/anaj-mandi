@@ -1,0 +1,102 @@
+package com.mandi.domain.entity.money;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import com.mandi.domain.entity.base.AuditableEntity;
+import com.mandi.domain.enums.AdjustmentRequestStatus;
+
+/**
+ * An additional deduction from a farmer, approved by the owner (PRD 12.4-12.6).
+ *
+ * <p>Table {@code farmer_adjustment_requests} - sql/v1/11_money.sql. The database enforces that file's
+ * constraints; the rules in its "Backend must enforce" header belong to the use cases.
+ * Setters are open for now: when this table's feature is built, fields that must not
+ * change after confirmation lose their setters in favour of business methods
+ * (docs/architecture.md section 4.4).
+ */
+@Entity
+@Table(name = "farmer_adjustment_requests")
+@Getter
+@Setter
+@ToString(onlyExplicitlyIncluded = true, callSuper = true)
+public class FarmerAdjustmentRequest extends AuditableEntity {
+
+    @ToString.Include
+    @Setter(AccessLevel.NONE)
+    @Column(name = "public_id", nullable = false, updatable = false)
+    private UUID publicId = UUID.randomUUID();
+
+    @Column(name = "firm_id", nullable = false)
+    private Long firmId;
+
+    @Column(name = "farmer_id", nullable = false)
+    private Long farmerId;
+
+    @Column(name = "purchase_id")
+    private Long purchaseId;
+
+    @Column(name = "request_date", nullable = false)
+    private LocalDate requestDate;
+
+    @Column(name = "amount", nullable = false, precision = 14, scale = 2)
+    private BigDecimal amount;
+
+    @Column(name = "reason", nullable = false)
+    private String reason;
+
+    @Convert(converter = AdjustmentRequestStatus.JpaConverter.class)
+    @Column(name = "status", nullable = false)
+    private AdjustmentRequestStatus status = AdjustmentRequestStatus.PENDING;
+
+    @Column(name = "requested_by", nullable = false)
+    private Long requestedBy;
+
+    @Column(name = "requested_at", nullable = false)
+    private Instant requestedAt;
+
+    @Column(name = "decided_by")
+    private Long decidedBy;
+
+    @Column(name = "decided_at")
+    private Instant decidedAt;
+
+    @Column(name = "decision_note")
+    private String decisionNote;
+
+    @Column(name = "effective_date")
+    private LocalDate effectiveDate;
+
+    @Column(name = "journal_entry_id")
+    private Long journalEntryId;
+
+    @Column(name = "cancelled_by")
+    private Long cancelledBy;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Column(name = "cancel_reason")
+    private String cancelReason;
+
+    @PrePersist
+    protected void onCreateFarmerAdjustmentRequest() {
+        Instant now = Instant.now();
+        if (requestedAt == null) {
+            requestedAt = now;
+        }
+    }
+}

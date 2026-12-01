@@ -1,0 +1,556 @@
+# Backend Architecture
+
+**Audience:** anyone adding a feature, reviewing a change, or deciding where a new class goes.
+**Status:** authoritative. Derived from the Messaging Service `ARCHITECTURE.md` supplied by the
+owner as the reference (29 Nov 2026). It departs from that reference only where Mandi genuinely
+differs, and every difference is listed in §10.
+**Companions:** [PRD v2](../../prd/v2/grain_trading_mandi_management_prd_v2.md) ·
+[Data model v2](../../prd/v2/logical_data_model_v2.md) ·
+[Database schema](../../sql/v1/README.md) · [database.md](database.md)
+
+---
+
+## 1. Shape
+
+Four layers with dependencies pointing inward, plus a deliberately tiny shared kernel.
+
+```
+        ┌──────────────────────────────────────────────┐
+        │  api              HTTP in                    │
+        ├──────────────────────────────────────────────┤
+        │  application      use cases, transactions    │
+        ├──────────────────────────────────────────────┤
+        │  domain           entities, enums, policy    │  ← no dependency leaves here
+        ├──────────────────────────────────────────────┤
+        │  infrastructure   JPA repos, SMS, jobs,      │
+        │                   config                     │
+        └──────────────────────────────────────────────┘
+                     common — used by all, knows none
+```
+
+`infrastructure` is drawn at the bottom because that is where the arrows *land*. It implements
+interfaces that the layers above declare, and nothing above it names a class inside it: Spring
+wires the adapters at runtime. The one deliberate exception is `infrastructure.config.properties`
+(§4.2).
+
+**Mandi is mostly request/response.** Unlike the reference service, nearly every write starts in
+an HTTP request: a purchase is confirmed, a payment is saved. The few background jobs (sending
+OTPs, the offline calculator's settings bundle, future reminders) are small. The rules below still
+hold for jobs, because a use case never reads its firm from the request (§3.3).
+
+**Every rule in this document is meant to be enforced by
+`src/test/java/com/mandi/architecture/LayerRulesTest.java` (ArchUnit). A rule that is not in that
+file is a suggestion, and suggestions do not survive a deadline.** §8 lists what is in it today.
+
+---
+
+## 2. The tree
+
+```
+backend/
+├── pom.xml                          Maven; Java 23; Spring Boot 4.2
+├── docs/                            this folder
+└── src/
+    ├── main/java/com/mandi/
+    │   ├── MandiApplication.java
+    │   │
+    │   ├── api/                     ── inbound HTTP adapters
+    │   │   ├── v1/<module>/         one package per resource family (versioned)
+    │   │   │   ├── <Resource>Controller
+    │   │   │   ├── dto/request/     request records + Bean Validation
+    │   │   │   ├── dto/response/    response records
+    │   │   │   └── mapper/          <Module>ApiMapper: wire ↔ command / result
+    │   │   └── support/             GlobalExceptionHandler, RequestIdFilter,
+    │   │       └── response/        Responses (builds the envelope)
+    │   │
+    │   ├── application/             ── use cases, @Transactional
+    │   │   ├── port/in/             one interface per use case: *UseCase, one method
+    │   │   │   └── dto/             *Command, *Query, *Result records
+    │   │   ├── port/out/            *RepositoryPort, *Port (SMS), *Page, *SearchCriteria
+    │   │   ├── service/<module>/    *CommandService, *QueryService, the doors (§3.4)
+    │   │   ├── mapper/              domain → *Result
+    │   │   └── support/             FirmScopeVerifier, ActorResolver
+    │   │
+    │   ├── domain/                  ── the core: JPA-annotated entities, no Spring, no I/O
+    │   │   ├── entity/base/         BaseEntity (id), AuditableEntity (who/when), LowercaseEnumConverter
+    │   │   ├── entity/<module>/     one @Entity per table (45), e.g. entity/purchase/Purchase
+    │   │   ├── enums/               40 enums mirroring the CHECKs in sql/v1, each with its JpaConverter
+    │   │   ├── policy/              pure functions (BusinessCalendar, Rounding, LockRule, ...)
+    │   │   └── exception/           business failures, not HTTP statuses
+    │   │
+    │   ├── infrastructure/          ── outbound adapters + wiring
+    │   │   ├── persistence/         *RepositoryAdapter, one per port
+    │   │   │   └── jpa/             <Entity>CommandRepository, <Entity>QueryRepository (Spring Data)
+    │   │   ├── idempotency/         IdempotencyKey entity (+ interceptor, with the first write endpoint)
+    │   │   ├── client/              SMS provider (MSG91) implementing SmsPort
+    │   │   ├── worker/              @Scheduled jobs, each with a lock
+    │   │   └── config/              every @Configuration
+    │   │       └── properties/      @ConfigurationProperties records (no logic)
+    │   │
+    │   └── common/                  ── shared kernel, kept small on purpose
+    │       ├── error/               ErrorCode, MandiErrorCode, ApiException, FieldViolation, ...
+    │       └── response/            ApiEnvelope
+    │
+    ├── main/resources/              application.yaml (+ -dev, -db-init); tables come from ../sql/v1
+    └── test/java/com/mandi/
+        ├── architecture/            LayerRulesTest: the structure, executable
+        ├── domain/                  plain JUnit, no context, milliseconds;
+        │                            entity/EntityMappingIT: real rows through the entities (needs a DB)
+        ├── application/             real PostgreSQL (Testcontainers, when Docker is available)
+        └── api/                     @WebMvcTest, use cases mocked
+```
+
+**Module packages are created when a feature needs one, not in advance.** The vocabulary is fixed
+and identical in every layer, so a feature can be traced down the stack by searching for one word:
+
+`system, identity, firm, masters, settings, parties, calculation, purchase, sales, stock, money,
+opening, ledger, period, reporting, audit`
+
+For example, `api.v1.purchase` → `application.service.purchase` → `domain.entity.purchase` →
+`infrastructure.persistence` (`PurchaseRepositoryAdapter`, `jpa.PurchaseCommandRepository`, `jpa.PurchaseQueryRepository`).
+
+**`api` is versioned; `application` is not.** The version belongs to the wire contract. A `v2` of a
+resource is a second `api/v2/<module>` package calling the same use cases.
+
+**What exists today:** the five layers; **45 JPA entities and 40 enums** (all tables), validated against
+the database on every start; `api.support` (envelope, request id, errors); one reference
+endpoint `GET /api/v1/system/info` that goes through every layer; `domain.policy.BusinessCalendar`;
+`AppProperties`; and the tests in §8–9.
+
+---
+
+## 3. Decisions worth defending
+
+### 3.1 The domain carries JPA annotations, and says so
+
+Entities are **JPA `@Entity` classes**, following the owner's two references: the template
+service's `domain/model` and ARCHITECTURE.md §3.1. A separate persistence model with mappers would
+cost 45 extra classes and buy nothing, because **the schema *is* the design** (`sql/v1`): the
+two-column firm keys, the exclusion constraints, the checks and the generated `doc_series` live
+there, and the entities mirror them.
+
+What is enforced instead is the line that matters: **no Spring in the domain.** Annotations are
+metadata; `@Service` and `@Transactional` are behaviour. `LayerRulesTest` rule 1: `domain` may use
+only the JDK, `jakarta.persistence`, Hibernate's mapping annotations/types, and Lombok.
+
+All 45 entities (`domain.entity.<module>`, generated once from the real schema, then maintained by
+hand) follow these conventions:
+
+| Topic | Convention |
+|---|---|
+| Id | `BaseEntity`: `bigint` identity `id`. Never leaves the backend |
+| Who / when | `AuditableEntity`: `createdBy`, `createdAt`, `updatedBy`, `updatedAt`. Times set by `@PrePersist` / `@PreUpdate`; user ids set by the use case from the command's actor |
+| Public id | `UUID publicId = UUID.randomUUID()`, not updatable; it is the `id` on the wire (§6.3) |
+| Status-like columns | Enums in `domain.enums`, stored as the lower-case text the CHECKs use: `@Convert(converter = DocumentStatus.JpaConverter.class)` → `'draft'` |
+| Defaults | Hibernate writes every column, so database defaults don't apply. Each `NOT NULL` column with a default has the same default in Java (`status = DRAFT`, `isActive = true`, `BigDecimal.ZERO`, ...) |
+| Links between aggregates | Plain ids (`Long firmId`, `Long farmerId`, ...), no `@ManyToOne`. Queries join; nothing loads half the database by accident |
+| Aggregate children | Associations with add/remove helpers, as in the reference's `addComponent`: `Purchase.chargeLines`, `Sale.chargeLines`, `JournalEntry.lines` (append-only: persist only) |
+| Types | Money/weights/rates `BigDecimal` with precision/scale; business dates `LocalDate`; timestamps `Instant` (UTC); `jsonb` as `String` with `@JdbcTypeCode(SqlTypes.JSON)` |
+| Database-computed | `payments.doc_series`: `insertable = false, updatable = false` |
+| Lombok | `@Getter @Setter @ToString(onlyExplicitlyIncluded = true)`. **Never `@Data` or `@EqualsAndHashCode`** on an entity |
+
+**Setters are open for now.** When a feature is built, every field a rule protects loses its setter
+in favour of a business method (`purchase.confirm(...)`, `payment.cancel(...)`), and that entity
+gets its plain-JUnit tests (§4.4). Until then, an open setter is a field nobody has written a rule
+for yet.
+
+**Checked twice:** `ddl-auto: validate` compares every entity with the real tables on every start,
+and refuses to start on a mismatch. `EntityMappingIT` writes and reads real rows: enums stored
+lower-case, UUIDs, JSON, cascades, and the generated `doc_series`.
+
+### 3.1a Repositories: Command and Query, behind a port
+
+From the template service: Spring Data repositories split by purpose, written with each feature.
+
+- `<Entity>QueryRepository` holds reads only. Every finder takes `firmId`, e.g.
+  `findByFirmIdAndPublicId(...)`.
+- `<Entity>CommandRepository` holds writes: `save`, and **guarded updates** that return the number
+  of rows changed. The reference's `transitionStatus` is an example:
+  `UPDATE ... SET status = :to WHERE id = :id AND status = :from` returns 0 if someone else got
+  there first, so two simultaneous confirms can't both succeed.
+- Both live in `infrastructure.persistence.jpa` (rule 4: Spring Data only in `infrastructure`).
+  A use case reaches them through its `application.port.out.<Aggregate>RepositoryPort`,
+  implemented by `infrastructure.persistence.<Aggregate>RepositoryAdapter`. This keeps
+  `Page`/`Pageable` out of the application layer (ARCHITECTURE.md §6.4).
+
+### 3.2 The application layer returns `*Result` records, never entities
+
+`port.in` methods take a `*Command` or `*Query` record and return a `*Result` record (later, a
+`PageResponse<*Result>`). **No domain entity ever leaves the `application` package.** That gives
+one use-case contract that a controller, a scheduled job and a test can all call, and a mutable
+entity can never be changed after its transaction has committed.
+
+### 3.3 Every use case takes the firm and the actor as parameters
+
+The controller reads the logged-in user and the active firm, and **nothing below the controller
+reads them again**. Commands carry `firmId` and `actorUserId` as fields. Repository ports take
+`firmId` on every method, and adapters reject a null instead of letting it widen the query.
+`FirmScopeVerifier` re-checks the rows that come back.
+
+This repeats what the database already does (the two-column firm keys in `sql/v1`). That is
+deliberate: forgetting one check should never be enough to show one firm's data to another
+(PRD §4.5, Data Model §1.5).
+
+### 3.4 The doors
+
+A few operations are locked behind a single class. The reason is compliance, not tidiness: they
+protect against code that looks right, passes review, and is wrong in a way that only shows when
+the books don't balance. Each door is `@Transactional(propagation = MANDATORY)`, so it joins the
+caller's transaction and never starts its own.
+
+| Door | The only class that may... | Why it is a door (sql/v1 "Backend must enforce") |
+|---|---|---|
+| `JournalPoster` | insert `journal_entries` / `journal_lines` | Debit = credit and at least 2 lines; party on Farmer payable / Client receivable lines only; append-only. One forgotten line and every balance is wrong forever |
+| `StockLedger` | insert `stock_movements` and change `stock_balances` | Locks the balance row, keeps the weighted-average cost, never goes below zero, append-only movements |
+| `PeriodGuard` | decide whether a business date is locked | Data Model §9.1: one central check for every dated write, not screen by screen |
+| `DocumentNumberAllocator` | read or advance `document_sequences` | Locks the row, numbers only on confirmation, never reuses a number |
+| `AuditRecorder` | insert `audit_log` | In the same transaction as the change; never logs an OTP or password |
+
+A search for the door's name is a complete list of every way that table can change. Each door gets
+its own rule in `LayerRulesTest` when its class is written.
+
+Deliberately **not** doors: assignment of a purchase number to a draft (inside
+`DocumentNumberAllocator`), and rounding (a pure `domain.policy` function, so there is nothing to lock).
+
+### 3.5 `common` has an admission rule
+
+> A type belongs in `common` only if it is used by at least two layers **and** encodes no business
+> meaning.
+
+Error codes and the response envelope; paging when the first list endpoint arrives. There is no
+`util` package and there will not be one (rule 13).
+
+---
+
+## 4. Layer responsibilities
+
+### 4.1 What each layer is for
+
+| Layer | Owns | Must not |
+|---|---|---|
+| **api** | Routing, Bean Validation, status codes, `Location` headers, OpenAPI, reading the logged-in user and active firm, mapping wire ↔ command / result | Contain a business rule. Open a transaction. Touch a repository or an entity. Decide anything that survives the response |
+| **application** | Use cases, transaction boundaries, orchestration across aggregates, firm re-verification, the doors, calls out through ports | Know HTTP, `HttpServletRequest`, `ResponseEntity`. Return an entity. Contain SQL or use Spring Data |
+| **domain** | Entities and their state transitions, enums, invariants provable from the data in front of them, pure policy | Import anything except the JDK. Perform I/O. Know a repository exists |
+| **infrastructure** | `port.out` implementations, Spring Data repositories and their queries, the SMS client, scheduled jobs, every `@Configuration` | Contain a business rule. Be imported from above (except `config.properties`) |
+| **common** | Error codes, envelope | Encode business meaning. Depend on any layer |
+
+### 4.2 Who may import whom
+
+Read as: *row* may import *column*.
+
+| ↓ imports → | api | application | domain | infrastructure | common |
+|---|---|---|---|---|---|
+| **api** | own | **`port.in` + `port.in.dto` only** | **`enums` only** | **`config.properties` only** | ✅ |
+| **application** | ❌ | own | ✅ | **`config.properties` only** | ✅ |
+| **domain** | ❌ | ❌ | own | ❌ | ❌ |
+| **infrastructure** | ❌ | `port.out`, `port.in` (jobs only) | ✅ | own | ✅ |
+| **common** | ❌ | ❌ | ❌ | ❌ | own |
+
+- **A controller injects the narrowest interface** (`ConfirmPurchaseUseCase`), never the service
+  class. Injecting the service compiles, works, and quietly removes the seam.
+- **`domain.enums` may appear in `api`** because `?status=CONFIRMED` has to bind to something;
+  duplicating the enum produces two that drift. Entities never appear in `api`.
+- **`config.properties` is the one inward arrow.** These are records with no logic. If one grows a
+  method that decides something, that method belongs in `domain.policy`.
+
+### 4.3 Transactions
+
+| Concern | Rule |
+|---|---|
+| Where `@Transactional` is written | `application.service` only (rule 7) |
+| Read paths | `@Transactional(readOnly = true)` on query services |
+| The doors | `propagation = MANDATORY`: join the caller's transaction, never start one |
+| Confirm / cancel | One transaction for the whole flow (Data Model §12.1): lock check → number → recalculate → journal → stock → allocations → audit |
+| External calls (SMS OTP) | Never inside a transaction holding row locks. Commit, then call |
+| Row locks | `SELECT ... FOR UPDATE` in the order the data model gives (document sequence; stock balance; allocation target, then payment) |
+
+### 4.4 Where a rule goes
+
+> **If a rule needs a repository, it is a use case. If it needs only the data in front of it, it
+> belongs in the entity or in `domain.policy`.**
+
+| Rule | Home |
+|---|---|
+| Financial year of a date; "today" in India time | `domain.policy.BusinessCalendar` (done) |
+| Rounding to a precision and mode | `domain.policy` (pure; the shared JSON test cases run against it) |
+| Purchase / sale calculation | `domain` (`calculation`); pure, no database |
+| A confirmed purchase's amounts cannot change | `domain.entity.purchase.Purchase`: no setter after confirm; plus the database `CHECK`s |
+| Lock date | `domain.policy` decides, `PeriodGuard` (door) applies it to every write |
+| Journal balances | `JournalPoster` (door) |
+| Stock never negative, average cost | `StockLedger` (door) |
+| Allocation ≤ payment and ≤ amount due | `application.service.money` (needs other rows) |
+| At least one active owner | `application.service.identity` (needs other rows) |
+| One active rounding rule per date | the database (exclusion constraint); translated to an error in the service |
+
+### 4.5 Naming
+
+| Kind | Pattern | Example |
+|---|---|---|
+| Controller | `<Resource>Controller` | `PurchaseController` |
+| Request / response | `<Verb><Resource>Request`, `<Resource>Response` | `CreatePurchaseRequest`, `PurchaseResponse` |
+| API mapper | `<Module>ApiMapper` | `PurchaseApiMapper` |
+| Inbound port | `<Verb><Resource>UseCase`: **one method** | `ConfirmPurchaseUseCase` |
+| Command / query / result | `<Verb><Resource>Command`, `<Resource>SearchQuery`, `<Resource>Result` | `ConfirmPurchaseCommand` |
+| Outbound port | `<Aggregate>RepositoryPort`, `<System>Port` | `PurchaseRepositoryPort`, `SmsPort` |
+| Service | `<Module>CommandService`, `<Module>QueryService` | `PurchaseCommandService` |
+| Door | a noun naming the job | `JournalPoster` |
+| Persistence adapter | `<Aggregate>RepositoryAdapter`: one per port | `PurchaseRepositoryAdapter` |
+| Spring Data repository | `<Entity>CommandRepository` (writes, guarded updates), `<Entity>QueryRepository` (reads) | `PurchaseCommandRepository` |
+| Entity / enum | the concept, singular; enum per CHECK list | `Purchase` for `purchases`, `DocumentStatus` |
+| Client adapter | `<System>Client` implementing `<System>Port` | `Msg91SmsClient` |
+| Job | `<Job>Job` | `OtpCleanupJob` |
+| Policy | a noun phrase naming the rule | `BusinessCalendar`, `LockRule` |
+
+Forbidden: `*ServiceImpl`, `*Utils`, `*Util`, `*Helper` (rule 13). A name that exists only to be
+different from another name carries no information.
+
+---
+
+## 5. Package structure (fully qualified)
+
+```
+com.mandi
+├── api
+│   ├── v1.<module>               <Resource>Controller, dto.request, dto.response, mapper
+│   └── support                   GlobalExceptionHandler, RequestIdFilter, response.Responses
+├── application
+│   ├── port.in                   *UseCase (one method)
+│   ├── port.in.dto               *Command, *Query, *Result (records)
+│   ├── port.out                  *RepositoryPort, *Port, *Page, *SearchCriteria
+│   ├── service.<module>          *CommandService, *QueryService, doors
+│   ├── mapper                    domain → *Result
+│   └── support                   FirmScopeVerifier, ActorResolver
+├── domain
+│   ├── entity.base               BaseEntity, AuditableEntity, LowercaseEnumConverter
+│   ├── entity.<module>           JPA entities, one per table
+│   ├── enums                     closed vocabularies
+│   ├── policy                    pure functions
+│   └── exception                 business failures
+├── infrastructure
+│   ├── persistence               *RepositoryAdapter
+│   ├── persistence.jpa           *CommandRepository, *QueryRepository (Spring Data)
+│   ├── idempotency               IdempotencyKey (+ interceptor)
+│   ├── client                    SMS provider
+│   ├── worker                    scheduled jobs
+│   └── config[.properties]       @Configuration, @ConfigurationProperties
+└── common
+    ├── error                     ErrorCode, MandiErrorCode, ApiException, FieldViolation, ...
+    └── response                  ApiEnvelope
+```
+
+---
+
+## 6. API guidelines
+
+So that the twentieth endpoint looks like the first. `GET /api/v1/system/info` is the working example.
+
+### 6.1 The eight steps for a new endpoint
+
+1. **Write the rule first.** Find it in the PRD / data model; decide its home with §4.4.
+2. **Domain.** Add the entity method that makes the illegal state unreachable, or a `policy` class.
+   Unit-test it with plain JUnit.
+3. **`port.in`.** One interface, one method, named for the intent:
+   `public interface ConfirmPurchaseUseCase { PurchaseResult confirm(ConfirmPurchaseCommand command); }`
+4. **`port.in.dto`.** The command carries `firmId` and `actorUserId` explicitly (§3.3) plus the
+   identifiers of what it references. Never an entity.
+5. **`port.out`.** Add the finder to the `*RepositoryPort`, taking `firmId`, returning domain
+   types, `Optional`, or a `*Page` record. No Spring Data type (`Page`, `Pageable`) in the signature.
+6. **`application.service`.** `@Transactional`. Load, verify the firm, call the entity method,
+   save, go through the doors, map to `*Result`.
+7. **`infrastructure.persistence`.** Implement the port method in the adapter: reads in the
+   `*QueryRepository`, writes and guarded updates in the `*CommandRepository` (explicit JPQL).
+8. **`api`.** Controller method, request/response records, mapper methods. No logic.
+
+### 6.2 What a controller method may contain
+
+```java
+@PostMapping("/{purchaseId}/confirm")
+@Operation(summary = "Confirm a draft purchase")
+public ResponseEntity<ApiEnvelope<PurchaseResponse>> confirm(@PathVariable ... purchaseId) {
+    PurchaseResult result = confirmPurchase.confirm(
+            mapper.toConfirmCommand(purchaseId, currentFirmId(), currentUserId()));
+    log.info("Purchase confirmed purchaseNo={}", result.purchaseNo());
+    return Responses.ok(mapper.toResponse(result));
+}
+```
+
+Read the context, map, call **one** use case, map back, log with structured `key=value` fields
+(the request id is already on every log line).
+
+- Two use cases in one controller method means a use case is missing.
+- An `if` on a business condition means a rule is in the wrong layer.
+- A `try/catch` that picks a status code duplicates `GlobalExceptionHandler`.
+
+### 6.3 Identifiers on the wire: `public_id` (decided 29 Nov 2026)
+
+**Only UUIDs on the wire, never the `bigint` id**: not in a URL, a response body, or a log line a
+user can read. A sequential id can be guessed, and it reveals volume: a firm that sees purchase
+4,813 today and 4,950 next week can estimate the whole platform's activity.
+
+- Tables whose rows a screen opens, edits or cancels on their own have a column
+  `public_id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE` (26 tables; the list is in
+  `sql/v1/README.md` §8). PostgreSQL fills it in; the backend never generates it.
+- On the wire it is always called **`id`**: `/api/v1/purchases/{id}`, `{"id": "5f22ddc2-..."}`.
+- The `bigint` `id` stays the primary key and the join key inside the database. It never leaves
+  the backend.
+- Rows reached only through a parent or a natural key have no `public_id`: charge lines (inside
+  their purchase/sale), allocations (inside their payment), ledger accounts (by `code`), document
+  sequences (by type + year), stock balances (by godown + crop), firm mandis and firm crop defaults
+  (by the mandi's / crop's `public_id`).
+- A request never accepts a `bigint` id. A command that needs a farmer takes the farmer's
+  `public_id`, and the service resolves it **within the active firm** (`WHERE firm_id = ? AND
+  public_id = ?`). Another firm's `public_id` is simply "not found" (§6.6).
+
+### 6.4 Paging
+
+`PageQuery` in, `PageResponse<*Result>` out, with `*SearchCriteria` / `*Page` records owned by
+`port.out`; added with the first list endpoint. Spring Data types (`Page`, `Pageable`, `Sort`) stop at
+the infrastructure boundary.
+Every list query has a deterministic last sort key (`id`), so rows don't swap between pages.
+
+### 6.5 Idempotency: `X-Idempotency-Key` (decided 29 Nov 2026)
+
+On a slow mobile network "Confirm purchase" can be tapped twice, or the browser retries. Without
+protection, that is two confirmations of one purchase.
+
+- **Which endpoints:** every create, confirm, cancel, payment and receipt endpoint requires the
+  header `X-Idempotency-Key`. Reads and draft edits don't.
+- **The frontend** makes one key per user action (when the form is opened) and sends the same key
+  on every retry of that action: `apiSend('POST', path, body, { idempotencyKey })`.
+- **The table:** `idempotency_keys` (`sql/v1/14_idempotency.sql`). Keys belong to the logged-in
+  user, `UNIQUE (user_id, idempotency_key)`, and are kept 24 hours.
+- **The flow** (`IdempotencyInterceptor` in `api.support`, built with the first write endpoint):
+
+| Situation | Answer |
+|---|---|
+| Header missing | `400 IDEMPOTENCY_KEY_REQUIRED` |
+| New key | Insert `in_progress`, run the request, store status + body, mark `completed` |
+| Same key, same request (`sha256(method + path + body)`), completed | Replay the stored answer (a `201` replays as `200`); nothing runs again |
+| Same key, different request | `409 IDEMPOTENCY_KEY_REUSED` |
+| Same key while the first is still running | `409 IDEMPOTENCY_KEY_IN_PROGRESS` |
+| First attempt failed | Row deleted, so the user can simply try again |
+
+The unique constraint is what makes two simultaneous taps safe: only one insert can win.
+
+### 6.6 Errors
+
+Every failure a caller can see has a constant in `MandiErrorCode`. Throw `ApiException.of(CODE)`;
+`GlobalExceptionHandler` renders it.
+
+- Shared codes: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`,
+  `CONFLICT`, `VALIDATION_FAILED`, `DEPENDENCY_FAILURE`, `TIMEOUT`, `INTERNAL_ERROR`.
+- Resource failures: `<RESOURCE>_<PROBLEM>`, e.g. `PURCHASE_NOT_FOUND`, `PURCHASE_LOCKED_PERIOD`.
+  The frontend translates by code, so **a code is never renamed**.
+- `400` = the request could not be read; `422` = readable, but fields are invalid, each listed in
+  `errors[]` with a `FieldErrorCode`.
+- Every `5xx` carries a fixed message; the detail goes to the log only (tested).
+- "Does not exist", "deleted" and "belongs to another firm" are **all one 404**. Telling them apart
+  would let a user discover other firms' records.
+
+### 6.7 Response envelope
+
+Every response except `204` (tested in `SystemControllerTest`):
+
+```json
+{ "success": true, "status": 200, "code": "SUCCESS", "message": "OK", "data": { },
+  "errors": [], "meta": { "requestId": "…", "timestamp": "…", "path": "/api/v1/…" } }
+```
+
+Built only through `Responses.ok / created / noContent`. `X-Request-Id`: a valid incoming value
+(`[A-Za-z0-9._:-]{1,128}`) is kept, otherwise one is generated. It is echoed on every response and
+printed on every log line, so "quote this id" finds the exact request.
+
+---
+
+## 7. Concerns the structure carries
+
+**Firm isolation.** One firm must never see another's data. Three independent mechanisms: the
+database's two-column firm keys, `firmId` on every port method, and `FirmScopeVerifier` on rows
+returned. The active firm comes from the logged-in session and the user's membership (decided with
+the identity module), never from a request body.
+
+**Roles.** Owner-only actions (PRD §4.6) are checked on the server in the use case, not only
+hidden in the screen.
+
+**Money.** `BigDecimal` only; compare with `compareTo`; decimals travel as strings in JSON.
+
+**Dates.** Business dates are India dates (`BusinessCalendar`, `app.business-time-zone`); timestamps
+are UTC. "Now" comes from the `Clock` bean, never `Instant.now()`, so tests can fix the time.
+
+**Jobs.** Every scheduled job runs on several servers later, so each needs a lock (ShedLock) or an
+atomic row claim (`FOR UPDATE SKIP LOCKED`). A job with neither runs once per server.
+
+**Reads at scale.** List endpoints return slim projections. Reports read from the ledger with
+explicit SQL in adapters.
+
+---
+
+## 8. What `LayerRulesTest` contains
+
+| # | Rule |
+|---|---|
+| 1 | `domain` depends only on the JDK, `jakarta.persistence`, Hibernate annotations/types, Lombok and itself: no Spring |
+| 2 | `api` does not use `application.service/mapper/support/port.out`, `domain.entity/policy/exception`, Spring Data or JPA |
+| 2b | `api` and `application` use nothing from `infrastructure` except `config.properties` |
+| 3 | `application` does not use `api`, Spring Data, the `EntityManager`, Spring Web / HTTP, or the servlet API |
+| 4 | Spring Data only inside `infrastructure` |
+| 4b | `@Entity` classes only in `domain.entity..` (and `infrastructure.idempotency`) |
+| 4c | Every entity extends `BaseEntity`, except `PlatformAdmin` (key = user id) and `StockBalance` (key = firm + godown + crop) |
+| 5 | `common` depends on no layer |
+| 6 | `infrastructure` does not use `api` or application internals (only ports) |
+| 7 | `@Transactional` (class or method) only in `application.service` |
+| 8 | Every `port.in` interface is named `*UseCase` and has exactly one method |
+| 9 | Everything in `port.in.dto` is a record named `*Command`, `*Query` or `*Result` |
+| 10 | No `port.in` method returns a `domain.entity` type |
+| 11 | `@RestController`s live only in `api.v1..` (or a future `api.webhook..`) |
+| 12 | `@Configuration` classes live only in `infrastructure.config..` |
+| 13 | No `*Utils`, `*Util`, `*ServiceImpl`, `*Helper` |
+
+Added with each door: "only `JournalPoster` inserts journal rows" and the like (§3.4).
+Checked: putting a Spring annotation on a `domain` class fails the build.
+
+---
+
+## 9. Tests, by cost
+
+| Folder | Tool | Speed | Covers |
+|---|---|---|---|
+| `domain/` | plain JUnit, `new` | milliseconds | policies, calculation, entity state changes; the shared JSON calculation cases |
+| `architecture/` | ArchUnit | seconds | every rule in §8 |
+| `api/` | `@WebMvcTest`, use cases mocked | fast | envelope, validation, status codes, request id |
+| `domain/entity/EntityMappingIT` | real PostgreSQL (`MANDI_IT_DB_URL`) | seconds | entities save and load correctly: enums, UUIDs, JSON, cascades, generated column |
+| `application/` | Testcontainers, **real PostgreSQL** | seconds each | doors, firm isolation, row locks, the `sql/v1` constraints |
+
+**Use real PostgreSQL, not H2.** Exclusion constraints, `num_nulls`, generated columns and
+`FOR UPDATE SKIP LOCKED` don't exist in H2, so a green H2 suite tests a different database.
+Testcontainers needs Docker, which this machine doesn't have yet.
+
+The highest-value tests are the boring ones (to write with each feature):
+
+- Post an entry with debit ₹100 and credit ₹99 through `JournalPoster`: it is refused and nothing is saved.
+- Confirm the same purchase twice at once: one number is used, and stock and journal are posted once.
+- Cancel a purchase dated in a locked period: refused, with no partial reversal.
+- Firm B asks for firm A's purchase: `404`, never `403` (§6.6).
+
+---
+
+## 10. Differences from the reference architecture
+
+| Reference (Messaging Service) | Mandi | Why |
+|---|---|---|
+| JPA entities with annotations in `domain` | **Same**: 45 entities in `domain.entity` (§3.1) | Owner decision 29 Nov 2026, following the template service |
+| `@Enumerated(EnumType.STRING)`, upper-case values in the database | Lower-case values through each enum's `JpaConverter` | The `sql/v1` CHECK lists are lower-case |
+| Template: Spring Data repositories in `domain/repository`, used by services directly | Command/Query repositories in `infrastructure.persistence.jpa`, behind a port (§3.1a) | ARCHITECTURE.md: no Spring in the domain |
+| Template dev: `ddl-auto: update` | `validate` everywhere | Tables come only from `sql/v1`; Hibernate never writes DDL |
+| MySQL 8 | PostgreSQL 17+ | Tech Stack §4 |
+| Flyway; `ddl-auto: validate` | Plain SQL in `sql/v1`, created by the `db-init` profile; no Hibernate | Owner decision 29 Nov 2026 (development phase) |
+| Organization + project + WABA scope from internal headers | Firm (+ user) from the logged-in session | Mandi is one service with its own login; one firm = one tenant |
+| `platform.contract` vendored kernel | Its parts (errors, envelope) live in `common` | No other service to share a kernel with |
+| Doors: `OutboxAppender`, `MessageStatusApplier`, `SessionLifecycle` | `JournalPoster`, `StockLedger`, `PeriodGuard`, `DocumentNumberAllocator`, `AuditRecorder` | Same idea, Mandi's compliance-critical writes |
+| Outbox + Kafka; audit events to Kafka | `audit_log` written in the same transaction (`AuditRecorder`) | One service, one database: no other system to tell yet |
+| Redis token bucket / cache | Not used | No provider rate limit or hot cache needed yet |
+| Webhook adapter (`api.webhook`) | None yet | No inbound provider callbacks; kept as a reserved package name |
+| UUIDs only on the wire | Same: `public_id` on 26 tables, shown as `id` (§6.3) | Decided 29 Nov 2026 |
+| `X-Idempotency-Key` on writes, scoped by project | Same flow, scoped by **user**; `idempotency_keys` (§6.5) | Decided 29 Nov 2026; a user, not a project, is the unit that double-taps |
+| Spring Modulith (in the earlier Mandi setup) | Removed; ArchUnit `LayerRulesTest` instead | Layer-first packages, as in the reference |
+| Java 25 (Tech Stack) | Java 23, the JDK on the development machine | Owner decision 29 Nov 2026; move to 25 (LTS) before production |
