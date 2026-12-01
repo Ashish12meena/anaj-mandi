@@ -45,13 +45,21 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
   const accounts = accountsWithBalance.filter((a) => a.active)
 
   const [partyId, setPartyId] = useState(params.get(cfg.partyParam) ?? '')
+  // "Pay this bill" (from the bill page, the waiting list, or a bill-number search): settle that bill first.
+  const [firstBillId, setFirstBillId] = useState(params.get('bill') ?? undefined)
+  // "Pay this bill" fills in what is due on the bill, but never more than the party is owed overall
+  // (e.g. an approved deduction on an older, already-paid bill lowers the balance below this bill's due).
+  const capToBalance = (amount: string, id: string) => {
+    const owed = parties.find((p) => p.id === id)?.balance
+    return owed && owed.gt(0) && isAmount(amount) && new Decimal(amount).gt(owed) ? owed.toFixed(2) : amount
+  }
   const [v, setV] = useState({
-    date: TODAY, amount: params.get('amount') ?? '', accountId: cfg.defaultAccountId,
+    date: TODAY, amount: params.get('bill') ? capToBalance(params.get('amount') ?? '', params.get(cfg.partyParam) ?? '') : params.get('amount') ?? '', accountId: cfg.defaultAccountId,
     mode: (cfg.defaultAccountId === 'a1' ? 'cash' : 'neft_rtgs') as string, reference: '', notes: '',
   })
   const party = parties.find((p) => p.id === partyId)
   const bills = useMemo(() => (partyId ? cfg.openBills(partyId) : []), [cfg, partyId])
-  const [allocation, setAllocation] = useState<Record<string, string>>(() => allocateOldestFirst(v.amount, bills))
+  const [allocation, setAllocation] = useState<Record<string, string>>(() => allocateOldestFirst(v.amount, bills, firstBillId))
   const [allocationEdited, setAllocationEdited] = useState(false)
   const [tried, setTried] = useState(false)
   const [reviewing, setReviewing] = useState(false)
@@ -59,7 +67,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
   const [edited, setEdited] = useState(false)
 
   // Until the user edits a line, the allocation follows the amount: oldest bill first (PRD 12.3).
-  const autoAllocate = (amount: string, forBills = bills) => { if (!allocationEdited) setAllocation(allocateOldestFirst(amount, forBills)) }
+  const autoAllocate = (amount: string, forBills = bills) => { if (!allocationEdited) setAllocation(allocateOldestFirst(amount, forBills, firstBillId)) }
   const set = (key: keyof typeof v) => (e: { target: { value: string } }) => {
     const value = e.target.value
     setV((s) => {
@@ -70,10 +78,16 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
     if (key === 'amount') autoAllocate(value)
     setEdited(true)
   }
-  const choose = (id: string) => {
+  /** `via.billId`: the party was found by typing a bill number; pay that bill (its outstanding amount) first. */
+  const choose = (id: string, via?: { billId: string }) => {
+    const open = cfg.openBills(id)
+    const bill = via && open.find((b) => b.id === via.billId)
+    const amount = bill && !v.amount ? capToBalance(bill.outstanding.toFixed(2), id) : v.amount
     setPartyId(id)
+    setFirstBillId(bill ? bill.id : undefined)
+    if (amount !== v.amount) setV((s) => ({ ...s, amount }))
     setAllocationEdited(false)
-    setAllocation(allocateOldestFirst(v.amount, cfg.openBills(id)))
+    setAllocation(allocateOldestFirst(amount, open, bill ? bill.id : undefined))
     setEdited(true)
   }
 
@@ -118,7 +132,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
             <PanelHeader title={t(`${ns}.party`)} />
             <PanelBody className="space-y-4">
               <Field label={t(`${ns}.party`)} required error={show('party')} className="max-w-xl">
-                {kind === 'farmer' ? <FarmerPicker value={partyId} onChange={choose} /> : <ClientPicker value={partyId} onChange={choose} />}
+                {kind === 'farmer' ? <FarmerPicker value={partyId} onChange={choose} dueFirst /> : <ClientPicker value={partyId} onChange={choose} dueFirst />}
               </Field>
               {party && <BalanceBanner balance={balance} words={words} />}
             </PanelBody>
@@ -157,7 +171,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
               title={t('money.allocation.title')}
               description={t('money.allocation.helper')}
               actions={bills.length > 0 && (
-                <Button size="sm" variant="ghost" onClick={() => { setAllocationEdited(false); setAllocation(allocateOldestFirst(v.amount, bills)) }}>
+                <Button size="sm" variant="ghost" onClick={() => { setAllocationEdited(false); setFirstBillId(undefined); setAllocation(allocateOldestFirst(v.amount, bills)) }}>
                   <RotateCcw aria-hidden="true" />{t('money.allocation.reset')}
                 </Button>
               )}

@@ -22,6 +22,16 @@ export type MoneyRecord = {
 
 export type Bill = OpenBill & { ref: string; amount: Decimal; to: string }
 
+/**
+ * "Pay this bill": the payment (or receipt) form with the party chosen, the amount still due filled in, and that
+ * bill settled first. Used on the bill page, the register's row menu and the waiting-for-payment list.
+ */
+export function payBillPath(kind: PartyKind, partyId: string, billId: string, outstanding: Decimal): string {
+  const base = kind === 'farmer' ? '/farmer-payments/new' : '/client-receipts/new'
+  const param = kind === 'farmer' ? 'farmer' : 'client'
+  return `${base}?${param}=${partyId}&bill=${billId}&amount=${outstanding.toFixed(2)}`
+}
+
 /** Shown instead of a bill number for an opening balance (PRD 16.3: settled like a bill). */
 export const OPENING_REF = '__opening__'
 const openingBill = (kind: PartyKind, partyId: string, to: string): Bill[] =>

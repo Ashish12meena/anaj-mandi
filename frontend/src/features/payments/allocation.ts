@@ -17,11 +17,16 @@ const AMOUNT = /^\d+(\.\d{1,2})?$/
 
 export const isAmount = (value: string) => AMOUNT.test(value.trim()) && new Decimal(value.trim()).gt(0)
 
-/** Oldest bill first (by date, then the order given). Returns the amount per bill id as text. */
-export function allocateOldestFirst(amount: string, bills: OpenBill[]): Record<string, string> {
+/**
+ * Oldest bill first (by date, then the order given). Returns the amount per bill id as text.
+ * `firstBillId`: the bill the farmer brought to the counter ("Pay this bill") is settled first, then the rest
+ * oldest first (the user can still change every line, PRD 12.3).
+ */
+export function allocateOldestFirst(amount: string, bills: OpenBill[], firstBillId?: string): Record<string, string> {
   let left = isAmount(amount) ? new Decimal(amount.trim()) : ZERO
   const result: Record<string, string> = {}
-  const ordered = bills.map((b, i) => ({ b, i })).sort((x, y) => x.b.date.localeCompare(y.b.date) || x.i - y.i)
+  const ordered = bills.map((b, i) => ({ b, i })).sort((x, y) =>
+    Number(y.b.id === firstBillId) - Number(x.b.id === firstBillId) || x.b.date.localeCompare(y.b.date) || x.i - y.i)
   for (const { b } of ordered) {
     const applied = Decimal.min(left, b.outstanding)
     result[b.id] = applied.gt(0) ? applied.toFixed(2) : ''

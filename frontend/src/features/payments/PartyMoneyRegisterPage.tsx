@@ -17,6 +17,7 @@ import { moneyAccounts } from '@/mocks/data'
 import { useFarmers } from '@/mocks/farmerStore'
 import { useClients } from '@/mocks/clientStore'
 import { partyMoney, type PartyKind } from './partyMoney'
+import { BillsAwaitingPayment } from './BillsAwaitingPayment'
 
 const MODES = ['cash', 'upi', 'neft_rtgs', 'cheque'] as const
 const FILTER_KEYS = ['from', 'to', 'q', 'account', 'mode'] as const
@@ -59,6 +60,8 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
         description={t(`${ns}.description`)}
         actions={<Link to={`${cfg.basePath}/new`} className={buttonVariants()}><Plus aria-hidden="true" />{t(`${ns}.new`)}</Link>}
       />
+
+      <BillsAwaitingPayment kind={kind} id="waiting" />
 
       <Panel>
         <FilterPanel className="sm:grid-cols-2 lg:grid-cols-5" activeCount={FILTER_KEYS.filter((k) => f[k]).length} onClear={() => setParams({}, { replace: true })}>

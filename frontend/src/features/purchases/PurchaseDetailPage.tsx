@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Ban, FileText, Pencil, Printer } from 'lucide-react'
+import { ArrowLeft, Ban, FileText, HandCoins, Pencil, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
@@ -18,6 +18,7 @@ import { currentUser, godowns } from '@/mocks/data'
 import { deductionRequests, farmerPayments, findPurchase } from '@/mocks/transactions'
 import { findFarmer } from '@/mocks/farmerStore'
 import { PurchaseBill } from './components/PurchaseBill'
+import { payBillPath } from '@/features/payments/partyMoney'
 import { CancelPurchaseDialog } from './components/CancelPurchaseDialog'
 
 /** "2026-11-28T16:05:00+05:30" -> "28-11-2026 16:05" (stored in India time). */
@@ -77,6 +78,11 @@ export function PurchaseDetailPage() {
           actions={
             <>
               <Link to="/purchases" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.purchases')}</Link>
+              {purchase.status === 'confirmed' && purchase.outstanding.gt(0) && (
+                <Link to={payBillPath('farmer', purchase.farmerId, purchase.id, purchase.outstanding)} className={buttonVariants({ variant: 'secondary' })}>
+                  <HandCoins aria-hidden="true" />{t('purchaseDetail.payBill')}
+                </Link>
+              )}
               {isDraft
                 ? <Link to="/purchases/new" className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link>
                 : <Button onClick={print}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}

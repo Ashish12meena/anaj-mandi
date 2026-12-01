@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Ban, MoreHorizontal, Pencil, Plus, Printer, Search, ShoppingCart, Trash2 } from 'lucide-react'
+import { Ban, MoreHorizontal, Pencil, Plus, Printer, Search, ShoppingCart, Trash2, HandCoins } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -11,6 +11,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/forms/field'
 import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
+import { payBillPath } from '@/features/payments/partyMoney'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { DocumentStatusBadge, PaymentStatusBadge, StockStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -181,6 +182,11 @@ export function PurchasesPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent>
                           <DropdownMenuItem onSelect={() => navigate(`/purchases/${p.id}`)}><Printer aria-hidden="true" />{t('common.view')}</DropdownMenuItem>
+                          {p.status === 'confirmed' && p.outstanding.gt(0) && (
+                            <DropdownMenuItem onSelect={() => navigate(payBillPath('farmer', p.farmerId, p.id, p.outstanding))}>
+                              <HandCoins aria-hidden="true" />{t('purchaseDetail.payBill')}
+                            </DropdownMenuItem>
+                          )}
                           {p.status === 'draft' && (
                             <>
                               <DropdownMenuItem asChild><Link to="/purchases/new"><Pencil aria-hidden="true" />{t('common.editDraft')}</Link></DropdownMenuItem>

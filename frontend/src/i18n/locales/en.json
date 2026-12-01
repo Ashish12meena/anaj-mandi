@@ -452,7 +452,8 @@
       "village": "Village",
       "mobile": "Mobile",
       "balance": "Balance",
-      "lastActivity": "Last activity"
+      "lastActivity": "Last activity",
+      "oldestUnpaid": "Oldest unpaid bill"
     },
     "owes": "Firm owes farmer",
     "advance": "Advance held by farmer",
@@ -467,7 +468,37 @@
     "nameRequired": "Enter the farmer's name.",
     "add": "Add farmer",
     "added": "{{name}} added. Design preview: not stored.",
-    "choose": "Choose farmer"
+    "choose": "Choose farmer",
+    "filters": {
+      "quick": "Show farmers",
+      "show": {
+        "all": "All",
+        "owed": "Owed money",
+        "advance": "Advance given",
+        "settled": "Settled",
+        "active": "Active this month"
+      },
+      "search": "Search",
+      "activity": "Last activity",
+      "periods": {
+        "any": "Any time",
+        "today": "Today",
+        "week": "Last 7 days",
+        "month": "This month",
+        "quarter": "Last 3 months"
+      },
+      "minOwed": "Owed more than",
+      "village": "Village",
+      "sort": "Sort by",
+      "sorts": {
+        "owed": "Highest owed first",
+        "waiting": "Waiting longest (oldest unpaid bill)",
+        "recent": "Recent activity",
+        "name": "Name A–Z"
+      },
+      "searchAll": "Search looks through all farmers. Clear the search to use the filters again.",
+      "noMatch": "No farmer matches these filters."
+    }
   },
   "planned": {
     "title": "{{page}}",
@@ -567,7 +598,8 @@
     "notFound": "This purchase does not exist in this firm.",
     "printLogged": "Print recorded. Design preview: not stored.",
     "deductionsTitle": "Additional deductions",
-    "deductionPending": "Awaiting approval"
+    "deductionPending": "Awaiting approval",
+    "payBill": "Pay this bill"
   },
   "farmerDetail": {
     "tabs": {
@@ -1858,5 +1890,40 @@
     "openRecord": "Open record",
     "readOnly": "The audit log cannot be edited or deleted.",
     "noResults": "No events match these filters."
+  },
+  "picker": {
+    "dueOnly": "With unpaid bills · latest bill first",
+    "everyone": "Everyone",
+    "showAll": "Show all ({{count}})",
+    "showDue": "Only unpaid ({{count}})",
+    "oldestBill_one": "1 unpaid bill · {{date}}",
+    "oldestBill_other": "{{count}} unpaid bills · oldest {{date}}",
+    "billMatch": "Bill {{ref}} · {{amount}} due"
+  },
+  "waiting": {
+    "farmer": {
+      "title": "Waiting for payment",
+      "party": "Farmer",
+      "pay": "Pay"
+    },
+    "client": {
+      "title": "Waiting for receipt",
+      "party": "Client / mill",
+      "pay": "Receive"
+    },
+    "summary_one": "1 bill · {{amount}} due · oldest first",
+    "summary_other": "{{count}} bills · {{amount}} due · oldest first",
+    "seeAll": "See all ({{count}})",
+    "showAll": "Show all {{count}} bills",
+    "showFewer": "Show fewer",
+    "today": "Today",
+    "days_one": "1 day",
+    "days_other": "{{count}} days",
+    "columns": {
+      "bill": "Bill",
+      "date": "Bill date",
+      "waiting": "Waiting",
+      "due": "Due"
+    }
   }
 }

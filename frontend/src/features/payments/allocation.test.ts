@@ -31,3 +31,18 @@ describe('payment allocation (PRD 12.3)', () => {
     expect(s.advance.isZero()).toBe(true)
   })
 })
+
+describe('"Pay this bill": the chosen bill is settled first', () => {
+  const bills = [
+    { id: 'old', date: '2026-11-01', outstanding: new Decimal('1000') },
+    { id: 'mid', date: '2026-11-10', outstanding: new Decimal('2000') },
+    { id: 'new', date: '2026-11-20', outstanding: new Decimal('3000') },
+  ]
+  it('the chosen bill first, then the oldest', () => {
+    expect(allocateOldestFirst('3500', bills, 'new')).toEqual({ new: '3000.00', old: '500.00', mid: '' })
+  })
+  it('an unknown or missing bill id falls back to oldest first', () => {
+    expect(allocateOldestFirst('3500', bills, 'nope')).toEqual({ old: '1000.00', mid: '2000.00', new: '500.00' })
+    expect(allocateOldestFirst('3500', bills)).toEqual({ old: '1000.00', mid: '2000.00', new: '500.00' })
+  })
+})

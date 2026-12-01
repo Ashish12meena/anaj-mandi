@@ -13,6 +13,7 @@ import { formatDate, formatQtl, formatRupees, formatKg } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { crops, currentUser, FINANCIAL_YEAR, TODAY } from '@/mocks/data'
 import { dashboard, recentTransactions } from '@/mocks/dashboard'
+import { BillsAwaitingPayment } from '@/features/payments/BillsAwaitingPayment'
 
 /**
  * Guideline 8.1: a fast daily overview with actual numbers. Each figure is its own fact and
@@ -105,6 +106,8 @@ export function DashboardPage() {
           )}
         </div>
       </div>
+
+      <BillsAwaitingPayment kind="farmer" limit={5} />
 
       <Panel>
         <PanelHeader title={t('dashboard.recent')} />
