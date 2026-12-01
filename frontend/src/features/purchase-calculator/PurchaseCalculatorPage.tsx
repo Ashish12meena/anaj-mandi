@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/data-display/PageHeader'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { pickName } from '@/i18n'
 import { formatDate } from '@/utils/format'
+import { partBagHelperText } from '@/features/purchases/components/chargeText'
 import { cn } from '@/utils/cn'
 import { crops, defaultMandiId, mandis, purchaseSettings, settingsDownloadedAt } from '@/mocks/data'
 import { previewPurchase, type ChargeLineResult } from '@/features/purchases/calculation/purchaseCalculation'
@@ -109,7 +110,7 @@ export function PurchaseCalculatorPage() {
                 </Field>
               )}
               {v.weightMode === 'bags' && (
-                <Field label={t('newPurchase.fields.extraWeight')} helper={t('newPurchase.fields.extraWeightHelper')}>
+                <Field label={t('newPurchase.fields.extraWeight')} helper={partBagHelperText(charges.settings.partBag, t)}>
                   <Input inputMode="decimal" unit={t('common.kg')} placeholder="0" value={v.extraWeightKg} onChange={set('extraWeightKg')} />
                 </Field>
               )}

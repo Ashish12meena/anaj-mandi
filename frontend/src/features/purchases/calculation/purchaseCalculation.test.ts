@@ -99,3 +99,45 @@ describe('missing inputs', () => {
     expect(p.netPayable).toBeNull()
   })
 })
+
+describe('part-filled bag rule (mandi setting, owner review 1 Dec 2026)', () => {
+  const buy = (extraWeightKg: string, partBag?: PurchaseSettings['partBag']) =>
+    previewPurchase({ weightMode: 'bags', bagCount: '100', extraWeightKg, rate: '2500', rateUnit: 'per_quintal' }, { ...prdExample, partBag })
+  const bagCharge = (p: ReturnType<typeof buy>) => p.farmerLines.find((l) => l.rule.id === 'bag')!
+
+  it('never: the extra weight is added to the weight but per-bag charges stay on full bags', () => {
+    const p = buy('30', { mode: 'never' })
+    expect(p.grossWeight?.value.toFixed(3)).toBe('5030.000')
+    expect(p.partBagCounted).toBe(false)
+    expect(bagCharge(p).final.toFixed(2)).toBe('500.00')
+  })
+
+  it('missing rule behaves like never', () => {
+    expect(bagCharge(buy('30')).final.toFixed(2)).toBe('500.00')
+  })
+
+  it('any weight: even 0.005 kg counts as one more bag for per-bag charges', () => {
+    const p = buy('0.005', { mode: 'any_weight' })
+    expect(p.partBagCounted).toBe(true)
+    expect(p.chargeBagCount?.toString()).toBe('101')
+    expect(bagCharge(p).final.toFixed(2)).toBe('505.00')
+    expect(bagCharge(p).includesPartBag).toBe(true)
+  })
+
+  it('from 10 kg: 9.999 kg does not count, exactly 10 kg does', () => {
+    expect(bagCharge(buy('9.999', { mode: 'from_kg', minKg: '10' })).final.toFixed(2)).toBe('500.00')
+    expect(bagCharge(buy('10', { mode: 'from_kg', minKg: '10' })).final.toFixed(2)).toBe('505.00')
+    expect(bagCharge(buy('30', { mode: 'from_kg', minKg: '10' })).final.toFixed(2)).toBe('505.00')
+  })
+
+  it('the per-bag weight deduction always uses full bags only', () => {
+    const p = buy('30', { mode: 'any_weight' })
+    expect(p.weightDeduction?.value.toFixed(3)).toBe('50.000')     // 100 x 0.5 kg, not 101
+  })
+
+  it('no extra weight: nothing changes', () => {
+    const p = buy('', { mode: 'any_weight' })
+    expect(p.partBagCounted).toBe(false)
+    expect(bagCharge(p).final.toFixed(2)).toBe('500.00')
+  })
+})

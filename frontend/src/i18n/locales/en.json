@@ -423,7 +423,24 @@
     "expensePaidFrom": "Already paid from {{account}}",
     "draftSaved": "Draft saved. Design preview: not stored.",
     "confirmed": "Purchase confirmed. Design preview: not stored.",
-    "fixErrors": "Complete the required fields to confirm."
+    "fixErrors": "Complete the required fields to confirm.",
+    "partBag": {
+      "included": "(incl. 1 part bag)",
+      "helper": {
+        "never": "Part-filled bag: added to the total weight. This mandi does not count it as a bag.",
+        "any_weight": "Part-filled bag: added to the total weight and counted as 1 more bag for per-bag charges (mandi setting).",
+        "from_kg": "Part-filled bag: added to the total weight. From {{kg}} kg it counts as 1 more bag for per-bag charges (mandi setting)."
+      },
+      "row": "Part bag",
+      "countsAsBag": "Counts as 1 bag",
+      "notCounted": "Not counted as a bag",
+      "countedNote": "Per-bag charges use {{bags}} bags",
+      "notCountedNote": {
+        "never": "This mandi never counts a part bag",
+        "any_weight": "",
+        "from_kg": "Counts only from {{kg}} kg (mandi setting)"
+      }
+    }
   },
   "farmers": {
     "title": "Farmers",
@@ -524,7 +541,8 @@
     "cancelled": "CANCELLED",
     "cancelledReason": "Cancelled: {{reason}}",
     "printed": "Printed {{date}}",
-    "snapshotNote": "Amounts as calculated when the bill was confirmed."
+    "snapshotNote": "Amounts as calculated when the bill was confirmed.",
+    "bagsWithPart": "{{bags}} + 1 part bag"
   },
   "purchaseDetail": {
     "title": "Purchase {{billNo}}",
@@ -1565,6 +1583,26 @@
       "firm_pays": "The farmer or client is not charged; an expense is recorded.",
       "deduct_from_invoice": "Taken off the client's bill.",
       "other_party": "Shown for information only; no money effect for the firm."
+    },
+    "partBag": {
+      "title": "Part-filled bag",
+      "note": "When the extra weight of a part-filled bag counts as one more bag for per-bag charges (bag charge, hamali per bag…). The per-bag weight deduction always uses full bags.",
+      "modes": {
+        "never": "Never a bag",
+        "neverNote": "Extra weight is only added to the weight.",
+        "any_weight": "Always a bag",
+        "any_weightNote": "Any extra weight, even a few grams, counts as one more bag.",
+        "from_kg": "From a set weight",
+        "from_kgNote": "Counts as a bag only when the extra weight reaches this weight."
+      },
+      "minKg": "Counts from",
+      "minError": "Enter a weight above 0, e.g. 10.",
+      "example": {
+        "never": "Example: 100 bags + 30 kg → per-bag charges on 100 bags.",
+        "any_weight": "Example: 100 bags + 2 kg → per-bag charges on 101 bags.",
+        "from_kg": "Example for 100 full bags: extra weight below {{kg}} kg → 100 bags; {{kg}} kg or more → 101 bags."
+      },
+      "save": "Save part-bag rule"
     }
   },
   "crops": {

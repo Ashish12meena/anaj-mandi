@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mandi – Tester's Guide</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 20mm 17mm; }
+  :root {
+    --green: #176b45; --green-soft: #e8f3ed; --ink: #17211c; --muted: #55625b; --line: #dce3df;
+    --amber-soft: #fbf1e1; --amber: #8a5a10; --blue-soft: #e6eff8; --blue: #2563a6;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: "Segoe UI", "Nirmala UI", Arial, sans-serif; font-size: 11.5pt; line-height: 1.55; color: var(--ink); }
+  h1, h2, h3 { line-height: 1.25; color: var(--ink); }
+  h2 { font-size: 20pt; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid var(--green); break-after: avoid; }
+  h3 { font-size: 13.5pt; margin: 7mm 0 2mm; color: var(--green); break-after: avoid; }
+  p { margin: 0 0 3mm; }
+  .chapter { margin-top: 11mm; }
+  .newpage { break-before: page; margin-top: 0; }
+  .muted { color: var(--muted); }
+  strong { font-weight: 600; }
+
+  /* Cover */
+  .cover { height: 255mm; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 4mm; margin-top: 8mm; }
+  .logo { width: 16mm; height: 16mm; border-radius: 3.5mm; background: var(--green); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22pt; font-weight: 700; }
+  .brand-name { font-size: 18pt; font-weight: 700; }
+  .cover h1 { font-size: 34pt; margin: 28mm 0 4mm; }
+  .cover .sub { font-size: 15pt; color: var(--muted); max-width: 150mm; }
+  .keybox { margin-top: 18mm; border: 2px solid var(--green); border-radius: 4mm; padding: 6mm 7mm; background: var(--green-soft); }
+  .keybox h3 { margin: 0 0 3mm; }
+  .keybox table { border-collapse: collapse; width: 100%; font-size: 13pt; }
+  .keybox td { padding: 2mm 0; vertical-align: top; }
+  .keybox td:first-child { width: 52mm; color: var(--muted); }
+  .keybox .big { font-size: 15pt; font-weight: 700; letter-spacing: 0.3px; }
+  .blank { display: inline-block; width: 105mm; border-bottom: 1.5px solid var(--ink); height: 7mm; }
+  .cover .foot { margin-top: auto; color: var(--muted); font-size: 10.5pt; }
+
+  /* Contents */
+  .toc { list-style: none; padding: 0; margin: 0; font-size: 13pt; }
+  .toc li { display: flex; gap: 4mm; padding: 2.6mm 0; border-bottom: 1px solid var(--line); }
+  .toc .n { width: 9mm; font-weight: 700; color: var(--green); }
+
+  /* Steps */
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 2mm 0 4mm; break-inside: avoid; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 0 0 2.6mm 11mm; break-inside: avoid; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0.2mm; width: 7mm; height: 7mm; border-radius: 50%; background: var(--green); color: #fff; font-weight: 700; font-size: 10pt; display: flex; align-items: center; justify-content: center; }
+  ul { margin: 0 0 3mm; padding-left: 6mm; }
+  ul li { margin-bottom: 1.2mm; }
+  .btn { display: inline-block; padding: 0 2mm; border: 1px solid var(--line); border-radius: 1.5mm; background: #f5f7f6; font-weight: 600; white-space: nowrap; }
+
+  /* Callouts */
+  .note { border-left: 4px solid var(--blue); background: var(--blue-soft); padding: 3mm 4mm; border-radius: 0 2mm 2mm 0; margin: 3mm 0 4mm; break-inside: avoid; }
+  .warn { border-left: 4px solid var(--amber); background: var(--amber-soft); padding: 3mm 4mm; border-radius: 0 2mm 2mm 0; margin: 3mm 0 4mm; break-inside: avoid; }
+  .tip { border-left: 4px solid var(--green); background: var(--green-soft); padding: 3mm 4mm; border-radius: 0 2mm 2mm 0; margin: 3mm 0 4mm; break-inside: avoid; }
+  .note > b:first-child, .warn > b:first-child, .tip > b:first-child { display: block; margin-bottom: 0.8mm; }
+
+  /* Figures */
+  figure { margin: 3mm 0 5mm; break-inside: avoid; }
+  figure img { display: block; max-width: 100%; max-height: 100mm; width: auto; margin: 0 auto; border: 1px solid var(--line); border-radius: 2mm; }
+  figure figcaption { text-align: center; }
+  .two figure img { max-height: 62mm; }
+  .phones figure img { max-height: none; width: 100%; }
+  figcaption { font-size: 9.5pt; color: var(--muted); margin-top: 1.5mm; }
+  .phones { display: flex; gap: 6mm; justify-content: center; break-inside: avoid; margin: 3mm 0 5mm; }
+  .phones figure { width: 33mm; margin: 0; }
+  .phones img { border-radius: 4mm; border: 1.5px solid #b9c4be; }
+  .half { width: 70%; margin-left: auto; margin-right: auto; }
+  .w85 { width: 85%; margin-left: auto; margin-right: auto; }
+  .w80 { width: 80%; margin-left: auto; margin-right: auto; }
+  .w72 { width: 72%; margin-left: auto; margin-right: auto; }
+  .two { display: flex; gap: 5mm; align-items: flex-start; break-inside: avoid; margin: 3mm 0 5mm; }
+  .two figure { flex: 1; margin: 0; }
+  table.check td, table.check th { padding: 0.6mm 2mm; font-size: 9.3pt; line-height: 1.25; }
+  table.check .box { width: 4.2mm; height: 4.2mm; }
+
+  /* Tables */
+  table.grid { border-collapse: collapse; width: 100%; margin: 2mm 0 5mm; font-size: 10.5pt; break-inside: auto; }
+  table.grid th { background: var(--green-soft); text-align: left; padding: 2mm 2.5mm; border: 1px solid var(--line); }
+  table.grid td { padding: 2mm 2.5mm; border: 1px solid var(--line); vertical-align: top; }
+  table.grid tr { break-inside: avoid; }
+  .box { width: 5mm; height: 5mm; border: 1.5px solid var(--ink); border-radius: 1mm; display: inline-block; }
+  td.c { text-align: center; width: 13mm; }
+  .form { border: 1.5px solid var(--line); border-radius: 3mm; padding: 4mm 5mm; break-inside: avoid; }
+  .form .line { border-bottom: 1px dotted #9aa59f; height: 6.5mm; }
+  .form .lbl { font-weight: 600; margin-top: 2mm; }
+</style>
+</head>
+<body>
+
+<!-- ================= COVER ================= -->
+<section class="cover">
+  <div class="brand"><div class="logo">M</div><div><div class="brand-name">Mandi</div><div class="muted">Grain Trading &amp; Mandi Firm Management</div></div></div>
+  <h1>Tester's Guide</h1>
+  <p class="sub">How to open the demo, find your way around, try the main jobs of a mandi firm, and tell us what to improve. On a computer or a phone.</p>
+
+  <div class="keybox">
+    <h3>Everything you need to start</h3>
+    <table>
+      <tr><td>Link to open</td><td><span class="blank"></span><br><span class="muted" style="font-size:10pt">Written in by the person who sent you this guide</span></td></tr>
+      <tr><td>Demo mobile number</td><td class="big">98765 43210</td></tr>
+      <tr><td>Demo password</td><td class="big">mandi@123</td></tr>
+      <tr><td>SMS code (when asked)</td><td class="big">123456</td></tr>
+    </table>
+  </div>
+
+  <div class="foot">Version: design preview, 1 December 2026 · The app uses <b>sample data only</b>. Nothing you enter is saved or sent anywhere.</div>
+</section>
+
+<!-- ================= CONTENTS ================= -->
+<section class="chapter newpage">
+  <h2>What is in this guide</h2>
+  <ul class="toc">
+    <li><span class="n">1</span>Before you start</li>
+    <li><span class="n">2</span>Open the app and log in</li>
+    <li><span class="n">3</span>Create your own account (optional)</li>
+    <li><span class="n">4</span>Find your way around</li>
+    <li><span class="n">5</span>Record a purchase from a farmer</li>
+    <li><span class="n">6</span>Find purchases and print a bill</li>
+    <li><span class="n">7</span>A farmer's account and paying a farmer</li>
+    <li><span class="n">8</span>Sales, stock, expenses and reports</li>
+    <li><span class="n">9</span>Using it on a phone</li>
+    <li><span class="n">10</span>Testing checklist</li>
+    <li><span class="n">11</span>How to report a problem</li>
+    <li><span class="n">12</span>Quick answers</li>
+  </ul>
+
+  <h3 style="margin-top:10mm">How to read this guide</h3>
+  <ul>
+    <li>Words in a <span class="btn">grey box</span> are buttons or menu items you tap or click.</li>
+    <li>Numbered steps are done in order.</li>
+    <li>Pictures show the screen on a computer unless they are in a phone frame.</li>
+    <li>You do not need to read everything. Sections 1, 2 and 5 are enough to get a good feel for the app.</li>
+  </ul>
+</section>
+
+<!-- ================= 1 ================= -->
+<section class="chapter newpage">
+  <h2>1. Before you start</h2>
+  <p><b>What this app is.</b> Mandi is a record-keeping app for a grain trading firm. It keeps purchases from farmers, sales to mills, stock in godowns, payments, expenses and cash/bank books in one place, in English and हिंदी.</p>
+  <p><b>What you are testing.</b> This is a <b>design preview</b>. All the screens work, but they use made-up sample data for a firm called <b>Ramesh Traders</b> in Khanna mandi. We want to know if the screens are clear, quick and correct for real mandi work.</p>
+
+  <div class="warn"><b>Important: nothing is saved</b>
+    You can try anything without fear. Buttons such as <span class="btn">Save</span> or <span class="btn">Confirm</span> show a message, but nothing is stored. Some new entries stay on screen only until you refresh the page. No SMS is sent, and the app is not connected to any bank.</div>
+
+  <h3>What you need</h3>
+  <ul>
+    <li>A computer (Chrome, Edge or Safari) or a smartphone (Android with Chrome, or iPhone with Safari).</li>
+    <li>An internet connection.</li>
+    <li>The link written on the front page of this guide.</li>
+    <li>About 20 to 30 minutes for a good first try.</li>
+  </ul>
+
+  <h3>Who the sample data is about</h3>
+  <table class="grid">
+    <tr><th style="width:40mm">Firm</th><td>Ramesh Traders (Khanna) and Shiv Grain Company (Rajpura). You can switch between them.</td></tr>
+    <tr><th>Farmers</th><td>e.g. Gurpreet Singh (Ikolaha), Harjinder Kaur (Rasulra), Balwant Singh (Bhadla)</td></tr>
+    <tr><th>Mills / clients</th><td>e.g. Shree Ganesh Flour Mill, Punjab Agro Foods, Bharat Rice Mill</td></tr>
+    <tr><th>Crops</th><td>Wheat, Paddy, Maize, Mustard</td></tr>
+    <tr><th>"Today"</th><td>The demo always thinks today is <b>29-11-2026</b>.</td></tr>
+  </table>
+</section>
+
+<!-- ================= 2 ================= -->
+<section class="chapter">
+  <h2>2. Open the app and log in</h2>
+  <ol class="steps">
+    <li>Open the link from the front page in your browser. The <b>Log in</b> page appears.</li>
+    <li>In the <b>Demo account</b> box, tap <span class="btn">Fill demo details</span>. The mobile number and password are filled in for you.</li>
+    <li>Tap <span class="btn">Log in</span>. The <b>Dashboard</b> opens.</li>
+  </ol>
+  <figure><img src="img/d-login.png" alt="Log in page with the demo account box"><figcaption>The Log in page. The demo account box is above the mobile number field.</figcaption></figure>
+  <div class="tip"><b>Prefer to type?</b> Mobile number <b>98765 43210</b>, password <b>mandi@123</b>.</div>
+  <div class="note"><b>Forgot password?</b> Tap <span class="btn">Forgot password?</span>, enter the mobile number, enter the code <b>123456</b>, then choose a new password. (The shared demo account always keeps the password mandi@123.)</div>
+</section>
+
+<!-- ================= 3 ================= -->
+<section class="chapter">
+  <h2>3. Create your own account (optional)</h2>
+  <p>This shows how a new trader would join. It takes about a minute.</p>
+  <ol class="steps">
+    <li>On the Log in page tap <span class="btn">Create an account</span>.</li>
+    <li>Enter your name, any 10-digit mobile number that starts with 6, 7, 8 or 9, and a password of at least 8 letters or numbers. Email is optional.</li>
+    <li>Tap <span class="btn">Send verification code</span>.</li>
+    <li>No SMS is sent in the demo. Type the code <b>123456</b> and tap <span class="btn">Verify</span>.</li>
+    <li>Fill in <b>Create your firm</b>. Only the firm name and mobile number are required. Tap <span class="btn">Create firm</span>.</li>
+  </ol>
+  <div class="two">
+    <figure><img src="img/d-register.png" alt="Create your account page"><figcaption>Step 1 of 3: your details.</figcaption></figure>
+    <figure><img src="img/d-otp.png" alt="Verify your mobile page"><figcaption>Step 2 of 3: the code. The blue box reminds you to use 123456.</figcaption></figure>
+  </div>
+  <div class="note"><b>After creating a firm</b> the demo continues with the sample firm Ramesh Traders, so there is data to look at. You can log out and log in again with your own number and password.</div>
+</section>
+
+<!-- ================= 4 ================= -->
+<section class="chapter">
+  <h2>4. Find your way around</h2>
+  <figure><img src="img/d-dashboard.png" alt="Dashboard on a computer"><figcaption>The Dashboard on a computer: menu on the left, firm and language at the top, today's figures in the middle.</figcaption></figure>
+  <table class="grid">
+    <tr><th style="width:42mm">Part of the screen</th><th>What it does</th></tr>
+    <tr><td><b>Menu</b> (left side)</td><td>All screens, in groups: Trading, Parties, Inventory, Money, Reports, Settings. On a phone or tablet it opens from <span class="btn">☰</span> or <span class="btn">Menu</span>.</td></tr>
+    <tr><td><b>Active firm</b> (top)</td><td>Shows which firm you are working in. Tap it to switch firm. Every entry belongs to the firm shown here.</td></tr>
+    <tr><td><b>Language</b> (top)</td><td>Switch between English and हिंदी at any time. Names of farmers stay as typed.</td></tr>
+    <tr><td><b>Your name</b> (top right)</td><td>Account menu with <span class="btn">Sign out</span>.</td></tr>
+    <tr><td><b>Quick buttons</b></td><td><span class="btn">New Purchase</span>, <span class="btn">New Sale</span>, <span class="btn">Record Farmer Payment</span>, <span class="btn">Record Client Receipt</span>, <span class="btn">Add Expense</span>.</td></tr>
+    <tr><td><b>Figure boxes</b></td><td>Today's purchases and sales, money owed to farmers, money due from clients, stock, cash and bank. Tap a box to see the details.</td></tr>
+  </table>
+  <div class="two">
+    <figure><img src="img/d-firm-switch.png" alt="Firm switcher open"><figcaption>Switching firm. If you have unsaved work, the app asks first.</figcaption></figure>
+    <figure><img src="img/d-hindi.png" alt="Dashboard in Hindi"><figcaption>The same Dashboard in हिंदी.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ================= 5 ================= -->
+<section class="chapter">
+  <h2>5. Record a purchase from a farmer</h2>
+  <p>This is the most important job in the app: the farmer brings grain, the firm wins the boli, and you make the farmer's bill.</p>
+  <ol class="steps">
+    <li>Tap <span class="btn">New Purchase</span> (Dashboard or Purchases).</li>
+    <li>Check the <b>date</b> and <b>mandi</b>.</li>
+    <li>Tap <b>Farmer</b> and type part of a name, village or mobile number, for example <b>gur</b>. Tap <b>Gurpreet Singh</b>. A new farmer can be added from the same list with <span class="btn">Add new farmer</span>.</li>
+    <li>Check <b>Crop</b> (Wheat) and <b>Godown</b>.</li>
+    <li>Enter the weight. With <span class="btn">Bags × bag weight</span>, type the <b>number of bags</b>, e.g. <b>100</b>. The bag weight (50 kg) is filled in from the mandi settings.</li>
+    <li>Enter the <b>Rate</b>, e.g. <b>2425</b> per quintal.</li>
+    <li>Read the <b>Calculation</b>: every weight, charge and deduction is shown line by line, ending with <b>Net farmer payable</b>.</li>
+    <li>Tap <span class="btn">Confirm Purchase</span>, read the summary of what will change, and confirm. Or tap <span class="btn">Save Draft</span> to finish later.</li>
+  </ol>
+  <figure><img src="img/d-new-purchase.png" alt="New Purchase with calculation"><figcaption>New Purchase for Gurpreet Singh, 100 bags at ₹2,425 per quintal. The calculation on the right updates as you type.</figcaption></figure>
+  <div class="tip"><b>Things worth checking</b>
+    Do the weights and charges match how your mandi works? Try <span class="btn">Override</span> or <span class="btn">Remove</span> on a charge, and <span class="btn">Add charge</span>. Try <span class="btn">Actual weight</span> instead of bags. Try leaving the farmer empty and pressing Confirm: the app should tell you what is missing.</div>
+  <div class="note"><b>Example result</b> 100 bags × 50 kg = 5,000 kg, minus 50 kg weight deduction = 4,950 kg (49.50 quintal). 49.50 × ₹2,425 = ₹1,20,037.50 gross. After mandi fee, bag charge and loading, the farmer gets <b>₹1,18,188.62</b>.</div>
+</section>
+
+<!-- ================= 6 ================= -->
+<section class="chapter">
+  <h2>6. Find purchases and print a bill</h2>
+  <ol class="steps">
+    <li>Open <span class="btn">Purchases</span> in the menu. Every purchase is listed with its status: paid, partly paid or unpaid, and whether the grain is in stock.</li>
+    <li>Use the filters at the top: date range, mandi, crop, farmer name or bill number, status, payment, stock.</li>
+    <li>Tap a bill number, e.g. <b>P/2026-27/0111</b>, to open the bill.</li>
+    <li>On the bill, choose English or हिंदी and A4 or 80 mm receipt size, then tap <span class="btn">Print</span>.</li>
+  </ol>
+  <figure><img src="img/d-purchases.png" alt="Purchases register"><figcaption>The Purchases register with filters.</figcaption></figure>
+  <figure><img src="img/d-bill.png" alt="Purchase bill"><figcaption>A farmer's bill ready to print.</figcaption></figure>
+</section>
+
+<!-- ================= 7 ================= -->
+<section class="chapter">
+  <h2>7. A farmer's account and paying a farmer</h2>
+  <h3>See what the firm owes a farmer</h3>
+  <ol class="steps">
+    <li>Open <span class="btn">Farmers</span> and tap a name, e.g. <b>Gurpreet Singh</b>.</li>
+    <li>The top shows the balance in plain words, e.g. <b>"The firm owes Gurpreet Singh ₹1,21,864.00"</b>.</li>
+    <li>Open the <span class="btn">Ledger / statement</span> tab to see every purchase and payment with the running balance. Choose dates and tap <span class="btn">Print statement</span>.</li>
+  </ol>
+  <figure><img src="img/d-ledger.png" alt="Farmer ledger"><figcaption>A farmer's ledger: each entry, money in and out, and the balance after it.</figcaption></figure>
+
+  <h3>Pay a farmer</h3>
+  <ol class="steps">
+    <li>On the farmer's page tap <span class="btn">Record Payment</span> (or Dashboard → <span class="btn">Record Farmer Payment</span>).</li>
+    <li>Enter the <b>amount</b>, choose the <b>cash / bank book</b> and the <b>mode</b> (cash, UPI, cheque…).</li>
+    <li>The app applies the money to the oldest unpaid bill first. You can change the amounts per bill.</li>
+    <li>The <b>Summary</b> shows the farmer's balance and your cash balance before and after. Tap <span class="btn">Save Payment</span>.</li>
+  </ol>
+  <figure><img src="img/d-payment.png" alt="Record farmer payment"><figcaption>Paying ₹50,000 to Gurpreet Singh from cash in hand.</figcaption></figure>
+</section>
+
+<!-- ================= 8 ================= -->
+<section class="chapter">
+  <h2>8. Sales, stock, expenses and reports</h2>
+  <table class="grid">
+    <tr><th style="width:40mm">Screen (menu)</th><th>What to try</th></tr>
+    <tr><td><b>Sales</b> → <span class="btn">New Sale</span></td><td>Choose a mill (e.g. Shree Ganesh Flour Mill), crop and godown. The available stock is shown before you enter the quantity. Enter quantity and rate and read the calculation and margin. Try selling more than is in stock: the app should stop you.</td></tr>
+    <tr><td><b>Stock</b></td><td>How much of each crop is in each godown, in quintal and kg, with value. Try <span class="btn">Transfer Stock</span> between godowns and <span class="btn">Stock Adjustment</span> (owner only).</td></tr>
+    <tr><td><b>Stock Movements</b></td><td>Every bag in and out, with the running balance.</td></tr>
+    <tr><td><b>Client Receipts</b></td><td>Money received from mills, applied to their bills.</td></tr>
+    <tr><td><b>Expenses</b></td><td>Labour, transport, electricity… paid or unpaid. Some are created automatically from purchase charges.</td></tr>
+    <tr><td><b>Cash &amp; Bank</b></td><td>Each cash or bank book with every entry and balance. These are only books: the app never moves real money.</td></tr>
+    <tr><td><b>Reports</b></td><td>Profit, margin per sale, farmer and client balances, charges, expenses. Each can be printed or downloaded as a spreadsheet (CSV).</td></tr>
+    <tr><td><b>Financial Overview</b></td><td>What the firm has and owes on any date.</td></tr>
+    <tr><td><b>Settings</b></td><td>Firm details, mandis and charges, crops, users, opening balances, lock date, audit log (owner only).</td></tr>
+  </table>
+  <div class="two">
+    <figure><img src="img/d-stock.png" alt="Stock screen"><figcaption>Stock by godown and crop.</figcaption></figure>
+    <figure><img src="img/d-reports.png" alt="Reports"><figcaption>The Reports screen.</figcaption></figure>
+  </div>
+</section>
+
+<!-- ================= 9 ================= -->
+<section class="chapter">
+  <h2>9. Using it on a phone</h2>
+  <p>The same app works on a phone. The screens rearrange themselves so everything can be read and tapped without zooming.</p>
+  <ul>
+    <li><b>Lists:</b> each purchase, sale or payment is a card. Tap the bill number to open it; <span class="btn">⋯</span> has more actions.</li>
+    <li><b>Filters:</b> search is always at the top. Tap <span class="btn">Filters</span> for the rest; the number shows how many are on. <span class="btn">Clear filters</span> resets them.</li>
+    <li><b>Choosing a farmer or mill:</b> a full-screen list opens with a search box. Each row shows village, mobile and current balance.</li>
+    <li><b>While entering a purchase:</b> the bar at the bottom shows <b>Net farmer payable</b>. Tap <span class="btn">See calculation</span> to jump to the full calculation and the <span class="btn">Confirm Purchase</span> button.</li>
+    <li>The bottom bars hide while you type, so the keyboard never covers a field.</li>
+  </ul>
+  <div class="phones">
+    <figure><img src="img/m-dashboard.png" alt="Phone dashboard"><figcaption>Dashboard. The bar at the bottom: Home, Purchases, Sales, Farmers and Menu.</figcaption></figure>
+    <figure><img src="img/m-menu.png" alt="Phone menu"><figcaption><span class="btn">Menu</span> opens every screen.</figcaption></figure>
+    <figure><img src="img/m-purchases.png" alt="Purchases as cards"><figcaption>Lists show each entry as a card.</figcaption></figure>
+  </div>
+
+
+  <div class="phones">
+    <figure><img src="img/m-picker.png" alt="Farmer picker"><figcaption>Choosing a farmer.</figcaption></figure>
+    <figure><img src="img/m-sticky.png" alt="Net payable bar"><figcaption>The net payable bar while entering a purchase.</figcaption></figure>
+    <figure><img src="img/m-calculation.png" alt="Calculation on phone"><figcaption>The full calculation, then Save Draft or Confirm.</figcaption></figure>
+  </div>
+  <div class="tip"><b>Put it on your home screen (optional)</b>
+    <b>Android (Chrome):</b> tap ⋮ → <span class="btn">Add to Home screen</span>. <b>iPhone (Safari):</b> tap the Share button → <span class="btn">Add to Home Screen</span>. It then opens like an app.</div>
+
+</section>
+
+<!-- ================= 10 ================= -->
+<section class="chapter newpage">
+  <h2>10. Testing checklist</h2>
+  <p>Tick <b>OK</b> if it worked and felt clear, <b>Problem</b> if something was wrong or confusing. Write a word or two in Notes.<br><span class="muted">Tested on: ☐ Computer &nbsp; ☐ Android phone &nbsp; ☐ iPhone &nbsp; &nbsp; Phone / browser: ____________________</span></p>
+  <table class="grid check">
+    <tr><th style="width:8mm">#</th><th>Try this</th><th class="c">OK</th><th class="c">Problem</th><th style="width:34mm">Notes</th></tr>
+    <tr><td>1</td><td>Log in with <span class="btn">Fill demo details</span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>2</td><td>Create an account with code 123456 and create a firm</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>3</td><td>Switch language to हिंदी and back. Is the Hindi easy to understand?</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>4</td><td>Switch firm to Shiv Grain Company and back</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>5</td><td>New Purchase: 100 bags at ₹2,425. Net payable = ₹1,18,188.62?</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>6</td><td>Do the charges and deductions match your mandi? Try Override / Remove / Add charge</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>7</td><td>Add a new farmer from the Farmer list while making a purchase</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>8</td><td>Find a purchase with the filters and open its bill. Is the bill correct and clear?</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>9</td><td>Print or preview a bill in Hindi and in 80 mm receipt size</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>10</td><td>Open a farmer's ledger. Is the balance wording clear (owes / advance)?</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>11</td><td>Record a farmer payment. Do the "before / after" balances make sense?</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>12</td><td>New Sale: try to sell more than the stock. Does the app stop you?</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>13</td><td>Stock: transfer between godowns</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>14</td><td>Add an expense and mark it paid</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>15</td><td>Open the Profit report and download a CSV</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td colspan="5" style="background:#f5f7f6"><b>On a phone</b></td></tr>
+    <tr><td>16</td><td>Everything readable without zooming; no page moves sideways</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>17</td><td>Bottom bar and <span class="btn">Menu</span> take you to every screen</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>18</td><td>Choosing a farmer with the full-screen list is easy</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>19</td><td>While typing numbers, the keyboard never hides the field</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>20</td><td>Turn the phone sideways and back: the screen still looks right</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+  </table>
+</section>
+
+<!-- ================= 11 ================= -->
+<section class="chapter newpage">
+  <h2>11. How to report a problem</h2>
+  <p>A good report lets us fix the problem quickly. Send it to the person who shared this guide, by WhatsApp or email. A photo or screenshot helps a lot.</p>
+  <h3>Please include</h3>
+  <ol class="steps">
+    <li><b>Where:</b> which screen (e.g. New Purchase).</li>
+    <li><b>What you did:</b> the steps, in order.</li>
+    <li><b>What happened</b> and <b>what you expected</b>.</li>
+    <li><b>Device:</b> computer or phone, phone model, and browser (Chrome, Safari…).</li>
+    <li><b>Language:</b> English or हिंदी.</li>
+    <li>A <b>screenshot</b> if you can.</li>
+  </ol>
+  <div class="tip"><b>Example of a good report</b>
+    New Purchase, on Redmi Note 12, Chrome, English. I chose Harjinder Kaur, entered 80 bags at ₹2,400. The mandi fee showed ₹1,900; in our mandi it is ₹2,000 for this. Screenshot attached.</div>
+
+  <h3>Report form (you can copy this)</h3>
+  <div class="form">
+    <div class="lbl">Screen</div><div class="line"></div>
+    <div class="lbl">What I did (steps)</div><div class="line"></div>
+    <div class="lbl">What happened</div><div class="line"></div>
+    <div class="lbl">What I expected</div><div class="line"></div>
+    <div class="lbl">Device / browser / language</div><div class="line"></div>
+  </div>
+
+  <h3>Ideas are welcome too</h3>
+  <p>If a word is unclear, a step feels slow, or something your firm needs is missing, please tell us. Real mandi experience is the most useful feedback.</p>
+</section>
+
+<!-- ================= 12 ================= -->
+<section class="chapter">
+  <h2>12. Quick answers</h2>
+  <table class="grid">
+    <tr><th style="width:62mm">Question</th><th>Answer</th></tr>
+    <tr><td>I saved something and it is gone after refreshing.</td><td>Normal in this demo. Nothing is stored yet; the screens always show the sample data.</td></tr>
+    <tr><td>I did not get an SMS code.</td><td>The demo never sends SMS. Type <b>123456</b>.</td></tr>
+    <tr><td>It says the mobile number already has an account.</td><td>That number is taken in this browser (for example the demo number). Use another number, or log in.</td></tr>
+    <tr><td>Login is blocked after wrong passwords.</td><td>After 5 wrong tries the app pauses login, as a real app would. Refresh the page to try again.</td></tr>
+    <tr><td>Why is the date always 29-11-2026?</td><td>The sample data is fixed to that day so all figures agree.</td></tr>
+    <tr><td>Can I enter my own firm's real data?</td><td>Not yet. Please test with the sample data only; do not enter real customer details.</td></tr>
+    <tr><td>Does the app send or receive money?</td><td>No. It only records entries. Cash and bank are books, not connected to any bank.</td></tr>
+    <tr><td>A table on a tablet moves sideways.</td><td>Some wide lists scroll inside their own box on tablets; a soft shadow on the right shows there is more.</td></tr>
+    <tr><td>The page looks wrong on my phone.</td><td>Please report it with the phone model and a screenshot (section 11).</td></tr>
+  </table>
+  <p class="muted" style="margin-top:10mm">Thank you for testing. Your feedback decides what is improved before the app is used by real firms.</p>
+</section>
+
+</body>
+</html>

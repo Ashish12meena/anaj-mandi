@@ -4,7 +4,7 @@
  * settings screens show around them: effective dates, past versions and platform notices.
  */
 import { purchaseSettings, saleSettings } from './data'
-import type { ChargeRule } from '@/features/purchases/calculation/purchaseCalculation'
+import type { ChargeRule, PartBagRule } from '@/features/purchases/calculation/purchaseCalculation'
 
 export const firmProfile = {
   ownerName: 'Ramesh Kumar', email: 'accounts@rameshtraders.in', city: 'Khanna', district: 'Ludhiana', state: 'Punjab', pin: '141401',
@@ -19,7 +19,7 @@ export const firmProfile = {
 }
 
 // ------------------------------------------------------------------ mandis (PRD 5)
-export type FirmMandi = { mandiId: string; isDefault: boolean; district: string; state: string; addedOn: string; standardUpdate?: StandardUpdate }
+export type FirmMandi = { mandiId: string; isDefault: boolean; district: string; state: string; addedOn: string; standardUpdate?: StandardUpdate; partBag: PartBagRule }
 export type StandardUpdate = { publishedOn: string; changes: { charge: string; current: string; standard: string }[] }
 
 export const firmMandis: FirmMandi[] = [
@@ -27,8 +27,9 @@ export const firmMandis: FirmMandi[] = [
     standardUpdate: { publishedOn: '2026-11-25', changes: [
       { charge: 'Mandi fee', current: '1% of gross amount', standard: '1.25% of gross amount' },
       { charge: 'Loading', current: '₹3 per qtl', standard: '₹3.50 per qtl' },
-    ] } },
-  { mandiId: 'm2', isDefault: false, district: 'Patiala', state: 'Punjab', addedOn: '2026-11-10' },
+    ] },
+    partBag: purchaseSettings.partBag! },
+  { mandiId: 'm2', isDefault: false, district: 'Patiala', state: 'Punjab', addedOn: '2026-11-10', partBag: { mode: 'any_weight' } },
 ]
 
 /** A charge rule as the settings screen shows it: the live rule plus scope and effective dates. */

@@ -19,6 +19,7 @@ import { FarmerPicker } from '@/features/farmers/components/FarmerPicker'
 import { previewPurchase, type ChargeLineResult } from './calculation/purchaseCalculation'
 import { useChargeLines } from './calculation/useChargeLines'
 import { CalculationPanel } from './components/CalculationPanel'
+import { partBagHelperText } from './components/chargeText'
 import { StickySummaryBar } from '@/components/data-display/StickySummaryBar'
 import { OverrideDialog } from './components/OverrideDialog'
 import { OneOffChargeDialog } from './components/OneOffChargeDialog'
@@ -181,7 +182,7 @@ export function NewPurchasePage() {
                   </Field>
                 )}
                 {v.weightMode === 'bags' && (
-                  <Field label={t('newPurchase.fields.extraWeight')} helper={t('newPurchase.fields.extraWeightHelper')} error={show('extraWeightKg')}>
+                  <Field label={t('newPurchase.fields.extraWeight')} helper={partBagHelperText(charges.settings.partBag, t)} error={show('extraWeightKg')}>
                     <Input inputMode="decimal" unit={t('common.kg')} placeholder="0" {...register('extraWeightKg')} />
                   </Field>
                 )}

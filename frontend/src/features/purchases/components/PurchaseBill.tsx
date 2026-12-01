@@ -84,7 +84,7 @@ export function PurchaseBill({ purchase, farmer, firm, language, format }: {
 
       {/* Weights */}
       <section className="border-b border-line py-3">
-        <Line label={t('bill.bags')} value={formatNumber(purchase.bagCount, 0)} />
+        <Line label={t('bill.bags')} value={s.partBagCounted ? t('bill.bagsWithPart', { bags: formatNumber(purchase.bagCount, 0) }) : formatNumber(purchase.bagCount, 0)} />
         <Line label={t('bill.bagWeight')} value={formatKg(s.bagWeight!.value, kg)} />
         {s.extraWeight && <Line label={t('bill.extraWeight')} value={`+ ${formatKg(s.extraWeight, kg)}`} />}
         <Line label={t('bill.grossWeight')} value={formatKg(s.grossWeight!.value, kg)} />

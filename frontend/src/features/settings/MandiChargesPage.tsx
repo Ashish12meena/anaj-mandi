@@ -18,6 +18,7 @@ import { cn } from '@/utils/cn'
 import { crops, mandis, TODAY } from '@/mocks/data'
 import { bagWeights, chargeVersions, firmMandis, weightRules, type RuleVersion } from '@/mocks/settings'
 import { ChargeRuleDialog } from './components/ChargeRuleDialog'
+import { PartBagSetting } from './components/PartBagSetting'
 import { rateText } from './rateText'
 
 const TABS = ['purchase', 'sale', 'weight', 'rounding', 'bags'] as const
@@ -163,6 +164,9 @@ export function MandiChargesPage() {
               </TBody>
             </Table>
           </Panel>
+          <div className="mt-6">
+            <PartBagSetting key={mandiId} initial={fm.partBag} />
+          </div>
         </TabsContent>
       </Tabs>
 

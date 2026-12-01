@@ -10,7 +10,7 @@ import { pickName } from '@/i18n'
 import { formatKg, formatNumber, formatQtl, formatRate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import type { ChargeLineResult, ChargeRule, PurchasePreview, PurchaseSettings } from '../calculation/purchaseCalculation'
-import { chargeBasisText } from './chargeText'
+import { chargeBasisText, kgText } from './chargeText'
 
 /**
  * Guideline 7.2: gross weight -> weight deduction -> net weight -> weight for amount ->
@@ -58,6 +58,12 @@ export function CalculationPanel({ id, preview, settings, rate, rateUnit, bagCou
             )}
             <Row label={t('newPurchase.calc.grossWeight')} value={formatKg(preview.grossWeight.value, kg)}
               note={bagCount && preview.bagWeight ? `${formatNumber(bagCount, 0)} × ${formatKg(preview.bagWeight.value, kg)}${preview.extraWeight ? ` + ${formatKg(preview.extraWeight, kg)}` : ''}` : unrounded(preview.grossWeight, (d) => formatKg(d, kg))} />
+            {preview.extraWeight && (
+              <Row label={t('newPurchase.partBag.row')} value={preview.partBagCounted ? t('newPurchase.partBag.countsAsBag') : t('newPurchase.partBag.notCounted')}
+                note={preview.partBagCounted
+                  ? t('newPurchase.partBag.countedNote', { bags: formatNumber(preview.chargeBagCount!, 0) })
+                  : t(`newPurchase.partBag.notCountedNote.${settings.partBag?.mode ?? 'never'}`, { kg: kgText(settings.partBag?.minKg) })} />
+            )}
             <Row label={t('newPurchase.calc.weightDeduction')} value={`− ${formatKg(preview.weightDeduction!.value, kg)}`}
               note={settings.weightDeductions.map((w) => w.basis === 'per_bag_kg' ? `${w.value} ${kg} × ${bagCount || 0}` : w.basis === 'per_quintal_kg' ? `${w.value} ${kg}/${qtl}` : `${w.value}%`).join(' + ')} />
             <Row strong label={t('newPurchase.calc.netWeight')} value={formatKg(preview.netWeight!.value, kg)}

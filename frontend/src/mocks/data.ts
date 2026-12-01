@@ -92,6 +92,8 @@ export const purchaseSettings: PurchaseSettings = {
     { id: 'r5', nameEn: 'Cleaning', nameHi: 'सफाई', basis: 'per_quintal', rate: '2', treatment: 'deduct_from_farmer', autoApply: false },
   ],
   rounding: {},
+  // Khanna: a part-filled bag counts as a bag for per-bag charges from 10 kg (owner review, 1 Dec 2026).
+  partBag: { mode: 'from_kg', minKg: '10' },
 }
 
 /** When this device last downloaded the settings (offline calculator, PRD 9.10). */

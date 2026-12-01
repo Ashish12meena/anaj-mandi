@@ -36,6 +36,16 @@ export type ChargeRule = {
 
 export type WeightDeductionRule = { basis: 'per_bag_kg' | 'per_quintal_kg' | 'percent_of_gross'; value: string }
 
+/**
+ * Mandi setting (owner review 1 Dec 2026): does the loose weight of a part-filled bag (Bags mode "extra weight")
+ * count as one more bag for PER-BAG CHARGES? Mandis differ:
+ * - never: it never counts;
+ * - any_weight: it counts at any weight, even a few grams;
+ * - from_kg: it counts only when the extra weight is at least `minKg` (e.g. 10 kg).
+ * The per-bag weight deduction always uses full bags only.
+ */
+export type PartBagRule = { mode: 'never' | 'any_weight' | 'from_kg'; minKg?: string }
+
 export type PurchaseSettings = {
   /** Mandi + crop default, else firm crop default (PRD 5.7); null = must be entered. */
   bagWeightDefault: { value: string; source: 'mandi_crop' | 'crop' } | null
@@ -43,6 +53,8 @@ export type PurchaseSettings = {
   amountWeightBasis: 'net_weight' | 'gross_weight'
   charges: ChargeRule[]
   rounding: Partial<Record<RoundingTarget, RoundingRule>>
+  /** Part-filled bag rule of the firm's mandi; missing = never counts. */
+  partBag?: PartBagRule
 }
 
 export type ChargeLineInput = { ruleId: string; removed?: boolean; overrideAmount?: string; overrideReason?: string }
@@ -52,7 +64,8 @@ export type PurchaseInput = {
   bagCount?: string
   /** Typed on this purchase; overrides the default (PRD 5.7 step 1). */
   bagWeightKg?: string
-  /** Bags mode only: loose weight of a part-filled bag, added to bags x bag weight. Not counted as a bag. */
+  /** Bags mode only: loose weight of a part-filled bag, added to bags x bag weight. Counts as a bag for per-bag
+   *  charges only as the mandi's part-bag rule says (PartBagRule). */
   extraWeightKg?: string
   actualWeightKg?: string
   rate?: string
@@ -73,6 +86,8 @@ export type ChargeLineResult = {
   overridden: boolean
   overrideReason?: string
   final: Decimal
+  /** Per-bag line whose bag count includes the part-filled bag. */
+  includesPartBag?: boolean
 }
 
 export type PurchasePreview = {
@@ -80,6 +95,10 @@ export type PurchasePreview = {
   bagWeight: { value: Decimal; source: 'transaction' | 'mandi_crop' | 'crop' | 'manual' } | null
   /** Extra (part-bag) weight included in the gross weight; null when none. */
   extraWeight: Decimal | null
+  /** True when the part-filled bag counts as one more bag for per-bag charges (mandi rule). */
+  partBagCounted: boolean
+  /** Bags used for per-bag charges: full bags (+1 when the part bag counts). */
+  chargeBagCount: Decimal | null
   grossWeight: RoundedValue | null
   weightDeduction: RoundedValue | null
   netWeight: RoundedValue | null
@@ -156,9 +175,15 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
     || settings.charges.some((c) => c.basis === 'per_bag')
   if (input.weightMode === 'actual' && needsBags && !bags) missing.push('bagCountForRules')
 
+  // Part-filled bag: one more bag for per-bag charges when the mandi rule says so.
+  const partBag = settings.partBag ?? { mode: 'never' }
+  const partBagCounted = Boolean(extraWeight) && (partBag.mode === 'any_weight'
+    || (partBag.mode === 'from_kg' && extraWeight!.gte(num(partBag.minKg) ?? 0)))
+  const chargeBagCount = bags ? bags.plus(partBagCounted ? 1 : 0) : null
+
   if (!rate) missing.push('rate')
   if (!grossWeight) {
-    return { missing, bagWeight, extraWeight, grossWeight: null, weightDeduction: null, netWeight: null, amountWeight: null,
+    return { missing, bagWeight, extraWeight, partBagCounted, chargeBagCount, grossWeight: null, weightDeduction: null, netWeight: null, amountWeight: null,
       grossAmount: null, farmerLines: [], firmLines: [], farmerDeductionsTotal: new Decimal(0),
       firmChargesTotal: new Decimal(0), netPayable: null }
   }
@@ -191,7 +216,7 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
     switch (rule.basis) {
       case 'per_quintal': base = amountWeight.div(100); amount = base.times(r); break
       case 'per_kg': base = amountWeight; amount = base.times(r); break
-      case 'per_bag': base = bags ?? new Decimal(0); amount = base.times(r); break
+      case 'per_bag': base = chargeBagCount ?? new Decimal(0); amount = base.times(r); break
       case 'per_vehicle': base = vehicles; amount = base.times(r); break
       case 'percent': base = grossAmount?.value ?? new Decimal(0); amount = base.times(r).div(100); break
       case 'fixed': base = null; amount = r; break
@@ -201,7 +226,8 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
     const override = num(state?.overrideAmount)
     const removed = Boolean(state?.removed)
     const final = removed ? new Decimal(0) : override ?? calculated.value
-    return { rule, base, calculated, removed, overridden: !removed && override !== null, overrideReason: state?.overrideReason, final }
+    return { rule, base, calculated, removed, overridden: !removed && override !== null, overrideReason: state?.overrideReason, final,
+      includesPartBag: rule.basis === 'per_bag' && partBagCounted }
   })
   const farmerLines = lines.filter((l) => l.rule.treatment === 'deduct_from_farmer')
   const firmLines = lines.filter((l) => l.rule.treatment === 'firm_pays')
@@ -211,6 +237,6 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
   // 8. Net farmer payable (firm-paid lines do not reduce it, PRD 9.7)
   const netPayable = grossAmount ? round(grossAmount.value.minus(farmerDeductionsTotal), 'net_payable', settings) : null
 
-  return { missing, bagWeight, extraWeight, grossWeight, weightDeduction, netWeight, amountWeight, grossAmount,
+  return { missing, bagWeight, extraWeight, partBagCounted, chargeBagCount, grossWeight, weightDeduction, netWeight, amountWeight, grossAmount,
     farmerLines, firmLines, farmerDeductionsTotal, firmChargesTotal, netPayable }
 }
