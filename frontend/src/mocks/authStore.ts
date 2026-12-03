@@ -104,10 +104,52 @@ export function resetPassword(mobile: string, password: string) {
   write(ACCOUNTS_KEY, accounts)
 }
 
+/** My account: the email given at sign-up, if any (contact only, PRD 4.1). */
+export function accountEmail(mobile: string): string {
+  return findAccount(mobile)?.email ?? ''
+}
+
 export function finishOnboarding() {
   if (session) setSession({ ...session, isNew: false })
 }
 
 export function logOut() {
   setSession(null)
+}
+
+// ------------------------------------------------------------------ platform admin (PRD 4.8)
+/**
+ * The team that runs the app signs in separately from firm users: its own accounts and its own
+ * session, so a firm user can never reach the admin area and an admin never sees firm data.
+ * How admins really sign in (and whether they need a second step) is still open: docs/plan.md.
+ */
+export const ADMIN_DEMO_MOBILE = '9000000001'
+export const ADMIN_DEMO_PASSWORD = 'admin@123'
+
+export type AdminSession = { name: string; mobile: string }
+const ADMIN_SESSION_KEY = 'mandi.demo.adminSession'
+let adminSession: AdminSession | null = read<AdminSession | null>(ADMIN_SESSION_KEY, null)
+const adminListeners = new Set<() => void>()
+
+function setAdminSession(next: AdminSession | null) {
+  adminSession = next
+  write(ADMIN_SESSION_KEY, next)
+  adminListeners.forEach((l) => l())
+}
+
+export function useAdminSession(): AdminSession | null {
+  return useSyncExternalStore(
+    (listener) => { adminListeners.add(listener); return () => adminListeners.delete(listener) },
+    () => adminSession,
+  )
+}
+
+export function adminLogIn(mobile: string, password: string): boolean {
+  if (normaliseMobile(mobile) !== ADMIN_DEMO_MOBILE || password !== ADMIN_DEMO_PASSWORD) return false
+  setAdminSession({ name: 'Platform team', mobile: ADMIN_DEMO_MOBILE })
+  return true
+}
+
+export function adminLogOut() {
+  setAdminSession(null)
 }

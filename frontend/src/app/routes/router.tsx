@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import { AuthLayout, GuestOnly, NewAccountOnly, RequireAuth } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
@@ -36,6 +36,12 @@ import { LockDatePage } from '@/features/settings/LockDatePage'
 import { AuditLogPage } from '@/features/settings/AuditLogPage'
 import { NotFoundPage, PlannedPage } from '@/features/planned/PlannedPage'
 import { LandingPage } from '@/features/landing/LandingPage'
+import { AccountPage } from '@/features/account/AccountPage'
+import { AdminGuestOnly, RequireAdmin } from '@/features/admin/AdminLayout'
+import { AdminLoginPage } from '@/features/admin/AdminLoginPage'
+import { AdminMandisPage } from '@/features/admin/AdminMandisPage'
+import { AdminMandiDetailPage } from '@/features/admin/AdminMandiDetailPage'
+import { AdminCropsPage } from '@/features/admin/AdminCropsPage'
 
 /**
  * Feature routes (guideline 4.1). Every route can be refreshed / deep-linked.
@@ -43,6 +49,8 @@ import { LandingPage } from '@/features/landing/LandingPage'
  *
  * Sign-in (PRD 4.1-4.2): log in / sign up / reset password for visitors; create firm right after
  * sign-up; everything else needs a signed-in user (RequireAuth renders the app shell).
+ *
+ * Platform admin (PRD 4.8): /admin/* has its own sign-in and frame, separate from firm users.
  */
 export const router = createBrowserRouter([
   // Landing page: what visitors see at /; /welcome shows it to signed-in users too.
@@ -59,6 +67,17 @@ export const router = createBrowserRouter([
         ],
       },
       { element: <NewAccountOnly />, children: [{ path: '/create-firm', element: <CreateFirmPage /> }] },
+      { element: <AdminGuestOnly />, children: [{ path: '/admin/login', element: <AdminLoginPage /> }] },
+    ],
+  },
+  {
+    element: <RequireAdmin />,
+    children: [
+      { path: '/admin', element: <Navigate to="/admin/mandis" replace /> },
+      { path: '/admin/mandis', element: <AdminMandisPage /> },
+      { path: '/admin/mandis/:id', element: <AdminMandiDetailPage /> },
+      { path: '/admin/crops', element: <AdminCropsPage /> },
+      { path: '/admin/*', element: <Navigate to="/admin/mandis" replace /> },
     ],
   },
   {
@@ -95,6 +114,7 @@ export const router = createBrowserRouter([
       { path: '/settings/opening-balances', element: <OpeningBalancesPage /> },
       { path: '/settings/lock-date', element: <LockDatePage /> },
       { path: '/settings/audit-log', element: <AuditLogPage /> },
+      { path: '/account', element: <AccountPage /> },
       ...plannedItems.map((item) => ({ path: item.path, element: <PlannedPage item={item} /> })),
       { path: '*', element: <NotFoundPage /> },
     ],

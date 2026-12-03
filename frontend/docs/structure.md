@@ -58,6 +58,13 @@ frontend/
     │   ├── settings/          FirmSettingsPage, MandiChargesPage, CropsPage, UsersPage,
     │   │                      OpeningBalancesPage, LockDatePage, AuditLogPage;
     │   │                      components/ChargeRuleDialog, AddOpeningDialog; rateText.ts
+    │   ├── account/           AccountPage (/account, "My account" in the name menu): profile card,
+    │   │                      personal details (name + optional contact), screen language, firms
+    │   ├── admin/             Platform admin (/admin/*, PRD 4.8): own sign-in and frame.
+    │   │                      AdminLayout (+ RequireAdmin / AdminGuestOnly), AdminLoginPage,
+    │   │                      AdminMandisPage (list + app default mandi), AdminMandiDetailPage
+    │   │                      (standard settings, publish), AdminCropsPage; components/MandiDialog,
+    │   │                      StandardChargeDialog. Design phase: mocks/admin
     │   └── planned/           NotFoundPage (and PlannedPage, unused now that every menu item is built)
     ├── services/api/          client.ts (fetch + envelope); schema.d.ts from "npm run gen:api"
     ├── mocks/                 STATIC DESIGN DATA ONLY (see conventions.md 3.2); removed before production

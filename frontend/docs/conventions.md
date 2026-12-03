@@ -90,7 +90,12 @@ the backend.
   - `dashboard.ts`: dashboard figures, all derived from the files above.
   - Connecting the backend means replacing the mock
   imports of a feature with its API hooks, then deleting `src/mocks` (guideline §13.7).
+  - `admin.ts`: the platform admin's supported mandis (with standard settings and a count of
+    firms using each, never which firms), the app default mandi and the system crops.
 - The top bar shows **"Design preview · sample data"** while this phase lasts.
+- **Platform admin** (`/admin`) signs in separately from firm users, with its own session in
+  `mocks/authStore.ts`. Demo admin: mobile `90000 00001`, password `admin@123` (shown on the
+  admin log in card). A firm user's session never opens `/admin`.
 - Actions that would save something work as a design preview: the button shows its loading and
   confirmation steps, then a toast says **"Design preview: nothing was saved."** No action
   pretends to have stored data.

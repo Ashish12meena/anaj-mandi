@@ -1,0 +1,119 @@
+# Plan
+
+## My account page
+
+**Status:** built as a design preview with sample data (3 Dec 2026), at
+`frontend/src/features/account/`. Opened from **My account** in the name menu.
+
+Clicking your own name in the top bar (e.g. "Ramesh Kumar") opens a menu
+that only has your name, mobile number and Sign out. Add a **My account**
+page where any user, owner or staff, can look after their own account.
+
+**Why**
+
+- Staff can't open Settings → Users, so right now they can't correct their
+  own name or add contact details.
+- People expect clicking their own name to show something about them.
+
+**Route:** `/account`
+
+**On the page** (redesigned 3 Dec 2026 after owner review)
+
+| Part | Contents |
+|---|---|
+| Profile card | Initials, name, mobile with "Verified", role in the active firm, how many optional details are filled |
+| Personal details | Full name (required); mobile (read-only, the sign-in ID); email, alternate mobile, city / town, state, address (all optional, contact only) |
+| Screen language | English / हिंदी switch; screens only, bills keep the firm's bill language |
+| Your firms | Each firm with city, role and member-since; switch to it from here |
+
+**Leave out**
+
+- Password: no change-password or forgot-password here (owner decision,
+  3 Dec 2026). Forgotten passwords go through "Forgot password" on the log in
+  screen.
+- Last sign-in / device.
+- Firm details (owner name, firm email, address): they stay in Settings → Firm.
+- Managing other users: stays in Settings → Users (owner only).
+- Profile photo upload (initials are shown instead).
+
+**Database:** `users` has `email` and `preferred_language` already. Alternate
+mobile, city / town, state and address need new nullable columns
+(`sql/v1/01_identity.sql`) before this page is connected.
+
+**Top bar menu** ([Topbar.tsx](../frontend/src/components/navigation/Topbar.tsx))
+
+- Add a **My account** item above Sign out. (The name and mobile number at
+  the top of the menu stay a plain label, so the menu has one way in.)
+
+**Work**
+
+- New page `frontend/src/features/account/AccountPage.tsx` and route in
+  `frontend/src/app/routes/router.tsx`.
+- Menu item in `Topbar.tsx`.
+- Translations for all supported languages.
+
+## Platform admin area
+
+**Status:** built as a design preview with sample data (3 Dec 2026), at
+`frontend/src/features/admin/`. Open `/admin`; demo admin sign-in is
+`90000 00001` / `admin@123`. The app default mandi is chosen on the Mandis
+list. Each mandi's page also has **Publish to firms**, which sends the
+"updated standard charges" notice.
+
+**Open questions**
+
+- How do admins really sign in: mobile + password like firm users, email,
+  or with a second step (OTP)? The preview uses mobile + password.
+- Where do admin changes show up in the audit log? Firms' audit log is per
+  firm; admin changes need a platform-level log.
+
+The team that runs the app needs a small admin area to maintain the lists
+every firm chooses from. It is in the first release (PRD v2 §22.1 item 25,
+§29 Step 1) and its scope is set by PRD v2 §4.8 and §5.1.
+
+**Why**
+
+- Firms pick their mandis from the supported list at registration and
+  cannot create their own. Without admin screens, adding a mandi means
+  editing the database by hand.
+- The "Updated standard charges available" notice to firm owners needs
+  someone to change standard charges.
+
+**What the admin can do**
+
+- Add, edit and deactivate **supported mandis** and their standard settings:
+  charges, weight deduction rules, rounding rules, bag weight defaults.
+- Choose the **app default mandi**.
+- Add, edit and deactivate **system crops**, including Hindi names.
+
+**What the admin cannot do**
+
+- See or change any firm's parties, transactions, stock, money records or
+  firm settings.
+- Every admin change is recorded in the audit log.
+
+**Screens** (under `/admin`)
+
+| Screen | Contents |
+|---|---|
+| Mandis | List of supported mandis, active/inactive, which one is the app default |
+| Mandi detail | Mandi details and its standard settings; deactivate |
+| App default mandi | Choose the default (can also be a control on the Mandis list) |
+| System crops | List with English and Hindi names; add, edit, deactivate |
+
+**Rules for the area**
+
+- Separate admin sign-in and its own layout. It never appears in a firm's
+  menu, and firm users can never reach it.
+- Deactivating a mandi stops new firms choosing it; firms already using it
+  keep it with their own settings.
+- Changing standard settings does not change existing firms automatically;
+  they see the "updated standard charges" notice (PRD v2 §5.1).
+
+**When**
+
+- Not needed for the current design preview; testers use sample data.
+- Order: finish the firm-side screens testers use, then design the admin
+  area.
+- Until the screens exist, load the mandi and crop lists directly into the
+  database.

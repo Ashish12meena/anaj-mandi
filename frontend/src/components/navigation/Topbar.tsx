@@ -81,6 +81,9 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
               <span className="block">{user.mobile}</span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate('/account')}>
+              <UserRound aria-hidden="true" /> {t('shell.myAccount')}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={signOut}>
               <LogOut aria-hidden="true" /> {t('shell.signOut')}
             </DropdownMenuItem>

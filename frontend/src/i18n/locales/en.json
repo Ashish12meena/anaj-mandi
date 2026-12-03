@@ -58,7 +58,8 @@
       "sales": "Sales",
       "farmers": "Farmers",
       "menu": "Menu"
-    }
+    },
+    "myAccount": "My account"
   },
   "auth": {
     "tagline": "Purchases, sales, stock and ledgers for your mandi firm, in one place.",
@@ -2226,6 +2227,200 @@
       "contactForm": "Contact form",
       "preview": "Design preview with sample data.",
       "rights": "© {{year}} Mandi"
+    }
+  },
+  "account": {
+    "title": "My account",
+    "description": "Your own details. Firm details are in Firm settings.",
+    "verified": "Verified",
+    "inFirm": "in {{firm}}",
+    "completeness": "Profile details",
+    "completenessHint": "Add the missing details so your firm can reach you.",
+    "unsaved": "You have unsaved changes.",
+    "details": {
+      "title": "Personal details",
+      "note": "Only your name is required. The rest is optional and used only to contact you.",
+      "name": "Full name",
+      "mobile": "Mobile number",
+      "mobileHelper": "You sign in with this number. It cannot be changed here.",
+      "contact": "Contact",
+      "email": "Email",
+      "emailHelper": "Optional. For contact only; nothing is emailed from the app.",
+      "altMobile": "Alternate mobile",
+      "altMobileHelper": "Optional. Another number to reach you on.",
+      "addressTitle": "Address",
+      "city": "City / town",
+      "state": "State",
+      "address": "Address",
+      "save": "Save changes"
+    },
+    "language": {
+      "title": "Screen language",
+      "note": "Changes the screens at once. Bills use each firm's bill language.",
+      "changed": "Language changed."
+    },
+    "firms": {
+      "title": "Your firms",
+      "note": "Firms you can use and your role in each.",
+      "since": "since {{date}}",
+      "active": "Active now",
+      "switch": "Switch"
+    },
+    "errors": {
+      "nameRequired": "Enter your name.",
+      "emailInvalid": "Enter a valid email, e.g. name@example.com, or leave it empty.",
+      "altSame": "This is already your sign-in number. Enter a different one or leave it empty."
+    }
+  },
+  "admin": {
+    "area": "Platform admin",
+    "nav": {
+      "mandis": "Supported mandis",
+      "crops": "System crops"
+    },
+    "noHindi": "No Hindi name",
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "login": {
+      "title": "Platform admin",
+      "description": "For the team that runs the app. Firm owners and staff log in on the normal log in screen.",
+      "demoTitle": "Demo admin account",
+      "submit": "Log in to admin",
+      "welcome": "Signed in to the admin area.",
+      "wrong": "Mobile number or password is incorrect.",
+      "note": "The admin area keeps the mandi and crop lists. It never shows any firm's parties, bills, stock or money."
+    },
+    "default": {
+      "label": "App default mandi",
+      "note": "A new firm that skips choosing a mandi at registration gets this one.",
+      "change": "Change default",
+      "title": "Change the app default mandi",
+      "body": "Only new firms are affected. Firms that already have a default mandi keep theirs.",
+      "save": "Make default",
+      "badge": "App default",
+      "onlyReady": "Only active mandis with standard settings can be the default."
+    },
+    "mandis": {
+      "title": "Supported mandis",
+      "description": "The list every firm chooses its mandis from. A firm gets its own copy of the standard settings when it adds a mandi.",
+      "add": "Add mandi",
+      "searchPlaceholder": "Mandi, district or state",
+      "statusFilter": "Status",
+      "none": "No mandi matches these filters.",
+      "columns": {
+        "mandi": "Mandi",
+        "place": "District, state",
+        "settings": "Standard settings",
+        "published": "Last published",
+        "firms": "Firms using",
+        "status": "Status"
+      },
+      "notSetUp": "Not set up",
+      "chargeCount": "{{purchase}} purchase · {{sale}} sale charges",
+      "neverPublished": "Never",
+      "privacyNote": "\"Firms using\" is a count only. The admin area does not show which firms use a mandi or any of their data."
+    },
+    "mandiForm": {
+      "addTitle": "Add a supported mandi",
+      "addBody": "After adding it, set its standard settings on the mandi's page. Firms can choose it once it is active.",
+      "editTitle": "Edit {{name}}",
+      "save": "Save details",
+      "nameEn": "Mandi name",
+      "nameHi": "Hindi name",
+      "nameHiHelper": "Used on Hindi screens and bills.",
+      "district": "District",
+      "state": "State",
+      "nameRequired": "Enter the mandi name.",
+      "districtRequired": "Enter the district.",
+      "stateRequired": "Enter the state."
+    },
+    "charge": {
+      "addTitle": {
+        "purchase": "Add a standard purchase charge",
+        "sale": "Add a standard sale charge"
+      },
+      "editTitle": "Change {{name}}",
+      "body": "This changes the standard setting only. No firm changes until you publish and the firm's owner applies it.",
+      "save": "Save charge"
+    },
+    "detail": {
+      "notFound": "This mandi is not in the supported list.",
+      "chargesNote": "Standard values firms start from. Each firm can change its own copy.",
+      "noCharges": "No charges yet.",
+      "edit": "Edit",
+      "remove": "Remove",
+      "editDetails": "Edit details",
+      "makeDefault": "Make app default",
+      "deactivate": "Deactivate",
+      "activate": "Activate",
+      "publish": "Publish to firms",
+      "firmsUsing": "Firms using this mandi",
+      "lastPublished": "Standard settings last published",
+      "charges": "Standard charges",
+      "notSetUpNotice": "This mandi has no standard settings yet. A firm that adds it would start with no charges. Add its charges and weight rules, then publish.",
+      "howFirmsGetIt": "Changes here do not change any firm. After you publish, firms using this mandi see \"Updated standard charges available\" and choose whether to apply them from a date. Firms that add the mandi later get the latest settings.",
+      "defaultCannotDeactivate": "The app default mandi cannot be deactivated. Choose another default first.",
+      "noWeightRules": "No weight deduction rules yet.",
+      "bagsNote": "Standard bag weight per crop. Firms can change it for their own copy.",
+      "addBagWeight": "Add bag weight",
+      "noBagWeights": "No bag weights yet."
+    },
+    "confirm": {
+      "publish": {
+        "title": "Publish standard settings?",
+        "body_one": "{{count}} firm uses this mandi. It will see \"Updated standard charges available\". Nothing changes in its settings until its owner applies them.",
+        "body_other": "{{count}} firms use this mandi. They will see \"Updated standard charges available\". Nothing changes in their settings until their owner applies them.",
+        "button": "Publish"
+      },
+      "deactivate": {
+        "title": "Deactivate {{name}}?",
+        "body_one": "New firms can no longer choose it. The {{count}} firm already using it keeps it with its own settings.",
+        "body_other": "New firms can no longer choose it. The {{count}} firms already using it keep it with their own settings.",
+        "button": "Deactivate"
+      },
+      "activate": {
+        "title": "Activate {{name}}?",
+        "body": "Firms will be able to choose this mandi again.",
+        "button": "Activate"
+      },
+      "makeDefault": {
+        "title": "Make {{name}} the app default?",
+        "body": "New firms that skip choosing a mandi will get this one. Existing firms are not changed.",
+        "button": "Make default"
+      },
+      "remove": {
+        "title": "Remove {{name}}?",
+        "body": "It is removed from the standard settings when you next publish. Firms that already have this charge keep it until their owner changes it.",
+        "button": "Remove"
+      },
+      "crop": {
+        "deactivate": {
+          "title": "Deactivate {{name}}?",
+          "body": "Firms can no longer choose it for new entries. Records that already use it keep it."
+        },
+        "activate": {
+          "title": "Activate {{name}}?",
+          "body": "Every firm will be able to choose this crop again."
+        }
+      }
+    },
+    "crops": {
+      "title": "System crops",
+      "description": "Crops every firm sees, with the same English and Hindi names. Firms can also add their own; those are not listed here.",
+      "add": "Add crop",
+      "nameEn": "English name",
+      "nameHi": "Hindi name",
+      "nameHiHelper": "Required: shown on Hindi screens and bills.",
+      "nameEnRequired": "Enter the English name.",
+      "nameHiRequired": "Enter the Hindi name.",
+      "addTitle": "Add a system crop",
+      "addBody": "Every firm will see it.",
+      "editTitle": "Edit {{name}}",
+      "editBody": "The new name shows for every firm, including on past records.",
+      "save": "Save crop",
+      "note": "Variety (e.g. HD-2967) is typed on each purchase; it is not a separate crop."
     }
   }
 }

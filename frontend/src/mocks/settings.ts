@@ -77,6 +77,19 @@ export const members: Member[] = [
   { id: 'us5', name: 'Harpal Singh', mobile: '+91 94172 55018', role: 'staff', status: 'deactivated', lastActive: '2026-11-08T17:30:00+05:30' },
 ]
 
+/**
+ * My account: the signed-in user's own profile and firms. Everything except name and mobile is
+ * optional and for contact only; some are left empty so the screen shows what is still missing.
+ * Firm details live in firm settings; here the user only sees their firms and role in each.
+ */
+export const myAccount = {
+  profile: { email: '', altMobile: '', city: 'Khanna', state: 'Punjab', address: '' },
+  memberships: [
+    { firmId: 'f1', role: 'owner' as const, since: '2026-11-01' },
+    { firmId: 'f2', role: 'owner' as const, since: '2026-11-01' },
+  ],
+}
+
 /** PRD 4.6 permission table, shown read-only on the users screen. */
 export const permissions: { key: string; staff: boolean }[] = [
   { key: 'settings', staff: false }, { key: 'users', staff: false }, { key: 'opening', staff: false },
