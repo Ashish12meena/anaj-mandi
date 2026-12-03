@@ -23,8 +23,10 @@ const FEATURES: { key: string; icon: LucideIcon }[] = [
 export function LoginPage() {
   const { t } = useTranslation()
   const location = useLocation()
-  const [mobile, setMobile] = useState((location.state as { mobile?: string } | null)?.mobile ?? '')
-  const [password, setPassword] = useState('')
+  // "Try the demo" on the landing page arrives with { demo: true }: the demo account is filled in.
+  const arrival = location.state as { mobile?: string; demo?: boolean } | null
+  const [mobile, setMobile] = useState(arrival?.demo ? displayMobile(DEMO_MOBILE).replace('+91 ', '') : (arrival?.mobile ?? ''))
+  const [password, setPassword] = useState(arrival?.demo ? DEMO_PASSWORD : '')
   const [submitted, setSubmitted] = useState(false)
   const [failed, setFailed] = useState(0)
   const [formError, setFormError] = useState<string>()

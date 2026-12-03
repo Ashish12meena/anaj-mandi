@@ -1925,5 +1925,307 @@
       "waiting": "Waiting",
       "due": "Due"
     }
+  },
+  "landing": {
+    "meta": {
+      "title": "Mandi: purchase, sales, stock and accounts for grain trading firms",
+      "description": "Record farmer purchases, sales to mills, godown stock, payments and reports for your mandi firm in one simple app, in English and Hindi."
+    },
+    "nav": {
+      "label": "Main",
+      "features": "Features",
+      "how": "How it works",
+      "about": "About",
+      "contact": "Contact",
+      "faq": "FAQ",
+      "preview": "Product tour",
+      "login": "Log in",
+      "demo": "Request a demo",
+      "home": "Mandi home",
+      "skip": "Skip to content",
+      "openMenu": "Open menu",
+      "closeMenu": "Close menu"
+    },
+    "hero": {
+      "eyebrow": "For mandi traders and grain trading firms",
+      "titleStart": "Manage your entire mandi business",
+      "titleAccent": "in one place.",
+      "body": "Record farmer purchases, sales to mills, godown stock, payments and business reports in one simple app that your staff can use from day one.",
+      "demo": "Request a demo",
+      "explore": "Explore features",
+      "note": "Computer, tablet and phone · English and हिंदी",
+      "shotAlt": "The Mandi dashboard: today’s purchases and sales, money owed to farmers and due from clients, stock by crop, and cash and bank balances. Sample data.",
+      "phoneAlt": "The Mandi dashboard on a phone. Sample data.",
+      "browserLabel": "Mandi app"
+    },
+    "problem": {
+      "eyebrow": "Why firms switch",
+      "title": "Less register work, clearer numbers",
+      "body": "The work of the mandi stays the same. Mandi takes over the writing, adding up and searching.",
+      "challenge": "Common challenge",
+      "response": "With Mandi",
+      "rows": {
+        "entry": {
+          "problem": "Purchase details kept in several registers and parchis",
+          "solution": "Every farmer, purchase and bill in one organised place"
+        },
+        "calc": {
+          "problem": "Weights, rates and mandi charges worked out by hand",
+          "solution": "Bills calculated with your mandi’s charges, every step shown"
+        },
+        "sales": {
+          "problem": "Sales to mills written up separately from stock",
+          "solution": "Sales recorded against the stock in your godowns"
+        },
+        "stock": {
+          "problem": "Unclear how much grain is in each godown",
+          "solution": "Stock by godown and crop, with every movement recorded"
+        },
+        "balances": {
+          "problem": "Pending balances hard to review",
+          "solution": "What you owe farmers and what clients owe you, on one screen"
+        },
+        "reports": {
+          "problem": "Reports take hours of manual effort",
+          "solution": "Registers and reports ready to print or open in Excel"
+        }
+      }
+    },
+    "features": {
+      "eyebrow": "Core features",
+      "title": "Everything a mandi firm records, connected",
+      "body": "Six parts of your business that update each other, so a purchase shows up in the farmer’s account, the stock and the reports.",
+      "items": {
+        "purchase": {
+          "title": "Purchase management",
+          "body": "Record grain purchases with the farmer, crop, bags, weight, rate and your mandi’s charges in one workflow.",
+          "points": {
+            "a": "Bags × bag weight, or the actual weight",
+            "b": "Mandi fee, bag charge, loading and more, applied for you",
+            "c": "Change a charge on one bill, with a reason"
+          }
+        },
+        "farmer": {
+          "title": "Farmer records",
+          "body": "Keep every farmer’s details and transaction history organised and easy to find.",
+          "points": {
+            "a": "Name, village and mobile, searchable",
+            "b": "Statement of purchases and payments",
+            "c": "Balance owed and advances given"
+          }
+        },
+        "sales": {
+          "title": "Sales management",
+          "body": "Record sales to mills and other clients, with quantities, rates and charges linked to your stock.",
+          "points": {
+            "a": "Sell from the stock in a chosen godown",
+            "b": "Sale charges and margin on each sale",
+            "c": "Client balances and receipts"
+          }
+        },
+        "stock": {
+          "title": "Godown and stock",
+          "body": "Track grain coming in and going out, and see what is available in each godown.",
+          "points": {
+            "a": "Stock by godown and crop, in kg and quintal",
+            "b": "Transfers between godowns and adjustments",
+            "c": "Movement register with average cost"
+          }
+        },
+        "accounts": {
+          "title": "Accounts and payments",
+          "body": "Review what is owed and record payments for farmers and clients from one place. Mandi records payments; it does not send money.",
+          "points": {
+            "a": "Farmer payments and client receipts against bills",
+            "b": "Cash and bank books with every entry",
+            "c": "Expenses, paid and unpaid"
+          }
+        },
+        "reports": {
+          "title": "Reports",
+          "body": "Review purchases, sales, stock and balances through organised reports.",
+          "points": {
+            "a": "Purchase, sales and stock registers",
+            "b": "Farmer and client balances",
+            "c": "Profit and financial position for any date"
+          }
+        }
+      }
+    },
+    "steps": {
+      "eyebrow": "How it works",
+      "title": "Fits the way your mandi already works",
+      "one": {
+        "title": "Set up your firm",
+        "body": "Add your mandi, crops, godowns and charges once, and your opening balances from the paper register."
+      },
+      "two": {
+        "title": "Record purchases",
+        "body": "After the boli, pick the farmer and enter bags and rate. The bill is worked out with your charges."
+      },
+      "three": {
+        "title": "Manage stock and sales",
+        "body": "Purchased grain goes into your godown. Record sales to mills and clients from that stock."
+      },
+      "four": {
+        "title": "Review accounts and reports",
+        "body": "Record payments and receipts, then check balances, registers and business summaries."
+      }
+    },
+    "preview": {
+      "eyebrow": "Product tour",
+      "title": "See the screens your team will use",
+      "body": "Real screens from Mandi, shown with sample data.",
+      "items": {
+        "purchase": {
+          "tab": "New purchase",
+          "caption": "A purchase being entered. The calculation on the right shows each weight, charge and the amount payable to the farmer."
+        },
+        "farmers": {
+          "tab": "Farmers",
+          "caption": "Every farmer with village, mobile, balance and the oldest unpaid bill. Filter by who is owed money or who has an advance."
+        },
+        "sales": {
+          "tab": "Sales",
+          "caption": "Sales to mills and clients with quantity, rate, charges, amount receivable, payment status and margin."
+        },
+        "stock": {
+          "tab": "Stock",
+          "caption": "Grain held in each godown, by crop, with quantity, average cost and value."
+        },
+        "overview": {
+          "tab": "Financial overview",
+          "caption": "What the firm has and what it owes on any date, worked out only from recorded entries."
+        }
+      },
+      "zoom": "Open full size"
+    },
+    "benefits": {
+      "eyebrow": "Benefits",
+      "title": "What changes for your firm",
+      "items": {
+        "organised": {
+          "title": "More organised records",
+          "body": "Farmers, purchases, sales and money in one consistent system."
+        },
+        "faster": {
+          "title": "Quicker daily entry",
+          "body": "A routine purchase needs only the farmer, crop, rate and bags."
+        },
+        "balances": {
+          "title": "Clearer balances",
+          "body": "See what you owe farmers and what clients owe you without adding up."
+        },
+        "stock": {
+          "title": "Better stock visibility",
+          "body": "Know what is in each godown, as recorded, at any time."
+        },
+        "review": {
+          "title": "Easier review",
+          "body": "Find any bill, payment or statement in seconds instead of searching registers."
+        },
+        "access": {
+          "title": "Use it anywhere",
+          "body": "Works in the browser on a computer, tablet or phone."
+        }
+      }
+    },
+    "about": {
+      "eyebrow": "About",
+      "title": "Built for grain trading firms, not for accountants",
+      "body1": "Mandi is a record-keeping app for firms that buy grain from farmers in the anaj mandi and sell it to mills and other buyers.",
+      "body2": "It replaces the kachi parchi, the farmer khata and the stock register with one simple place, in English or Hindi. You record what happened in your business; Mandi does the calculations and keeps every record consistent.",
+      "newNote": "Mandi is a new product. Instead of quoting numbers, we would rather show it to you with your own mandi’s charges.",
+      "dataTitle": "How your records are handled",
+      "data": {
+        "members": "Only the people you add to your firm can see its records.",
+        "separate": "Each firm’s records are kept separate from every other firm’s.",
+        "roles": "Sensitive actions, such as cancelling a bill or closing the year, are for the owner only.",
+        "audit": "Confirmed records are never edited or deleted; corrections are recorded, and important actions are logged.",
+        "bank": "Mandi has no link to your bank and never moves money."
+      }
+    },
+    "faq": {
+      "eyebrow": "FAQ",
+      "title": "Questions traders ask",
+      "items": {
+        "what": {
+          "q": "What is Mandi?",
+          "a": "A web app for recording a grain trading firm’s daily business: purchases from farmers, sales to mills and clients, godown stock, payments, receipts, expenses and reports."
+        },
+        "who": {
+          "q": "Which businesses can use it?",
+          "a": "Firms that buy grain from farmers in the mandi after the boli and sell it to mills or other buyers. It does not run the boli, and it is not built for commission-only (arhat) accounts."
+        },
+        "purchases": {
+          "q": "Can I manage farmer purchase records?",
+          "a": "Yes. Each purchase records the farmer, crop, bags or weight, rate and charges, and gives a bill you can print in English or Hindi."
+        },
+        "charges": {
+          "q": "Can I set up my mandi’s charges?",
+          "a": "Yes. Mandi fee, bag charge, loading and others can be set per quintal, per kg, per bag, per vehicle, as a percent or as a fixed amount. Changes apply to new bills; old bills stay as they were."
+        },
+        "sales": {
+          "q": "Can I record sales to mills and clients?",
+          "a": "Yes. Record each sale with quantity, rate and charges, taken from the stock in a godown, and track what each client owes."
+        },
+        "stock": {
+          "q": "Does it handle godown stock?",
+          "a": "Yes. Stock is recorded by godown and crop. Purchases add to it, sales reduce it, and you can record transfers and adjustments."
+        },
+        "balances": {
+          "q": "Can I see farmer and client balances?",
+          "a": "Yes. Each farmer’s and client’s balance is calculated from their bills, payments and receipts, with a statement for any period."
+        },
+        "mobile": {
+          "q": "Can I use it on a phone?",
+          "a": "Yes, in the phone’s browser, and it can be added to the home screen like an app. The purchase calculator also works without internet; everything else needs a connection."
+        },
+        "demo": {
+          "q": "How can I get a demo?",
+          "a": "Use the form on this page and we will contact you. You can also open the demo account, which has sample data and saves nothing."
+        },
+        "data": {
+          "q": "How is my business data handled?",
+          "a": "Only people you add to your firm can see its records, and each firm’s data is kept separate. Confirmed records are never deleted, and important actions are logged. Mandi records payments but never moves money."
+        }
+      }
+    },
+    "contact": {
+      "eyebrow": "Contact",
+      "title": "Bring your mandi business records together",
+      "body": "See how Mandi can organise your purchases, sales, stock and accounts. Leave your details and we will contact you to set up a demo, in Hindi or English.",
+      "name": "Your name",
+      "firm": "Firm or business name",
+      "phone": "Mobile number",
+      "email": "Email",
+      "city": "City or mandi",
+      "message": "Message",
+      "optional": "Optional",
+      "privacy": "We use these details only to contact you about Mandi.",
+      "submit": "Request a demo",
+      "sent": "Design preview: nothing was sent.",
+      "nameRequired": "Enter your name.",
+      "emailInvalid": "Enter a valid email address, or leave it empty.",
+      "channels": {
+        "phone": "Phone",
+        "whatsapp": "WhatsApp",
+        "email": "Email",
+        "address": "Office"
+      },
+      "demoTitle": "Prefer to look around first?",
+      "demoBody": "Open the demo account. It has sample data and nothing you enter is saved.",
+      "openDemo": "Open the demo account"
+    },
+    "footer": {
+      "tagline": "Purchase, sales, stock and accounts for grain trading firms.",
+      "product": "Product",
+      "company": "Company",
+      "account": "Account",
+      "createAccount": "Create an account",
+      "contactForm": "Contact form",
+      "preview": "Design preview with sample data.",
+      "rights": "© {{year}} Mandi"
+    }
   }
 }

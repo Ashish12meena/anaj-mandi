@@ -44,7 +44,46 @@
   --radius-md: 8px;                 /* standard */
   --radius-lg: 12px;                /* larger panels */
   --shadow-float: 0 8px 24px rgb(23 33 28 / 0.12), 0 2px 6px rgb(23 33 28 / 0.08);  /* menus, dialogs only */
+
+  /* ---- landing page only (features/landing). The app itself stays calm (guideline 18). ---- */
+  --color-cream: #faf6ec;           /* warm off-white sections (ink 15:1, ink-secondary 4.6:1, primary 5.9:1) */
+  --color-cream-deep: #efe6d2;      /* borders and chips on cream */
+  --color-forest: #0f3d29;          /* closing contact band */
+  --color-forest-raised: #164d35;   /* lines on forest */
+  --color-on-forest: #ffffff;       /* text on forest (12.2:1) */
+  --color-on-forest-muted: #b9d3c5; /* supporting text on forest (7.7:1) */
+  --color-wheat: #e8b84a;           /* small accents only, never as text on white */
+  --shadow-shot: 0 24px 48px -16px rgb(23 33 28 / 0.25), 0 8px 16px -8px rgb(23 33 28 / 0.12);
+  --animate-rise: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-fade: fade 0.45s ease-out both;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade {
+    from { opacity: 0; transform: scale(0.985); }
+    to { opacity: 1; transform: none; }
+  }
 }
+
+/* Landing page: smooth in-page scrolling, clear of the sticky header. */
+html:has(.landing-page) {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+  interpolate-size: allow-keywords;   /* lets FAQ answers open smoothly (newer browsers; others just open) */
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.landing-page) { scroll-behavior: auto; }
+}
+.landing-faq summary { list-style: none; }
+.landing-faq summary::-webkit-details-marker { display: none; }
+.landing-faq details::details-content {
+  block-size: 0;
+  overflow-y: clip;
+  transition: block-size 0.3s ease, content-visibility 0.3s allow-discrete;
+}
+.landing-faq details[open]::details-content { block-size: auto; }
 
 @layer base {
   html {

@@ -4,15 +4,19 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { LANGUAGES, setLanguage, type Language } from '@/i18n'
+import { cn } from '@/utils/cn'
 
 const LANGUAGE_LABELS: Record<Language, string> = { en: 'English', hi: 'हिंदी' }
 
-/** English / हिंदी switch (guideline 3.3, 12). Used in the top bar and on the sign-in screens. */
-export function LanguageMenu() {
+/** English / हिंदी switch (guideline 3.3, 12). Used in the top bar, the sign-in screens and the landing page. */
+export function LanguageMenu({ className }: { className?: string }) {
   const { t, i18n } = useTranslation()
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-10 items-center gap-2 rounded-md px-3 text-sm hover:bg-surface-muted" aria-label={t('shell.language')}>
+      <DropdownMenuTrigger
+        className={cn('flex h-10 items-center gap-2 rounded-md px-3 text-sm hover:bg-surface-muted', className)}
+        aria-label={t('shell.language')}
+      >
         <Languages className="size-4" aria-hidden="true" />
         <span className="hidden sm:inline">{LANGUAGE_LABELS[i18n.language as Language]}</span>
       </DropdownMenuTrigger>

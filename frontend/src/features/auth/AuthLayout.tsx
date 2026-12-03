@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
-import { Navigate, Outlet, useLocation } from 'react-router'
+import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Wheat } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { LanguageMenu } from '@/components/navigation/LanguageMenu'
 import { AppLayout } from '@/app/layouts/AppLayout'
+import { LandingPage } from '@/features/landing/LandingPage'
 import { useSession } from '@/mocks/authStore'
 import { cn } from '@/utils/cn'
 
@@ -14,13 +15,16 @@ export function AuthLayout() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 lg:px-6">
-        <span className="flex size-8 items-center justify-center rounded-md bg-primary text-white">
-          <Wheat className="size-5" aria-hidden="true" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-base font-semibold leading-tight text-ink">{t('app.name')}</span>
-          <span className="hidden text-xs text-ink-secondary sm:block">{t('app.product')}</span>
-        </span>
+        {/* Back to the home page (the landing page for visitors). */}
+        <Link to="/" className="flex min-w-0 items-center gap-3 rounded-md">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-white">
+            <Wheat className="size-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-base font-semibold leading-tight text-ink">{t('app.name')}</span>
+            <span className="hidden text-xs text-ink-secondary sm:block">{t('app.product')}</span>
+          </span>
+        </Link>
         <div className="ml-auto flex items-center gap-2">
           <Badge tone="warning" className="hidden md:inline-flex">{t('shell.designPreview')}</Badge>
           <LanguageMenu />
@@ -75,10 +79,14 @@ export function SignUpSteps({ current }: { current: 1 | 2 | 3 }) {
 
 type FromState = { from?: string } | null
 
-/** The main app: only when signed in, and only after a new account has created its firm. */
+/**
+ * The main app: only when signed in, and only after a new account has created its firm.
+ * A visitor who is not signed in sees the landing page at / and the log-in screen elsewhere.
+ */
 export function RequireAuth() {
   const session = useSession()
   const location = useLocation()
+  if (!session && location.pathname === '/') return <LandingPage />
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   if (session.isNew) return <Navigate to="/create-firm" replace />
   return <AppLayout />

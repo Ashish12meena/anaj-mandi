@@ -35,6 +35,7 @@ import { OpeningBalancesPage } from '@/features/settings/OpeningBalancesPage'
 import { LockDatePage } from '@/features/settings/LockDatePage'
 import { AuditLogPage } from '@/features/settings/AuditLogPage'
 import { NotFoundPage, PlannedPage } from '@/features/planned/PlannedPage'
+import { LandingPage } from '@/features/landing/LandingPage'
 
 /**
  * Feature routes (guideline 4.1). Every route can be refreshed / deep-linked.
@@ -44,6 +45,8 @@ import { NotFoundPage, PlannedPage } from '@/features/planned/PlannedPage'
  * sign-up; everything else needs a signed-in user (RequireAuth renders the app shell).
  */
 export const router = createBrowserRouter([
+  // Landing page: what visitors see at /; /welcome shows it to signed-in users too.
+  { path: '/welcome', element: <LandingPage /> },
   {
     element: <AuthLayout />,
     children: [
