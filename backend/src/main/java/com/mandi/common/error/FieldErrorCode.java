@@ -5,6 +5,7 @@ public enum FieldErrorCode {
     REQUIRED,
     INVALID_FORMAT,
     INVALID_VALUE,
+    TOO_SHORT,
     TOO_LONG,
     OUT_OF_RANGE,
     DUPLICATE,

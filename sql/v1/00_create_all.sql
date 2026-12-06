@@ -17,3 +17,4 @@
 \ir 12_period.sql
 \ir 13_audit.sql
 \ir 14_idempotency.sql
+\ir 15_session.sql

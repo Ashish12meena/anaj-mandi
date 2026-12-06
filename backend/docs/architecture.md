@@ -117,6 +117,18 @@ the database on every start; `api.support` (envelope, request id, errors); one r
 endpoint `GET /api/v1/system/info` that goes through every layer; `domain.policy.BusinessCalendar`;
 `AppProperties`; and the tests in §8–9.
 
+**Sign-in and firm setup** (6 Dec 2026, §7 "Login and sessions"):
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v1/auth/register` → `/register/verify` | Sign up: name, mobile, password; OTP by SMS; verifying logs in |
+| `POST /api/v1/auth/otp/resend` | Another OTP (30 s apart, 5 an hour per mobile) |
+| `POST /api/v1/auth/login`, `/logout` | Mobile + password; 5 wrong passwords block login for 15 minutes |
+| `POST /api/v1/auth/password-reset` → `/verify` → `/complete` | Forgotten password by OTP; the new password ends every other session |
+| `GET /api/v1/me`, `PUT /api/v1/me/active-firm` | Who is logged in, their firms, the active firm; switch firm |
+| `GET /api/v1/mandis` | Supported mandis for the firm setup screen |
+| `POST /api/v1/firms` | Create a firm with its starter set (ledger accounts, expense categories, Cash, Main godown, the mandi's standard settings); the creator is owner and it becomes the active firm |
+
 ---
 
 ## 3. Decisions worth defending
@@ -466,8 +478,27 @@ printed on every log line, so "quote this id" finds the exact request.
 
 **Firm isolation.** One firm must never see another's data. Three independent mechanisms: the
 database's two-column firm keys, `firmId` on every port method, and `FirmScopeVerifier` on rows
-returned. The active firm comes from the logged-in session and the user's membership (decided with
-the identity module), never from a request body.
+returned. The active firm comes from the logged-in session and the user's membership, never from
+a request body.
+
+**Login and sessions.** Our own JSON endpoints (`api.v1.identity.AuthController`); Spring Security
+only guards the paths (`SecurityConfig`: everything except `/api/v1/auth/**`, system and health
+needs login). The session is server-side in PostgreSQL (Spring Session, `sql/v1/15_session.sql`);
+the browser holds only the http-only `MANDI_SESSION` cookie (`secure`, `SameSite=Lax`, 7 days idle).
+The session keeps internal ids only: the user id (the principal) and the active firm id. Only
+controllers read it, through `api.support.session.SessionAuth`, and pass the ids to use cases.
+
+- **CSRF**: single-page-app style. The server sets a readable `XSRF-TOKEN` cookie; every
+  POST/PUT/PATCH/DELETE must send it back in the `X-XSRF-TOKEN` header, or it gets `403
+  CSRF_TOKEN_INVALID`.
+- **Passwords and OTPs** are stored as Argon2 hashes (`PasswordHasherPort`). An unknown mobile
+  costs the same hash as a wrong password and gives the same `INVALID_CREDENTIALS`.
+- **OTP rules** (`domain.policy.OtpPolicy`): 6 digits, 10 minutes, 5 wrong tries, 30 s between
+  sends, 5 an hour per mobile. **Login rule** (`LoginThrottle`): 5 wrong passwords block for 15
+  minutes, audited as `login_blocked`.
+- **Wrong attempts are saved even though the request fails**: those use cases use a
+  `TransactionTemplate` that commits the count, then throw. SMS is sent after the commit.
+- **SMS** goes through `SmsPort`; today only `LogSmsClient` (`SMS_PROVIDER=log`, development).
 
 **Roles.** Owner-only actions (PRD §4.6) are checked on the server in the use case, not only
 hidden in the screen.
@@ -519,7 +550,7 @@ Checked: putting a Spring annotation on a `domain` class fails the build.
 | `architecture/` | ArchUnit | seconds | every rule in §8 |
 | `api/` | `@WebMvcTest`, use cases mocked | fast | envelope, validation, status codes, request id |
 | `domain/entity/EntityMappingIT` | real PostgreSQL (`MANDI_IT_DB_URL`) | seconds | entities save and load correctly: enums, UUIDs, JSON, cascades, generated column |
-| `application/` | Testcontainers, **real PostgreSQL** | seconds each | doors, firm isolation, row locks, the `sql/v1` constraints |
+| `application/` | **real PostgreSQL** (`MANDI_IT_DB_URL`; Testcontainers once Docker is installed) | seconds each | whole flows through HTTP (`SignInAndFirmSetupIT`: sign-up, login block, password reset, CSRF, firm isolation); doors, row locks, the `sql/v1` constraints |
 
 **Use real PostgreSQL, not H2.** Exclusion constraints, `num_nulls`, generated columns and
 `FOR UPDATE SKIP LOCKED` don't exist in H2, so a green H2 suite tests a different database.

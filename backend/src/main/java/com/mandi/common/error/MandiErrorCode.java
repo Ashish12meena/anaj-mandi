@@ -19,7 +19,27 @@ public enum MandiErrorCode implements ErrorCode {
     VALIDATION_FAILED("VALIDATION_FAILED", 422, ErrorCategory.CLIENT, "Some fields are not valid."),
     DEPENDENCY_FAILURE("DEPENDENCY_FAILURE", 502, ErrorCategory.EXTERNAL_SERVICE, "A connected service is not responding. Please try again."),
     TIMEOUT("TIMEOUT", 504, ErrorCategory.EXTERNAL_SERVICE, "The request took too long. Please try again."),
-    INTERNAL_ERROR("INTERNAL_ERROR", 500, ErrorCategory.SYSTEM, "Something went wrong. Please try again.");
+    INTERNAL_ERROR("INTERNAL_ERROR", 500, ErrorCategory.SYSTEM, "Something went wrong. Please try again."),
+    CSRF_TOKEN_INVALID("CSRF_TOKEN_INVALID", 403, ErrorCategory.CLIENT, "Your page is out of date. Please reload and try again."),
+
+    // ---- identity: registration, login, OTP, password (PRD 4.1) --------------
+    MOBILE_ALREADY_REGISTERED("MOBILE_ALREADY_REGISTERED", 409, ErrorCategory.BUSINESS, "An account with this mobile number already exists. Please log in."),
+    INVALID_CREDENTIALS("INVALID_CREDENTIALS", 401, ErrorCategory.CLIENT, "Mobile number or password is wrong."),
+    LOGIN_BLOCKED("LOGIN_BLOCKED", 429, ErrorCategory.CLIENT, "Too many wrong attempts. Please try again after 15 minutes or reset your password."),
+    MOBILE_NOT_VERIFIED("MOBILE_NOT_VERIFIED", 403, ErrorCategory.BUSINESS, "This mobile number is not verified yet. Please finish creating your account."),
+    ACCOUNT_DEACTIVATED("ACCOUNT_DEACTIVATED", 403, ErrorCategory.BUSINESS, "This account is deactivated."),
+    USER_NOT_FOUND("USER_NOT_FOUND", 404, ErrorCategory.CLIENT, "No account uses this mobile number."),
+    OTP_INVALID("OTP_INVALID", 422, ErrorCategory.CLIENT, "The code is wrong. Please check the SMS and try again."),
+    OTP_EXPIRED("OTP_EXPIRED", 422, ErrorCategory.CLIENT, "The code has expired. Please ask for a new code."),
+    OTP_TOO_MANY_ATTEMPTS("OTP_TOO_MANY_ATTEMPTS", 429, ErrorCategory.CLIENT, "Too many wrong codes. Please ask for a new code."),
+    OTP_RESEND_TOO_SOON("OTP_RESEND_TOO_SOON", 429, ErrorCategory.CLIENT, "Please wait a few seconds before asking for another code."),
+    OTP_LIMIT_REACHED("OTP_LIMIT_REACHED", 429, ErrorCategory.CLIENT, "Too many codes sent to this number. Please try again in an hour."),
+    PASSWORD_RESET_NOT_VERIFIED("PASSWORD_RESET_NOT_VERIFIED", 403, ErrorCategory.CLIENT, "Please verify the code sent to your mobile again."),
+
+    // ---- firm and mandis (PRD 4.2-4.5, 5.1) -----------------------------------
+    MANDI_NOT_FOUND("MANDI_NOT_FOUND", 404, ErrorCategory.CLIENT, "This mandi is not available."),
+    NO_DEFAULT_MANDI("NO_DEFAULT_MANDI", 409, ErrorCategory.BUSINESS, "No default mandi is set up yet. Please choose a mandi."),
+    FIRM_NOT_FOUND("FIRM_NOT_FOUND", 404, ErrorCategory.CLIENT, "Firm not found.");
 
     private final String code;
     private final int httpStatus;

@@ -77,14 +77,33 @@ spring:
         - classpath:db/schema/12_period.sql
         - classpath:db/schema/13_audit.sql
         - classpath:db/schema/14_idempotency.sql
+        - classpath:db/schema/15_session.sql
 
   threads:
     virtual:
       enabled: true
 
+  # ---------------------------------------------------------------------
+  # Sessions (Tech Stack 3.1): stored in PostgreSQL by Spring Session, in
+  # the tables of sql/v1/15_session.sql (never created by Spring).
+  # ---------------------------------------------------------------------
+  session:
+    timeout: ${SESSION_IDLE_TIMEOUT:7d}     # logged out after 7 days without use
+    jdbc:
+      initialize-schema: never
+      table-name: spring_session
+      cleanup-cron: "0 */10 * * * *"       # delete expired sessions every 10 minutes
+
 server:
   port: ${PORT:8080}
   shutdown: graceful
+  servlet:
+    session:
+      cookie:
+        name: MANDI_SESSION
+        http-only: true                        # not readable by JavaScript
+        secure: ${SESSION_COOKIE_SECURE:true}  # HTTPS only; .env sets false for http://localhost
+        same-site: lax
 
 management:
   endpoints:
@@ -107,6 +126,10 @@ app:
   name: ${spring.application.name}
   # Business dates (purchase date, lock date, financial year) are Indian dates.
   business-time-zone: ${APP_BUSINESS_TIME_ZONE:Asia/Kolkata}
+  # SMS for OTPs (Tech Stack 8). "log": development only, the OTP is written to the
+  # local log and nothing is sent. A real provider (MSG91) comes before go-live.
+  sms:
+    provider: ${SMS_PROVIDER:log}
 
 logging:
   pattern:

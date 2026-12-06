@@ -120,3 +120,22 @@ every firm chooses from. It is in the first release (PRD v2 §22.1 item 25,
   area.
 - Until the screens exist, load the mandi and crop lists directly into the
   database.
+
+## Backend
+
+**Built (6 Dec 2026):** sign-in and firm setup. Register with OTP, login,
+logout, forgotten password, who am I, switch firm, mandi list, create a firm
+with its starter set. Details: `backend/docs/architecture.md` §2 and §7.
+
+**Next for this area**
+
+- Double-tap protection (`X-Idempotency-Key`) on create firm, with the
+  shared idempotency filter.
+- Staff invite and first login; change password and mobile; save My account.
+- Connect the frontend: send the `X-XSRF-TOKEN` header, replace sample data
+  on the sign-in and firm setup screens.
+- Real SMS provider (MSG91) before go-live.
+- Admin sign-in (open question above).
+- A development seed for mandis and crops: a fresh database has no app
+  default mandi, so creating a firm without choosing one fails
+  (`NO_DEFAULT_MANDI`).

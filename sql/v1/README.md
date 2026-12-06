@@ -10,8 +10,8 @@
 | **Database** | PostgreSQL 17 or later |
 | **Status** | **Approved by the owner on 29 November 2026** |
 | **Style** | Plain SQL, one file per backend module. Tables, keys, checks and indexes only: **no migrations, functions, procedures or triggers** (development phase) |
-| **Tested** | Applied to a fresh PostgreSQL 17 database: 45 tables, 0 functions, 0 triggers; key constraints checked (Sections 6 and 9.3) |
-| **Changes after approval** | 29 Nov 2026: public ids and double-tap protection, approved by the owner (Section 8). 6 Dec 2026: columns for screens built since (Section 9) |
+| **Tested** | Applied to a fresh PostgreSQL 17 database: 47 tables, 0 functions, 0 triggers; key constraints checked (Sections 6 and 9.3) |
+| **Changes after approval** | 29 Nov 2026: public ids and double-tap protection, approved by the owner (Section 8). 6 Dec 2026: columns for screens built since (Section 9); session tables for sign-in (Section 10) |
 
 ------------------------------------------------------------------------
 
@@ -39,6 +39,7 @@ psql -d mandi_dev -v ON_ERROR_STOP=1 -f 00_create_all.sql
 | `12_period.sql` | period | lock_events, financial_year_closures |
 | `13_audit.sql` | audit | attachments, audit_log, print_log |
 | `14_idempotency.sql` | idempotency | idempotency_keys |
+| `15_session.sql` | session | spring_session, spring_session_attributes |
 
 The order follows the links between tables. For example, `ledger` comes
 before `settings` because charge rules point to expense categories.
@@ -301,3 +302,26 @@ On a temporary PostgreSQL 17 server:
 |---|---|
 | Demo requests from the landing page form | The form is a design preview and sends nothing. Needs a decision on where requests go (table, email or both) |
 | How admins sign in (OTP or not) | Open question in `docs/plan.md`. Today's tables already support mobile + password; OTP would reuse `otp_requests` with a new purpose |
+
+------------------------------------------------------------------------
+
+## 10. Session tables (6 December 2026, sign-in)
+
+New file `15_session.sql`, two tables: `spring_session` and
+`spring_session_attributes`. They hold who is logged in (Tech Stack 3.1:
+server-side sessions in PostgreSQL; the browser keeps only an http-only
+cookie).
+
+- They are **Spring Session's own tables**, column for column as the
+  library expects, so they follow its naming rather than ours (no
+  `public_id`, no `firm_id`, no `created_at`). Spring never creates them
+  (`spring.session.jdbc.initialize-schema: never`): this file does.
+- There is no JPA entity for them; only Spring Session reads and writes
+  them. Expired sessions are deleted every 10 minutes by Spring Session.
+- `principal_name` is the user's internal id, so "sign out everywhere"
+  (after a password reset) finds every session of a user through
+  `spring_session_ix2`.
+
+Tested: `00_create_all.sql` on a fresh PostgreSQL 17 database gives 47
+tables; the backend sign-in tests log in, keep and end sessions through
+these tables.

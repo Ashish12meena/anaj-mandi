@@ -1,0 +1,479 @@
+package com.mandi.application.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+
+import jakarta.servlet.http.Cookie;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.jayway.jsonpath.JsonPath;
+import com.mandi.application.port.out.SmsPort;
+
+/**
+ * Registration, login, forgotten password and firm creation through the real HTTP API, the real
+ * security filters (session cookie, CSRF) and a real PostgreSQL built from sql/v1.
+ *
+ * <p>Runs only when {@code MANDI_IT_DB_URL} is set (plus {@code MANDI_IT_DB_USER},
+ * {@code MANDI_IT_DB_PASSWORD}), like {@code EntityMappingIT}. Each test uses its own random
+ * mobile numbers, so tests don't depend on each other or on a clean database.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@EnabledIfEnvironmentVariable(named = "MANDI_IT_DB_URL", matches = ".+")
+class SignInAndFirmSetupIT {
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> System.getenv("MANDI_IT_DB_URL"));
+        registry.add("spring.datasource.username", () -> System.getenv("MANDI_IT_DB_USER"));
+        registry.add("spring.datasource.password", () -> System.getenv("MANDI_IT_DB_PASSWORD"));
+    }
+
+    /** Catches the OTPs instead of sending them, and a clock the test can move forward. */
+    @TestConfiguration
+    static class TestDoubles {
+        @Bean
+        @Primary
+        RecordingSms recordingSms() {
+            return new RecordingSms();
+        }
+
+        @Bean
+        @Primary
+        MovableClock movableClock() {
+            return new MovableClock();
+        }
+    }
+
+    static class RecordingSms implements SmsPort {
+        private final Map<String, String> lastCode = new java.util.concurrent.ConcurrentHashMap<>();
+
+        @Override
+        public void sendOtp(String mobile, String code) {
+            lastCode.put(mobile, code);
+        }
+
+        String lastCodeFor(String tenDigits) {
+            return lastCode.get("+91" + tenDigits);
+        }
+    }
+
+    static class MovableClock extends Clock {
+        // Whole microseconds, as PostgreSQL stores them (the app clock ticks the same way).
+        private volatile Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+
+        void advance(Duration by) {
+            now = now.plus(by);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    /** A browser: keeps the cookies the server sets and sends the CSRF header like the app does. */
+    final class Browser {
+        private final Map<String, String> cookies = new LinkedHashMap<>();
+
+        MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {
+            if (cookies.containsKey("XSRF-TOKEN")) {
+                request.header("X-XSRF-TOKEN", cookies.get("XSRF-TOKEN"));
+            }
+            if (!cookies.isEmpty()) {
+                request.cookie(cookies.entrySet().stream().map(c -> new Cookie(c.getKey(), c.getValue())).toArray(Cookie[]::new));
+            }
+            MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
+            for (String header : response.getHeaders("Set-Cookie")) {
+                String[] nameValue = header.split(";", 2)[0].split("=", 2);
+                if (header.contains("Max-Age=0") || nameValue[1].isEmpty()) {
+                    cookies.remove(nameValue[0]);
+                } else {
+                    cookies.put(nameValue[0], nameValue[1]);
+                }
+            }
+            return response;
+        }
+
+        MockHttpServletResponse post(String path, String json) throws Exception {
+            return send(MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON).content(json));
+        }
+
+        MockHttpServletResponse get(String path) throws Exception {
+            return send(MockMvcRequestBuilders.get(path));
+        }
+
+        /** The app's first call: it gets the CSRF cookie. */
+        Browser open() throws Exception {
+            get("/api/v1/system/info");
+            assertThat(cookies).containsKey("XSRF-TOKEN");
+            return this;
+        }
+
+        Map<String, String> cookies() {
+            return cookies;
+        }
+    }
+
+    /** Short names for the request builders, so {@link Browser} reads like a script. */
+    static final class MockMvcRequestBuilders {
+        static MockHttpServletRequestBuilder post(String path) {
+            return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path);
+        }
+
+        static MockHttpServletRequestBuilder get(String path) {
+            return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path);
+        }
+    }
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    RecordingSms sms;
+    @Autowired
+    MovableClock clock;
+
+    @BeforeEach
+    void appDefaultMandiWithStandardSettings() {
+        Integer defaults = jdbc.queryForObject("SELECT count(*) FROM mandis WHERE is_app_default", Integer.class);
+        if (defaults != null && defaults > 0) {
+            return;
+        }
+        jdbc.update("INSERT INTO crops (name_en, name_hi) VALUES ('IT Wheat', 'आईटी गेहूं') ON CONFLICT DO NOTHING");
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE name_en = 'IT Wheat' AND firm_id IS NULL", Long.class);
+        Long mandiId = jdbc.queryForObject("""
+                INSERT INTO mandis (name_en, name_hi, district, state, is_app_default, part_bag_mode, part_bag_min_kg,
+                                    standard_settings_version, standard_settings_published_at)
+                VALUES ('IT Khanna', 'आईटी खन्ना', 'Ludhiana', 'Punjab', true, 'from_kg', 10, 3, now()) RETURNING id""",
+                Long.class);
+        jdbc.update("""
+                INSERT INTO standard_charge_rules (mandi_id, applies_to, name_en, name_hi, basis, rate, treatment, sort_order)
+                VALUES (?, 'purchase', 'Mandi fee', 'मंडी शुल्क', 'percent', 1.25, 'deduct_from_farmer', 1)""", mandiId);
+        jdbc.update("""
+                INSERT INTO standard_charge_rules (mandi_id, applies_to, name_en, basis, rate, treatment, expense_category_key, sort_order)
+                VALUES (?, 'purchase', 'Weighment', 'fixed', 50, 'firm_pays', 'weighment', 2)""", mandiId);
+        jdbc.update("INSERT INTO standard_weight_deduction_rules (mandi_id, basis, value) VALUES (?, 'per_bag_kg', 0.5)", mandiId);
+        jdbc.update("INSERT INTO standard_rounding_rules (mandi_id, target, precision, mode) VALUES (?, 'net_payable', 1, 'half_up')", mandiId);
+        jdbc.update("INSERT INTO standard_crop_defaults (mandi_id, crop_id, bag_weight_kg) VALUES (?, ?, 50)", mandiId, cropId);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static String newMobile() {
+        return "9" + String.format("%09d", ThreadLocalRandom.current().nextLong(1_000_000_000L));
+    }
+
+    private static String body(Object... keyValues) {
+        StringBuilder json = new StringBuilder("{");
+        for (int i = 0; i < keyValues.length; i += 2) {
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append('"').append(keyValues[i]).append("\":");
+            Object value = keyValues[i + 1];
+            json.append(value == null ? "null" : "\"" + value + "\"");
+        }
+        return json.append('}').toString();
+    }
+
+    private static String code(MockHttpServletResponse response) throws Exception {
+        return JsonPath.read(response.getContentAsString(), "$.code");
+    }
+
+    private static <T> T data(MockHttpServletResponse response, String path) throws Exception {
+        return JsonPath.read(response.getContentAsString(), "$.data" + path);
+    }
+
+    /** Registers and verifies a user; returns the logged-in browser. Moves the clock past the resend gap. */
+    private Browser registered(String mobile, String password) throws Exception {
+        Browser browser = new Browser().open();
+        assertThat(browser.post("/api/v1/auth/register", body("name", "Ramesh Kumar", "mobile", mobile,
+                "password", password)).getStatus()).isEqualTo(200);
+        MockHttpServletResponse verified = browser.post("/api/v1/auth/register/verify",
+                body("mobile", mobile, "code", sms.lastCodeFor(mobile)));
+        assertThat(verified.getStatus()).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(31));
+        return browser;
+    }
+
+    // ------------------------------------------------------------------ tests
+
+    @Test
+    void signUpThenCreateAFirmWithEverythingItStartsWith() throws Exception {
+        String mobile = newMobile();
+        Browser browser = new Browser().open();
+
+        MockHttpServletResponse sent = browser.post("/api/v1/auth/register",
+                body("name", "Ramesh Kumar", "mobile", "+91 " + mobile, "email", "ramesh@example.com",
+                        "password", "mandi@123", "language", "HI"));
+        assertThat(sent.getStatus()).isEqualTo(200);
+        assertThat((String) data(sent, ".maskedMobile")).endsWith(mobile.substring(6));
+        assertThat((Integer) data(sent, ".resendAfterSeconds")).isEqualTo(30);
+
+        // A wrong code uses up an attempt, and the attempt is remembered
+        String right = sms.lastCodeFor(mobile);
+        String wrong = right.equals("000000") ? "111111" : "000000";
+        MockHttpServletResponse refused = browser.post("/api/v1/auth/register/verify", body("mobile", mobile, "code", wrong));
+        assertThat(refused.getStatus()).isEqualTo(422);
+        assertThat(code(refused)).isEqualTo("OTP_INVALID");
+        assertThat(jdbc.queryForObject("SELECT attempt_count FROM otp_requests WHERE mobile = ? ORDER BY sent_at DESC LIMIT 1",
+                Integer.class, "+91" + mobile)).isEqualTo(1);
+
+        // Not logged in yet
+        assertThat(code(browser.get("/api/v1/me"))).isEqualTo("UNAUTHORIZED");
+
+        MockHttpServletResponse me = browser.post("/api/v1/auth/register/verify", body("mobile", mobile, "code", right));
+        assertThat(me.getStatus()).isEqualTo(200);
+        assertThat((String) data(me, ".mobile")).isEqualTo("+91" + mobile);
+        assertThat((String) data(me, ".preferredLanguage")).isEqualTo("HI");
+        assertThat((List<?>) data(me, ".firms")).isEmpty();
+        assertThat(browser.cookies()).containsKey("MANDI_SESSION");
+
+        // The same code cannot be used twice
+        assertThat(code(browser.post("/api/v1/auth/register/verify", body("mobile", mobile, "code", right))))
+                .isEqualTo("MOBILE_ALREADY_REGISTERED");
+
+        // Mandi picker
+        MockHttpServletResponse mandis = browser.get("/api/v1/mandis");
+        assertThat(mandis.getStatus()).isEqualTo(200);
+        assertThat((List<?>) data(mandis, "[?(@.appDefault == true)]")).hasSize(1);
+
+        // Create the firm without choosing a mandi: the app default is used
+        MockHttpServletResponse created = browser.post("/api/v1/firms", body("name", "Ramesh Traders",
+                "ownerName", "Ramesh Kumar", "mobile", mobile, "city", "Khanna", "pincode", "141401"));
+        assertThat(created.getStatus()).isEqualTo(201);
+        String firmPublicId = data(created, ".id");
+        assertThat(created.getHeader("Location")).isEqualTo("/api/v1/firms/" + firmPublicId);
+        assertThat((String) data(created, ".mandiNameEn")).isEqualTo(
+                jdbc.queryForObject("SELECT name_en FROM mandis WHERE is_app_default", String.class));
+
+        MockHttpServletResponse after = browser.get("/api/v1/me");
+        assertThat((String) data(after, ".activeFirmId")).isEqualTo(firmPublicId);
+        assertThat((String) data(after, ".firms[0].role")).isEqualTo("OWNER");
+
+        // Everything the new firm starts with (sql/v1 README section 4)
+        Long firmId = jdbc.queryForObject("SELECT id FROM firms WHERE public_id = ?::uuid", Long.class, firmPublicId);
+        assertThat(count("SELECT count(*) FROM ledger_accounts WHERE firm_id = ?", firmId)).isEqualTo(26);
+        assertThat(count("SELECT count(*) FROM ledger_accounts WHERE firm_id = ? AND system_key IS NOT NULL", firmId)).isEqualTo(15);
+        assertThat(count("SELECT count(*) FROM expense_categories WHERE firm_id = ? AND system_key IS NOT NULL", firmId)).isEqualTo(10);
+        assertThat(count("SELECT count(*) FROM money_accounts WHERE firm_id = ? AND type = 'cash'", firmId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM godowns WHERE firm_id = ? AND is_default AND name = 'Main godown'", firmId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM firm_memberships WHERE firm_id = ? AND role = 'owner' AND status = 'active'", firmId)).isEqualTo(1);
+        assertThat(count("""
+                SELECT count(*) FROM firm_mandis fm JOIN mandis m ON m.id = fm.mandi_id
+                WHERE fm.firm_id = ? AND fm.is_default AND fm.applied_standard_version = m.standard_settings_version
+                  AND fm.part_bag_mode = m.part_bag_mode AND fm.part_bag_min_kg IS NOT DISTINCT FROM m.part_bag_min_kg""", firmId)).isEqualTo(1);
+        int standardCharges = count("""
+                SELECT count(*) FROM standard_charge_rules s JOIN mandis m ON m.id = s.mandi_id
+                WHERE m.is_app_default AND s.is_active""");
+        assertThat(count("SELECT count(*) FROM charge_rules WHERE firm_id = ? AND source_standard_rule_id IS NOT NULL", firmId))
+                .isEqualTo(standardCharges).isPositive();
+        // A "paid by firm" standard charge points at the firm's own category with the same key
+        assertThat(count("""
+                SELECT count(*) FROM charge_rules r
+                JOIN standard_charge_rules s ON s.id = r.source_standard_rule_id
+                JOIN expense_categories c ON c.id = r.expense_category_id
+                WHERE r.firm_id = ? AND r.treatment = 'firm_pays' AND c.system_key = s.expense_category_key""", firmId)).isPositive();
+        assertThat(count("SELECT count(*) FROM charge_rules WHERE firm_id = ? AND effective_from = (SELECT go_live_date FROM firms WHERE id = ?)",
+                firmId, firmId)).isEqualTo(standardCharges);
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'firm' AND action = 'create'", firmId)).isEqualTo(1);
+
+        // Log out: the session is gone
+        assertThat(browser.post("/api/v1/auth/logout", "{}").getStatus()).isEqualTo(204);
+        assertThat(code(browser.get("/api/v1/me"))).isEqualTo("UNAUTHORIZED");
+
+        // Log in again: the firm opens by itself
+        MockHttpServletResponse login = browser.post("/api/v1/auth/login", body("mobile", mobile, "password", "mandi@123"));
+        assertThat(login.getStatus()).isEqualTo(200);
+        assertThat((String) data(login, ".activeFirmId")).isEqualTo(firmPublicId);
+    }
+
+    @Test
+    void fifthWrongPasswordBlocksLoginEvenWithTheRightOne() throws Exception {
+        String mobile = newMobile();
+        registered(mobile, "right-password");
+        Browser browser = new Browser().open();
+
+        for (int i = 1; i <= 4; i++) {
+            MockHttpServletResponse wrong = browser.post("/api/v1/auth/login", body("mobile", mobile, "password", "wrong-" + i));
+            assertThat(wrong.getStatus()).isEqualTo(401);
+            assertThat(code(wrong)).isEqualTo("INVALID_CREDENTIALS");
+        }
+        MockHttpServletResponse fifth = browser.post("/api/v1/auth/login", body("mobile", mobile, "password", "wrong-5"));
+        assertThat(fifth.getStatus()).isEqualTo(429);
+        assertThat(code(fifth)).isEqualTo("LOGIN_BLOCKED");
+        assertThat(code(browser.post("/api/v1/auth/login", body("mobile", mobile, "password", "right-password"))))
+                .isEqualTo("LOGIN_BLOCKED");
+        assertThat(count("""
+                SELECT count(*) FROM audit_log a JOIN users u ON u.id = a.user_id
+                WHERE u.mobile = ? AND a.action = 'login_blocked' AND a.firm_id IS NULL""", "+91" + mobile)).isEqualTo(1);
+
+        clock.advance(Duration.ofMinutes(15));
+        assertThat(browser.post("/api/v1/auth/login", body("mobile", mobile, "password", "right-password")).getStatus())
+                .isEqualTo(200);
+    }
+
+    @Test
+    void unknownMobileAndWrongPasswordLookTheSame() throws Exception {
+        Browser browser = new Browser().open();
+        MockHttpServletResponse unknown = browser.post("/api/v1/auth/login", body("mobile", newMobile(), "password", "whatever1"));
+        assertThat(unknown.getStatus()).isEqualTo(401);
+        assertThat(code(unknown)).isEqualTo("INVALID_CREDENTIALS");
+    }
+
+    @Test
+    void forgottenPasswordEndsEveryOldSession() throws Exception {
+        String mobile = newMobile();
+        Browser phone = registered(mobile, "old-password");
+        assertThat(phone.get("/api/v1/me").getStatus()).isEqualTo(200);
+
+        Browser desk = new Browser().open();
+        assertThat(desk.post("/api/v1/auth/password-reset", body("mobile", mobile)).getStatus()).isEqualTo(200);
+
+        // Setting a password without a verified code is refused
+        assertThat(code(desk.post("/api/v1/auth/password-reset/complete", body("password", "new-password"))))
+                .isEqualTo("PASSWORD_RESET_NOT_VERIFIED");
+
+        assertThat(desk.post("/api/v1/auth/password-reset/verify",
+                body("mobile", mobile, "code", sms.lastCodeFor(mobile))).getStatus()).isEqualTo(204);
+        MockHttpServletResponse tooShort = desk.post("/api/v1/auth/password-reset/complete", body("password", "short"));
+        assertThat(tooShort.getStatus()).isEqualTo(422);
+        assertThat((String) JsonPath.read(tooShort.getContentAsString(), "$.errors[0].code")).isEqualTo("TOO_SHORT");
+        assertThat(desk.post("/api/v1/auth/password-reset/complete", body("password", "new-password")).getStatus())
+                .isEqualTo(204);
+
+        assertThat(code(phone.get("/api/v1/me"))).isEqualTo("UNAUTHORIZED");   // logged out everywhere
+        assertThat(code(desk.post("/api/v1/auth/login", body("mobile", mobile, "password", "old-password"))))
+                .isEqualTo("INVALID_CREDENTIALS");
+        assertThat(desk.post("/api/v1/auth/login", body("mobile", mobile, "password", "new-password")).getStatus())
+                .isEqualTo(200);
+    }
+
+    @Test
+    void codesAreRateLimited() throws Exception {
+        String mobile = newMobile();
+        Browser browser = new Browser().open();
+        browser.post("/api/v1/auth/register", body("name", "Suresh", "mobile", mobile, "password", "mandi@123"));
+
+        MockHttpServletResponse tooSoon = browser.post("/api/v1/auth/otp/resend", body("mobile", mobile, "purpose", "REGISTER"));
+        assertThat(tooSoon.getStatus()).isEqualTo(429);
+        assertThat(code(tooSoon)).isEqualTo("OTP_RESEND_TOO_SOON");
+
+        for (int sent = 2; sent <= 5; sent++) {
+            clock.advance(Duration.ofSeconds(31));
+            assertThat(browser.post("/api/v1/auth/otp/resend", body("mobile", mobile, "purpose", "REGISTER")).getStatus())
+                    .isEqualTo(200);
+        }
+        clock.advance(Duration.ofSeconds(31));
+        assertThat(code(browser.post("/api/v1/auth/otp/resend", body("mobile", mobile, "purpose", "REGISTER"))))
+                .isEqualTo("OTP_LIMIT_REACHED");
+        clock.advance(Duration.ofHours(1));
+    }
+
+    @Test
+    void registeringAnExistingNumberIsRefused() throws Exception {
+        String mobile = newMobile();
+        registered(mobile, "mandi@123");
+        MockHttpServletResponse again = new Browser().open().post("/api/v1/auth/register",
+                body("name", "Someone else", "mobile", mobile, "password", "other-pass"));
+        assertThat(again.getStatus()).isEqualTo(409);
+        assertThat(code(again)).isEqualTo("MOBILE_ALREADY_REGISTERED");
+    }
+
+    @Test
+    void writesWithoutTheCsrfTokenAreRefused() throws Exception {
+        MockHttpServletResponse response = mvc.perform(post("/api/v1/auth/login")
+                .contentType(MediaType.APPLICATION_JSON).content(body("mobile", newMobile(), "password", "x")))
+                .andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(code(response)).isEqualTo("CSRF_TOKEN_INVALID");
+    }
+
+    @Test
+    void protectedEndpointsNeedLogin() throws Exception {
+        MockHttpServletResponse response = mvc.perform(get("/api/v1/mandis")).andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(code(response)).isEqualTo("UNAUTHORIZED");
+        assertThat((String) JsonPath.read(response.getContentAsString(), "$.meta.requestId")).isNotBlank();
+    }
+
+    @Test
+    void aUserCannotOpenSomeoneElsesFirm() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmId = data(owner.post("/api/v1/firms", body("name", "Owner's firm", "mobile", ownerMobile)), ".id");
+
+        Browser stranger = registered(newMobile(), "mandi@123");
+        MockHttpServletResponse refused = stranger.send(put("/api/v1/me/active-firm")
+                .contentType(MediaType.APPLICATION_JSON).content(body("firmId", firmId)));
+        assertThat(refused.getStatus()).isEqualTo(404);
+        assertThat(code(refused)).isEqualTo("FIRM_NOT_FOUND");
+
+        MockHttpServletResponse unknownMandi = stranger.post("/api/v1/firms",
+                body("name", "X", "mobile", newMobile(), "mandiId", UUID.randomUUID().toString()));
+        assertThat(code(unknownMandi)).isEqualTo("MANDI_NOT_FOUND");
+    }
+
+    @Test
+    void switchingToOwnFirmWorks() throws Exception {
+        String mobile = newMobile();
+        Browser browser = registered(mobile, "mandi@123");
+        List<String> ids = new ArrayList<>();
+        ids.add(data(browser.post("/api/v1/firms", body("name", "First", "mobile", mobile)), ".id"));
+        ids.add(data(browser.post("/api/v1/firms", body("name", "Second", "mobile", mobile)), ".id"));
+        assertThat((String) data(browser.get("/api/v1/me"), ".activeFirmId")).isEqualTo(ids.get(1));
+
+        MockHttpServletResponse switched = browser.send(put("/api/v1/me/active-firm")
+                .contentType(MediaType.APPLICATION_JSON).content(body("firmId", ids.get(0))));
+        assertThat(switched.getStatus()).isEqualTo(200);
+        assertThat((String) data(switched, ".name")).isEqualTo("First");
+        assertThat((String) data(browser.get("/api/v1/me"), ".activeFirmId")).isEqualTo(ids.get(0));
+    }
+
+    private int count(String sql, Object... args) {
+        Integer n = jdbc.queryForObject(sql, Integer.class, args);
+        return n == null ? 0 : n;
+    }
+}

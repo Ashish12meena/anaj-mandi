@@ -43,7 +43,10 @@ the environment beat the `.env` value). `.env.example` is the committed template
 | `DB_CONNECTION_TIMEOUT_MS` | `10000` | How long a request waits for a free connection |
 | `PORT` | `8080` | HTTP port |
 | `APP_BUSINESS_TIME_ZONE` | `Asia/Kolkata` | Time zone of business dates |
-| `SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER_ID` | (commented out) | Placeholders for OTP by SMS; read once login is built |
+| `SESSION_COOKIE_SECURE` | `true` | Session cookie sent over HTTPS only. **`.env` sets `false`** so login works on `http://localhost` |
+| `SESSION_IDLE_TIMEOUT` | `7d` | Logged out after this long without use |
+| `SMS_PROVIDER` | `log` | Where OTPs go. `log`: development only, the code is written to the local log and nothing is sent. A real provider (MSG91) comes before go-live |
+| `SMS_API_KEY`, `SMS_SENDER_ID` | (commented out) | For the real SMS provider; not read yet |
 
 The `.env` format is `NAME=value`, one per line, `#` for comments, and no quotes needed.
 
@@ -69,6 +72,7 @@ Connection pool settings that are the same everywhere (HikariCP, times in millis
 |---|---|---|
 | `app.name` | `${spring.application.name}` | Shown by `/api/v1/system/info` |
 | `app.business-time-zone` | `${APP_BUSINESS_TIME_ZONE:Asia/Kolkata}` | Time zone of business dates: purchase date, lock date, "today", financial year |
+| `app.sms.provider` | `${SMS_PROVIDER:log}` | Which `SmsPort` adapter sends OTPs |
 
 They bind to the record `infrastructure.config.properties.AppProperties`: the one
 `infrastructure` package other layers may import ([architecture.md](architecture.md) §4.2).

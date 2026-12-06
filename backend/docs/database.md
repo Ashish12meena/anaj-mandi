@@ -8,13 +8,13 @@ one file per module. During development there are no migration files,
 functions, procedures or triggers ([sql/v1/README.md](../../sql/v1/README.md)).
 
 ```
-sql/v1/01_identity.sql ... 14_idempotency.sql    (source, reviewed by the owner)
+sql/v1/01_identity.sql ... 15_session.sql        (source, reviewed by the owner)
         │  copied by Maven at build time (pom.xml, <resources>)
         ▼
 backend/target/classes/db/schema/*.sql            (inside the app)
         │  run in order by Spring Boot when the "db-init" profile is on
         ▼
-PostgreSQL database: 45 tables
+PostgreSQL database: 47 tables
 ```
 
 The order of the files is set in `application.yaml`
@@ -67,7 +67,8 @@ decision, and nothing is needed for it now.
 
 ## 5. The tables in Java: JPA entities
 
-Every table has a JPA entity in `domain.entity.<module>`: **45 entities and 41 enums**, in the
+Every table except the two Spring Session tables (`15_session.sql`, read and written only by
+Spring Session) has a JPA entity in `domain.entity.<module>`: **45 entities and 41 enums**, in the
 style of the owner's template service. The conventions are in
 [architecture.md §3.1](architecture.md).
 

@@ -1,0 +1,8 @@
+package com.mandi.application.port.out;
+
+/** Logged-in sessions (sql/v1/15_session.sql). */
+public interface UserSessionsPort {
+
+    /** Logs the user out everywhere, e.g. after a password reset. */
+    void endAllSessions(long userId);
+}

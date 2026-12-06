@@ -23,6 +23,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <archunit.version>1.5.1</archunit.version>
         <springdoc.version>3.2.1</springdoc.version>
+        <!-- Argon2 password hashing (Spring Security's Argon2PasswordEncoder needs it) -->
+        <bouncycastle.version>1.86</bouncycastle.version>
         <!-- Database tables live outside this project, in ../sql/v1 (one file per module). -->
         <schema.dir>${project.basedir}/../sql/v1</schema.dir>
     </properties>
@@ -56,6 +58,22 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Login, sessions and CSRF (Tech Stack 3.1): Spring Security, sessions stored in
+             PostgreSQL (Spring Session JDBC, table in sql/v1/15_session.sql), Argon2 hashes -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-session-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
+        </dependency>
+
         <!-- Health checks and metrics -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -78,6 +96,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- Layer rules (docs/architecture.md section 8), executable -->

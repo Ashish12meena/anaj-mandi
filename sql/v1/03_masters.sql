@@ -31,8 +31,11 @@
 --     increment standard_settings_version, set standard_settings_published_at,
 --     write audit_log action 'publish_standard'. Firms with
 --     firm_mandis.applied_standard_version < the new version then see
---     "Updated standard charges available". New firms get the published
---     version only.
+--     "Updated standard charges available".
+--   - A new firm copies the CURRENT standard rows (unpublished edits
+--     included: the firm is new, so there is nothing to surprise) and gets
+--     firm_mandis.applied_standard_version = the published version, so a
+--     later publish still shows the notice.
 --   - Every administrator change writes audit_log with firm_id null.
 --   - Standard rules may use system crops only (crops.firm_id is null).
 --   - Firm-added crops (firm_id set) are visible only to that firm.

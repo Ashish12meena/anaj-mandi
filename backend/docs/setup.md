@@ -49,8 +49,8 @@ cd D:\Project\mandi\backend
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,db-init"
 ```
 
-The `db-init` profile runs the 14 module SQL files from `sql/v1` in order
-and creates all 45 tables. Run it **only on an empty database**. See
+The `db-init` profile runs the 15 module SQL files from `sql/v1` in order
+and creates all 47 tables. Run it **only on an empty database**. See
 [database.md](database.md) to start again from scratch.
 
 ## 4. Run the backend

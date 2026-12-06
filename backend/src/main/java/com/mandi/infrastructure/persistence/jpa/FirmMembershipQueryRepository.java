@@ -1,0 +1,32 @@
+package com.mandi.infrastructure.persistence.jpa;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+import com.mandi.application.port.out.UserFirmView;
+import com.mandi.domain.entity.identity.FirmMembership;
+import com.mandi.domain.enums.MembershipStatus;
+
+/** Reads from {@code firm_memberships} joined to {@code firms}: the firms a user can open. */
+public interface FirmMembershipQueryRepository extends Repository<FirmMembership, Long> {
+
+    @Query("""
+            select new com.mandi.application.port.out.UserFirmView(f.id, f.publicId, f.name, f.city, m.role, m.lastActiveAt)
+            from FirmMembership m, Firm f
+            where f.id = m.firmId and m.userId = :userId and m.status = :status and f.isActive = true
+            order by m.lastActiveAt desc nulls last, f.name, f.id""")
+    List<UserFirmView> findOpenable(@Param("userId") Long userId, @Param("status") MembershipStatus status);
+
+    @Query("""
+            select new com.mandi.application.port.out.UserFirmView(f.id, f.publicId, f.name, f.city, m.role, m.lastActiveAt)
+            from FirmMembership m, Firm f
+            where f.id = m.firmId and m.userId = :userId and f.publicId = :firmPublicId
+              and m.status = :status and f.isActive = true""")
+    Optional<UserFirmView> findOpenable(@Param("userId") Long userId, @Param("firmPublicId") UUID firmPublicId,
+                                        @Param("status") MembershipStatus status);
+}
