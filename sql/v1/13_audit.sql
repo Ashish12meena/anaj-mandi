@@ -7,7 +7,10 @@
 --   - audit_log and print_log are append-only.
 --   - Never write OTP codes or passwords into audit_log.
 --   - audit_log rows with firm_id null (administrator changes, login
---     blocks) are visible only to platform administrators.
+--     blocks) are visible only to platform administrators. This is the
+--     platform-level log: every admin change to mandis, standard settings,
+--     the app default mandi and system crops ('admin_change',
+--     'publish_standard'), with before / after.
 -- =====================================================================
 
 CREATE TABLE attachments (
@@ -36,7 +39,8 @@ CREATE TABLE audit_log (
     action      text        NOT NULL
                 CHECK (action IN ('create', 'update', 'delete', 'confirm', 'cancel', 'approve', 'reject',
                                   'override', 'remove_line', 'lock', 'unlock', 'year_close',
-                                  'apply_standard', 'print', 'login_blocked', 'admin_change')),
+                                  'apply_standard', 'publish_standard', 'print', 'login_blocked',
+                                  'admin_change')),
     before      jsonb,
     after       jsonb,
     reason      text,

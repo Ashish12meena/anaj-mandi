@@ -13,6 +13,8 @@
 --   - financial_year = financial year of sale_date.
 --   - client_id is a 'client'.
 --   - 'other_party' charge lines have no money effect.
+--   - Waiting for receipt (Dashboard, Client receipts): confirmed sales
+--     with payment_status <> 'paid', oldest first (sales_unpaid_ix).
 -- =====================================================================
 
 CREATE TABLE sales (
@@ -80,6 +82,8 @@ CREATE TABLE sales (
 );
 CREATE INDEX sales_date_ix   ON sales (firm_id, sale_date);
 CREATE INDEX sales_client_ix ON sales (firm_id, client_id, sale_date);
+CREATE INDEX sales_unpaid_ix ON sales (firm_id, client_id, sale_date)
+    WHERE status = 'confirmed' AND payment_status <> 'paid';
 
 CREATE TABLE sale_charge_lines (
     id                          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

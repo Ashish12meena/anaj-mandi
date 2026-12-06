@@ -7,15 +7,33 @@
 --
 -- Standard settings are templates copied into a firm when it adds the
 -- mandi, so they have no effective dates (the firm's copy is dated).
--- changed_in_version = the mandi's standard_settings_version when the
--- row last changed, so "what changed since version N" is one query.
+--
+-- Publishing (admin "Publish to firms"): edits are not seen by firms that
+-- already use the mandi until the administrator publishes them.
+--   standard_settings_version      = the last PUBLISHED version (0 = never)
+--   standard_settings_published_at = when it was published
+--   standard_settings_edited_at    = last edit to any standard setting
+--   changed_in_version             = the version a row's last edit belongs
+--                                    to (published version + 1 until
+--                                    published), so "what changed since
+--                                    version N" is one query.
+-- "Unpublished changes" = edited_at is set and (published_at is null or
+-- edited_at > published_at).
 --
 -- Backend must enforce:
 --   - Only platform administrators write these tables (firm users read).
 --   - Exactly one active app default mandi.
---   - Any change to a mandi's standard settings (rows below, or
---     mandis.amount_weight_basis): increment mandis.standard_settings_version
---     and set the row's changed_in_version to the new value.
+--   - Any change to a mandi's standard settings (rows below, or the mandi's
+--     amount_weight_basis / part_bag_mode / part_bag_min_kg): set the row's
+--     changed_in_version to standard_settings_version + 1 and set
+--     mandis.standard_settings_edited_at = now(). Firms see nothing yet.
+--   - Publish (mandi active, has unpublished changes): in one transaction
+--     increment standard_settings_version, set standard_settings_published_at,
+--     write audit_log action 'publish_standard'. Firms with
+--     firm_mandis.applied_standard_version < the new version then see
+--     "Updated standard charges available". New firms get the published
+--     version only.
+--   - Every administrator change writes audit_log with firm_id null.
 --   - Standard rules may use system crops only (crops.firm_id is null).
 --   - Firm-added crops (firm_id set) are visible only to that firm.
 -- =====================================================================
@@ -32,15 +50,27 @@ CREATE TABLE mandis (
     contact                   text,
     amount_weight_basis       text        NOT NULL DEFAULT 'net_weight'      -- standard, copied to firm_mandis
                               CHECK (amount_weight_basis IN ('net_weight', 'gross_weight')),
+    -- Part-filled bag rule (standard, copied to firm_mandis): does the loose
+    -- weight of a part-filled bag count as one more bag for per-bag charges?
+    -- never / any_weight / from_kg (only when loose weight >= part_bag_min_kg).
+    part_bag_mode             text        NOT NULL DEFAULT 'never'
+                              CHECK (part_bag_mode IN ('never', 'any_weight', 'from_kg')),
+    part_bag_min_kg           numeric(14,3),
     is_app_default            boolean     NOT NULL DEFAULT false,
-    standard_settings_version integer     NOT NULL DEFAULT 0 CHECK (standard_settings_version >= 0),
+    standard_settings_version integer     NOT NULL DEFAULT 0 CHECK (standard_settings_version >= 0),   -- last published
+    standard_settings_published_at timestamptz,   -- null = never published
+    standard_settings_edited_at    timestamptz,   -- last edit to any standard setting
     is_active                 boolean     NOT NULL DEFAULT true,   -- inactive = not selectable by new firms
     created_by                bigint      REFERENCES users (id),
     created_at                timestamptz NOT NULL DEFAULT now(),
     updated_by                bigint      REFERENCES users (id),
     updated_at                timestamptz NOT NULL DEFAULT now(),
 
-    CONSTRAINT mandis_default_active_ck CHECK (NOT is_app_default OR is_active)
+    CONSTRAINT mandis_default_active_ck CHECK (NOT is_app_default OR is_active),
+    CONSTRAINT mandis_part_bag_ck CHECK (
+        (part_bag_mode = 'from_kg' AND part_bag_min_kg IS NOT NULL AND part_bag_min_kg > 0) OR
+        (part_bag_mode <> 'from_kg' AND part_bag_min_kg IS NULL)),
+    CONSTRAINT mandis_published_ck CHECK ((standard_settings_version = 0) = (standard_settings_published_at IS NULL))
 );
 CREATE UNIQUE INDEX mandis_one_app_default_uq ON mandis (is_app_default) WHERE is_app_default;
 CREATE UNIQUE INDEX mandis_name_uq

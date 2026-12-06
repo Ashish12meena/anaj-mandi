@@ -22,6 +22,7 @@ public enum AuditAction {
     UNLOCK,
     YEAR_CLOSE,
     APPLY_STANDARD,
+    PUBLISH_STANDARD,
     PRINT,
     LOGIN_BLOCKED,
     ADMIN_CHANGE;

@@ -44,6 +44,19 @@ public class User extends BaseEntity {
     @Column(name = "email")
     private String email;
 
+    /** Contact only, not verified; never the same as {@code mobile}. */
+    @Column(name = "alternate_mobile")
+    private String alternateMobile;
+
+    @Column(name = "city")
+    private String city;
+
+    @Column(name = "state")
+    private String state;
+
+    @Column(name = "address")
+    private String address;
+
     @Column(name = "password_hash")
     private String passwordHash;
 

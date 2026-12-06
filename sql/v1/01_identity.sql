@@ -11,7 +11,10 @@
 --   - Password at least 8 characters, hashed (Argon2).
 --   - Login throttling via failed_login_count / login_blocked_until.
 --   - First release: Indian mobile numbers only (+91, 10 digits starting
---     6-9). To allow other countries later, relax the mobile CHECK.
+--     6-9). To allow other countries later, relax the mobile CHECKs.
+--   - My account (docs/plan.md): the user edits name, email, alternate
+--     mobile, city, state, address and preferred_language. mobile is the
+--     sign-in ID and is not edited there.
 -- =====================================================================
 
 CREATE TABLE users (
@@ -20,6 +23,10 @@ CREATE TABLE users (
     mobile              text        NOT NULL CHECK (mobile ~ '^\+91[6-9][0-9]{9}$'),  -- Indian mobile, e.g. +919876543210
     mobile_verified_at  timestamptz,                -- null = cannot log in
     email               text,                       -- contact only, not verified
+    alternate_mobile    text        CHECK (alternate_mobile ~ '^\+91[6-9][0-9]{9}$'),  -- contact only, not verified
+    city                text,                       -- city / town, contact only
+    state               text,
+    address             text,
     password_hash       text,                       -- null for invited staff until first login
     preferred_language  text        NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'hi')),
     failed_login_count  integer     NOT NULL DEFAULT 0 CHECK (failed_login_count >= 0),
@@ -30,7 +37,9 @@ CREATE TABLE users (
 
     CONSTRAINT users_mobile_uq UNIQUE (mobile),
     CONSTRAINT users_verified_has_password_ck
-        CHECK (mobile_verified_at IS NULL OR password_hash IS NOT NULL)
+        CHECK (mobile_verified_at IS NULL OR password_hash IS NOT NULL),
+    CONSTRAINT users_alternate_mobile_ck
+        CHECK (alternate_mobile IS NULL OR alternate_mobile <> mobile)
 );
 
 CREATE TABLE otp_requests (

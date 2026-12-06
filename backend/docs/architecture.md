@@ -74,7 +74,7 @@ backend/
     │   ├── domain/                  ── the core: JPA-annotated entities, no Spring, no I/O
     │   │   ├── entity/base/         BaseEntity (id), AuditableEntity (who/when), LowercaseEnumConverter
     │   │   ├── entity/<module>/     one @Entity per table (45), e.g. entity/purchase/Purchase
-    │   │   ├── enums/               40 enums mirroring the CHECKs in sql/v1, each with its JpaConverter
+    │   │   ├── enums/               41 enums mirroring the CHECKs in sql/v1, each with its JpaConverter
     │   │   ├── policy/              pure functions (BusinessCalendar, Rounding, LockRule, ...)
     │   │   └── exception/           business failures, not HTTP statuses
     │   │
@@ -112,7 +112,7 @@ For example, `api.v1.purchase` → `application.service.purchase` → `domain.en
 **`api` is versioned; `application` is not.** The version belongs to the wire contract. A `v2` of a
 resource is a second `api/v2/<module>` package calling the same use cases.
 
-**What exists today:** the five layers; **45 JPA entities and 40 enums** (all tables), validated against
+**What exists today:** the five layers; **45 JPA entities and 41 enums** (all tables), validated against
 the database on every start; `api.support` (envelope, request id, errors); one reference
 endpoint `GET /api/v1/system/info` that goes through every layer; `domain.policy.BusinessCalendar`;
 `AppProperties`; and the tests in §8–9.

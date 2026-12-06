@@ -37,6 +37,7 @@ import com.mandi.domain.enums.DocumentStatus;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MoneyAccountType;
+import com.mandi.domain.enums.PartBagMode;
 import com.mandi.domain.enums.PartyType;
 import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.PaymentMode;
@@ -71,6 +72,8 @@ class EntityMappingIT {
         User owner = new User();
         owner.setName("Ramesh");
         owner.setMobile("+919876500001");
+        owner.setAlternateMobile("+919876500002");
+        owner.setCity("Khanna");
         em.persist(owner);
 
         Firm firm = new Firm();
@@ -94,6 +97,8 @@ class EntityMappingIT {
 
         Mandi mandi = new Mandi();
         mandi.setNameEn("Khanna (test)");
+        mandi.setPartBagMode(PartBagMode.FROM_KG);
+        mandi.setPartBagMinKg(new BigDecimal("10"));
         em.persist(mandi);
 
         Crop wheat = new Crop();
@@ -105,6 +110,7 @@ class EntityMappingIT {
         firmMandi.setFirmId(firm.getId());
         firmMandi.setMandiId(mandi.getId());
         firmMandi.setDefault(true);
+        firmMandi.setPartBagMode(PartBagMode.ANY_WEIGHT);
         em.persist(firmMandi);
 
         Party farmer = new Party();
@@ -121,6 +127,7 @@ class EntityMappingIT {
         purchase.setFarmerId(farmer.getId());
         purchase.setCropId(wheat.getId());
         purchase.setBagCount(50);
+        purchase.setExtraWeightKg(new BigDecimal("30"));
         purchase.setCalcSnapshot("{\"draft\": true}");
 
         PurchaseChargeLine hamali = new PurchaseChargeLine();
@@ -193,6 +200,12 @@ class EntityMappingIT {
         assertThat(loaded.getChargeLines().getFirst().getBasis()).isEqualTo(ChargeBasis.PER_BAG);
         assertThat(loaded.getChargeLines().getFirst().getFinalAmount()).isEqualByComparingTo("250");
         assertThat(loaded.getCalcSnapshot()).contains("draft");
+        assertThat(loaded.getExtraWeightKg()).isEqualByComparingTo("30");
+
+        // part-filled bag rule and My account fields
+        assertThat(em.find(Mandi.class, mandi.getId()).getPartBagMinKg()).isEqualByComparingTo("10");
+        assertThat(em.find(FirmMandi.class, firmMandi.getId()).getPartBagMode()).isEqualTo(PartBagMode.ANY_WEIGHT);
+        assertThat(em.find(User.class, owner.getId()).getAlternateMobile()).isEqualTo("+919876500002");
 
         // the database worked out the voucher series from the kind
         assertThat(em.find(Payment.class, deposit.getId()).getDocSeries()).isEqualTo(DocSeries.RECEIPT);
@@ -202,10 +215,11 @@ class EntityMappingIT {
         // ---- and the database holds the lower-case values its CHECK constraints expect
         @SuppressWarnings("unchecked")
         List<Object[]> raw = em.createNativeQuery(
-                "SELECT status, stock_status, payment_status, weight_input_mode FROM purchases WHERE id = ?1")
+                "SELECT p.status, p.stock_status, p.payment_status, p.weight_input_mode, m.part_bag_mode"
+                        + " FROM purchases p JOIN firm_mandis m ON m.id = p.firm_mandi_id WHERE p.id = ?1")
                 .setParameter(1, purchase.getId())
                 .getResultList();
-        assertThat(raw.getFirst()).containsExactly("draft", "not_received", "unpaid", "bags");
+        assertThat(raw.getFirst()).containsExactly("draft", "not_received", "unpaid", "bags", "any_weight");
     }
 
     private static JournalLine line(Firm firm, LedgerAccount account, String debit, String credit) {

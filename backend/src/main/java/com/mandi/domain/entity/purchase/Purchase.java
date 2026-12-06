@@ -114,6 +114,10 @@ public class Purchase extends AuditableEntity {
     @Column(name = "bag_weight_source")
     private BagWeightSource bagWeightSource;
 
+    /** Bags mode only: loose weight of a part-filled bag, added to bag count x bag weight. */
+    @Column(name = "extra_weight_kg", precision = 14, scale = 3)
+    private BigDecimal extraWeightKg;
+
     @Column(name = "actual_weight_kg", precision = 14, scale = 3)
     private BigDecimal actualWeightKg;
 

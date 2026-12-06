@@ -67,7 +67,7 @@ decision, and nothing is needed for it now.
 
 ## 5. The tables in Java: JPA entities
 
-Every table has a JPA entity in `domain.entity.<module>`: **45 entities and 40 enums**, in the
+Every table has a JPA entity in `domain.entity.<module>`: **45 entities and 41 enums**, in the
 style of the owner's template service. The conventions are in
 [architecture.md §3.1](architecture.md).
 

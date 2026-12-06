@@ -9,8 +9,11 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 
+import java.math.BigDecimal;
+
 import com.mandi.domain.entity.base.AuditableEntity;
 import com.mandi.domain.enums.AmountWeightBasis;
+import com.mandi.domain.enums.PartBagMode;
 
 /**
  * A mandi the firm works in, with its own copy of the settings (PRD 5.3).
@@ -40,6 +43,14 @@ public class FirmMandi extends AuditableEntity {
     @Convert(converter = AmountWeightBasis.JpaConverter.class)
     @Column(name = "amount_weight_basis", nullable = false)
     private AmountWeightBasis amountWeightBasis = AmountWeightBasis.NET_WEIGHT;
+
+    @Convert(converter = PartBagMode.JpaConverter.class)
+    @Column(name = "part_bag_mode", nullable = false)
+    private PartBagMode partBagMode = PartBagMode.NEVER;
+
+    /** Required when {@code partBagMode} is FROM_KG, otherwise null. */
+    @Column(name = "part_bag_min_kg", precision = 14, scale = 3)
+    private BigDecimal partBagMinKg;
 
     @Column(name = "applied_standard_version", nullable = false)
     private Integer appliedStandardVersion = 0;

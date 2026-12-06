@@ -10,10 +10,13 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
 import com.mandi.domain.entity.base.AuditableEntity;
 import com.mandi.domain.enums.AmountWeightBasis;
+import com.mandi.domain.enums.PartBagMode;
 
 /**
  * A supported mandi, maintained by the platform administrator; one is the app default (PRD 5.1).
@@ -64,8 +67,23 @@ public class Mandi extends AuditableEntity {
     @Column(name = "is_app_default", nullable = false)
     private boolean isAppDefault = false;
 
+    @Convert(converter = PartBagMode.JpaConverter.class)
+    @Column(name = "part_bag_mode", nullable = false)
+    private PartBagMode partBagMode = PartBagMode.NEVER;
+
+    /** Required when {@code partBagMode} is FROM_KG, otherwise null. */
+    @Column(name = "part_bag_min_kg", precision = 14, scale = 3)
+    private BigDecimal partBagMinKg;
+
+    /** The last published version of the standard settings; 0 = never published. */
     @Column(name = "standard_settings_version", nullable = false)
     private Integer standardSettingsVersion = 0;
+
+    @Column(name = "standard_settings_published_at")
+    private Instant standardSettingsPublishedAt;
+
+    @Column(name = "standard_settings_edited_at")
+    private Instant standardSettingsEditedAt;
 
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;

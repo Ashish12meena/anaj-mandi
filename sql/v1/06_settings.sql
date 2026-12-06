@@ -14,6 +14,10 @@
 --     row; never edit an old rule.
 --   - Crop on a rule = a system crop or the firm's own crop.
 --   - On any insert/update here, set firms.settings_changed_at = now().
+--   - Part-filled bag rule (firm_mandis.part_bag_mode / part_bag_min_kg):
+--     copied from the mandi when the firm adds it; the firm may change it.
+--     Not dated: each purchase keeps the rule it used in calc_snapshot.
+--     The per-bag weight deduction always uses full bags only.
 --   - Adding a mandi / applying a standard update: Data Model §5.8.
 --     "Updated standard charges available" when
 --     mandis.standard_settings_version > firm_mandis.applied_standard_version.
@@ -28,6 +32,9 @@ CREATE TABLE firm_mandis (
     is_default               boolean     NOT NULL DEFAULT false,
     amount_weight_basis      text        NOT NULL DEFAULT 'net_weight'
                              CHECK (amount_weight_basis IN ('net_weight', 'gross_weight')),
+    part_bag_mode            text        NOT NULL DEFAULT 'never'
+                             CHECK (part_bag_mode IN ('never', 'any_weight', 'from_kg')),
+    part_bag_min_kg          numeric(14,3),
     applied_standard_version integer     NOT NULL DEFAULT 0,
     is_active                boolean     NOT NULL DEFAULT true,
     created_by               bigint      REFERENCES users (id),
@@ -37,7 +44,10 @@ CREATE TABLE firm_mandis (
 
     CONSTRAINT firm_mandis_firm_id_uq        UNIQUE (firm_id, id),
     CONSTRAINT firm_mandis_uq                UNIQUE (firm_id, mandi_id),
-    CONSTRAINT firm_mandis_default_active_ck CHECK (NOT is_default OR is_active)
+    CONSTRAINT firm_mandis_default_active_ck CHECK (NOT is_default OR is_active),
+    CONSTRAINT firm_mandis_part_bag_ck CHECK (
+        (part_bag_mode = 'from_kg' AND part_bag_min_kg IS NOT NULL AND part_bag_min_kg > 0) OR
+        (part_bag_mode <> 'from_kg' AND part_bag_min_kg IS NULL))
 );
 CREATE UNIQUE INDEX firm_mandis_one_default_uq ON firm_mandis (firm_id) WHERE is_default;
 

@@ -58,4 +58,8 @@ public class FirmMembership extends AuditableEntity {
     @Column(name = "invited_at")
     private Instant invitedAt;
 
+    /** Last time this member used this firm; set at most every 5 minutes. Null = never. */
+    @Column(name = "last_active_at")
+    private Instant lastActiveAt;
+
 }

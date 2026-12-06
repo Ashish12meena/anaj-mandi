@@ -22,6 +22,12 @@
 --     confirmed purchases.
 --   - Cancel: owner only, reason, not locked, stock must not go negative
 --     (Data Model §12.3).
+--   - Part-filled bag (bags mode): gross = bag_count x bag_weight_kg +
+--     extra_weight_kg. Per-bag charges use bag_count + 1 when the firm
+--     mandi's part-bag rule counts it (rule and result kept in
+--     calc_snapshot); per-bag weight deduction uses bag_count only.
+--   - Waiting for payment (Dashboard, Farmer payments): confirmed purchases
+--     with payment_status <> 'paid', oldest first (purchases_unpaid_ix).
 -- =====================================================================
 
 CREATE TABLE purchases (
@@ -57,6 +63,7 @@ CREATE TABLE purchases (
     bag_count                     integer       CHECK (bag_count >= 0),
     bag_weight_kg                 numeric(14,3) CHECK (bag_weight_kg > 0),
     bag_weight_source             text          CHECK (bag_weight_source IN ('transaction', 'mandi_crop', 'crop', 'manual')),
+    extra_weight_kg               numeric(14,3) CHECK (extra_weight_kg > 0),   -- loose weight of a part-filled bag (bags mode)
     actual_weight_kg              numeric(14,3) CHECK (actual_weight_kg > 0),
 
     -- Weight results (unrounded + rounded)
@@ -122,6 +129,7 @@ CREATE TABLE purchases (
     CONSTRAINT purchases_weight_inputs_ck CHECK (status = 'draft' OR
         (weight_input_mode = 'bags'   AND bag_count IS NOT NULL AND bag_weight_kg IS NOT NULL AND bag_weight_source IS NOT NULL) OR
         (weight_input_mode = 'actual' AND actual_weight_kg IS NOT NULL)),
+    CONSTRAINT purchases_extra_weight_ck CHECK (extra_weight_kg IS NULL OR weight_input_mode = 'bags'),
     CONSTRAINT purchases_cancel_ck CHECK (status <> 'cancelled' OR
         (cancelled_by IS NOT NULL AND cancelled_at IS NOT NULL AND btrim(coalesce(cancel_reason, '')) <> '')),
     CONSTRAINT purchases_draft_ck CHECK (status <> 'draft' OR
@@ -130,6 +138,8 @@ CREATE TABLE purchases (
 CREATE INDEX purchases_date_ix   ON purchases (firm_id, purchase_date);
 CREATE INDEX purchases_farmer_ix ON purchases (firm_id, farmer_id, purchase_date);
 CREATE INDEX purchases_status_ix ON purchases (firm_id, status, stock_status, payment_status);
+CREATE INDEX purchases_unpaid_ix ON purchases (firm_id, farmer_id, purchase_date)
+    WHERE status = 'confirmed' AND payment_status <> 'paid';
 
 CREATE TABLE purchase_charge_lines (
     id                          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

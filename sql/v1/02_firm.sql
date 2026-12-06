@@ -17,6 +17,8 @@
 --   - New firm setup (same transaction): system ledger accounts, 10 expense
 --     categories, one Cash account, "Main godown" (is_default), firm mandi
 --     with standard settings copied. See README §4.
+--   - last_active_at: set when the member opens or works in the firm, at
+--     most once every 5 minutes (Settings -> Users shows it).
 --   - Document numbers: lock the document_sequences row (SELECT ... FOR
 --     UPDATE), use next_number, increment; assign only on confirmation.
 -- =====================================================================
@@ -58,6 +60,7 @@ CREATE TABLE firm_memberships (
     status     text        NOT NULL DEFAULT 'active' CHECK (status IN ('invited', 'active', 'deactivated')),
     invited_by bigint      REFERENCES users (id),
     invited_at timestamptz,
+    last_active_at timestamptz,  -- last time this member used this firm; null = never
     created_by bigint      REFERENCES users (id),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_by bigint      REFERENCES users (id),

@@ -10,8 +10,8 @@
 | **Database** | PostgreSQL 17 or later |
 | **Status** | **Approved by the owner on 29 November 2026** |
 | **Style** | Plain SQL, one file per backend module. Tables, keys, checks and indexes only: **no migrations, functions, procedures or triggers** (development phase) |
-| **Tested** | Applied to a fresh PostgreSQL 17 database: 45 tables, 0 functions, 0 triggers; key constraints checked (Section 6) |
-| **Changes after approval** | 29 Nov 2026: public ids and double-tap protection, approved by the owner (Section 8) |
+| **Tested** | Applied to a fresh PostgreSQL 17 database: 45 tables, 0 functions, 0 triggers; key constraints checked (Sections 6 and 9.3) |
+| **Changes after approval** | 29 Nov 2026: public ids and double-tap protection, approved by the owner (Section 8). 6 Dec 2026: columns for screens built since (Section 9) |
 
 ------------------------------------------------------------------------
 
@@ -225,3 +225,79 @@ answer is saved; the second gets the same answer back, and the purchase
 is confirmed only once. A key belongs to one user, and keys are deleted
 after 24 hours. The exact rules are in the file's header.
 
+------------------------------------------------------------------------
+
+## 9. Changes for screens built after approval (6 Dec 2026)
+
+Screens built between 30 Nov and 3 Dec 2026 needed data the schema did not
+hold. No table was added or removed (still 45). All new columns are
+optional or have a default, and no existing rule changed.
+
+### 9.1 What changed
+
+| File | Table | Change | For which screen |
+|---|---|---|---|
+| `01_identity.sql` | users | `alternate_mobile` (Indian format, not the same as `mobile`), `city`, `state`, `address` | My account |
+| `02_firm.sql` | firm_memberships | `last_active_at` | Settings → Users, "last active" |
+| `03_masters.sql` | mandis | `part_bag_mode`, `part_bag_min_kg` | Admin mandi detail: part-filled bag rule |
+| `03_masters.sql` | mandis | `standard_settings_published_at`, `standard_settings_edited_at`; `standard_settings_version` now means the last **published** version | Admin "Publish to firms" |
+| `06_settings.sql` | firm_mandis | `part_bag_mode`, `part_bag_min_kg` (copied from the mandi, the firm may change them) | Mandis & charges: part-filled bag rule |
+| `07_purchase.sql` | purchases | `extra_weight_kg`: loose weight of a part-filled bag, bags mode only | New Purchase, Calculator, bill |
+| `07_purchase.sql` | purchases | index `purchases_unpaid_ix` (confirmed, not fully paid, per farmer, by date) | Waiting for payment, unpaid-first farmer picker |
+| `08_sales.sql` | sales | index `sales_unpaid_ix` (same, per client) | Waiting for receipt |
+| `13_audit.sql` | audit_log | action `publish_standard` | Platform-level admin log |
+
+### 9.2 Rules
+
+**Part-filled bag.** Example: 60 bags of 37.5 kg plus 30 kg loose. Gross
+weight = 60 × 37.5 + 30 = 2,280 kg. With the rule "from 10 kg", per-bag
+charges use 61 bags; with "never" they use 60. The per-bag weight
+deduction always uses the 60 full bags. The database refuses "from a set
+weight" without a weight above 0, a weight with the other two modes, and
+an extra weight on an "actual weight" purchase.
+
+**Publishing standard settings.** Before, every admin edit raised the
+version, so firms would have seen "Updated standard charges" after each
+small edit. Now edits build up and firms see nothing until the admin taps
+**Publish to firms**:
+
+| Step | standard_settings_version | Edited row's changed_in_version | Firms using the mandi |
+|---|---|---|---|
+| Never published | 0 | 1 | See nothing |
+| Admin publishes | 1 | 1 | "Updated standard charges available" (their applied version is 0) |
+| Admin edits again | 1 | 2 | See nothing new yet |
+| Admin publishes | 2 | 2 | Notice again, for the changes in version 2 |
+
+The database refuses a version above 0 without a publish date, and a
+publish date with version 0. The backend rules are in the header of
+`03_masters.sql`.
+
+**Platform-level audit log.** Already possible before: `audit_log` rows
+with `firm_id` null. Every admin change is written there (`admin_change`
+or `publish_standard`), with before and after values.
+
+### 9.3 How it was tested
+
+On a temporary PostgreSQL 17 server:
+
+- `00_create_all.sql` ran without errors: 45 tables, 0 triggers, no
+  functions of our own.
+- 22 checks, all as expected. Accepted: the new My account fields, part
+  bag rules, a bags-mode purchase with 30 kg extra, a publish, a
+  platform-level `publish_standard` row. Refused: alternate mobile equal to
+  the sign-in mobile or not in Indian format; "from a set weight" with no
+  weight or 0 kg; a weight with "any weight"; extra weight on an actual
+  weight purchase; version and publish date out of step; an unknown audit
+  action. Two older rules spot-checked (second default godown, confirmed
+  purchase without calculation).
+- The waiting-for-payment query uses `purchases_unpaid_ix`.
+- Backend: entities updated (new enum `PartBagMode`), and all 32 tests
+  pass, including `EntityMappingIT` against this schema with Hibernate
+  `validate`.
+
+### 9.4 Not in the schema yet
+
+| Item | Why not now |
+|---|---|
+| Demo requests from the landing page form | The form is a design preview and sends nothing. Needs a decision on where requests go (table, email or both) |
+| How admins sign in (OTP or not) | Open question in `docs/plan.md`. Today's tables already support mobile + password; OTP would reuse `otp_requests` with a new purpose |

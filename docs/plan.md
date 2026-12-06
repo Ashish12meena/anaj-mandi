@@ -36,9 +36,9 @@ page where any user, owner or staff, can look after their own account.
 - Managing other users: stays in Settings → Users (owner only).
 - Profile photo upload (initials are shown instead).
 
-**Database:** `users` has `email` and `preferred_language` already. Alternate
-mobile, city / town, state and address need new nullable columns
-(`sql/v1/01_identity.sql`) before this page is connected.
+**Database:** done 6 Dec 2026. `users` now has `alternate_mobile`, `city`,
+`state` and `address` (`sql/v1/01_identity.sql`), next to `email` and
+`preferred_language`.
 
 **Top bar menu** ([Topbar.tsx](../frontend/src/components/navigation/Topbar.tsx))
 
@@ -64,8 +64,11 @@ list. Each mandi's page also has **Publish to firms**, which sends the
 
 - How do admins really sign in: mobile + password like firm users, email,
   or with a second step (OTP)? The preview uses mobile + password.
-- Where do admin changes show up in the audit log? Firms' audit log is per
-  firm; admin changes need a platform-level log.
+- ~~Where do admin changes show up in the audit log?~~ In the schema since
+  6 Dec 2026: `audit_log` rows with no firm (`firm_id` null) are the
+  platform-level log, seen only by admins. Actions `admin_change` and
+  `publish_standard` (`sql/v1/13_audit.sql`). An admin screen to read it is
+  not designed yet.
 
 The team that runs the app needs a small admin area to maintain the lists
 every firm chooses from. It is in the first release (PRD v2 §22.1 item 25,
