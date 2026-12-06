@@ -39,7 +39,12 @@ public enum MandiErrorCode implements ErrorCode {
     // ---- firm and mandis (PRD 4.2-4.5, 5.1) -----------------------------------
     MANDI_NOT_FOUND("MANDI_NOT_FOUND", 404, ErrorCategory.CLIENT, "This mandi is not available."),
     NO_DEFAULT_MANDI("NO_DEFAULT_MANDI", 409, ErrorCategory.BUSINESS, "No default mandi is set up yet. Please choose a mandi."),
-    FIRM_NOT_FOUND("FIRM_NOT_FOUND", 404, ErrorCategory.CLIENT, "Firm not found.");
+    FIRM_NOT_FOUND("FIRM_NOT_FOUND", 404, ErrorCategory.CLIENT, "Firm not found."),
+    NO_ACTIVE_FIRM("NO_ACTIVE_FIRM", 409, ErrorCategory.CLIENT, "Open or create a firm first."),
+    OWNER_ONLY("OWNER_ONLY", 403, ErrorCategory.CLIENT, "Only an owner of this firm can do this."),
+    GODOWN_NOT_FOUND("GODOWN_NOT_FOUND", 404, ErrorCategory.CLIENT, "Godown not found."),
+    STOCK_RECEIPT_MODE_IN_USE("STOCK_RECEIPT_MODE_IN_USE", 409, ErrorCategory.BUSINESS,
+            "Some purchases are still waiting for their stock to be received. Receive them before changing this setting.");
 
     private final String code;
     private final int httpStatus;

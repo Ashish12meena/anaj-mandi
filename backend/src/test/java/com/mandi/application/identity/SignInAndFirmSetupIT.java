@@ -472,6 +472,145 @@ class SignInAndFirmSetupIT {
         assertThat((String) data(browser.get("/api/v1/me"), ".activeFirmId")).isEqualTo(ids.get(0));
     }
 
+    // ------------------------------------------------------------------ firm settings
+
+    private MockHttpServletResponse putJson(Browser browser, String path, String json) throws Exception {
+        return browser.send(put(path).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private Long firmIdOf(String publicId) {
+        return jdbc.queryForObject("SELECT id FROM firms WHERE public_id = ?::uuid", Long.class, publicId);
+    }
+
+    @Test
+    void ownerReadsAndChangesTheFirmProfile() throws Exception {
+        String mobile = newMobile();
+        Browser owner = registered(mobile, "mandi@123");
+        String firmId = data(owner.post("/api/v1/firms", body("name", "Settings Firm", "mobile", mobile)), ".id");
+
+        MockHttpServletResponse settings = owner.get("/api/v1/firm-settings");
+        assertThat(settings.getStatus()).isEqualTo(200);
+        assertThat((String) data(settings, ".id")).isEqualTo(firmId);
+        assertThat((String) data(settings, ".myRole")).isEqualTo("OWNER");
+        assertThat((String) data(settings, ".stockReceiptMode")).isEqualTo("ON_CONFIRM");
+        assertThat((String) data(settings, ".defaultBillLanguage")).isEqualTo("EN");
+        assertThat((Integer) data(settings, ".fyStartMonth")).isEqualTo(4);
+        assertThat((String) data(settings, ".godowns[0].name")).isEqualTo("Main godown");
+        assertThat((Boolean) data(settings, ".godowns[0].isDefault")).isTrue();
+        assertThat((Boolean) data(settings, ".mandis[0].isDefault")).isTrue();
+        List<String> numbers = data(settings, ".numbering[*].next");
+        assertThat(numbers).hasSize(5);
+        assertThat(numbers.getFirst()).matches("P/\\d{4}-\\d{2}/0001");
+
+        MockHttpServletResponse changed = putJson(owner, "/api/v1/firm-settings/profile", body(
+                "name", "Settings Firm & Sons", "mobile", "+91 " + mobile, "city", "Khanna", "pincode", "141401"));
+        assertThat(changed.getStatus()).isEqualTo(200);
+        assertThat((String) data(changed, ".name")).isEqualTo("Settings Firm & Sons");
+        assertThat((String) data(changed, ".mobile")).isEqualTo("+91" + mobile);
+        assertThat((String) data(changed, ".city")).isEqualTo("Khanna");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'firm' AND action = 'update'",
+                firmIdOf(firmId))).isEqualTo(1);
+        // Saving the same values again changes nothing and records nothing
+        putJson(owner, "/api/v1/firm-settings/profile", body(
+                "name", "Settings Firm & Sons", "mobile", mobile, "city", "Khanna", "pincode", "141401"));
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'firm' AND action = 'update'",
+                firmIdOf(firmId))).isEqualTo(1);
+
+        MockHttpServletResponse badPin = putJson(owner, "/api/v1/firm-settings/profile",
+                body("name", "X", "mobile", mobile, "pincode", "01234"));
+        assertThat(badPin.getStatus()).isEqualTo(422);
+        MockHttpServletResponse badMobile = putJson(owner, "/api/v1/firm-settings/profile",
+                body("name", "X", "mobile", "12345"));
+        assertThat(badMobile.getStatus()).isEqualTo(422);
+        assertThat((String) data(owner.get("/api/v1/firm-settings"), ".name")).isEqualTo("Settings Firm & Sons");
+    }
+
+    @Test
+    void ownerChangesDefaultsAndModes() throws Exception {
+        String mobile = newMobile();
+        Browser owner = registered(mobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Defaults Firm", "mobile", mobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String secondGodown = jdbc.queryForObject(
+                "INSERT INTO godowns (firm_id, name) VALUES (?, 'Back godown') RETURNING public_id::text", String.class, firmId);
+        String otherMandi = jdbc.queryForObject("""
+                INSERT INTO mandis (name_en, name_hi, district, state) VALUES ('IT Rajpura ' || ?, 'आईटी राजपुरा', 'Patiala', 'Punjab')
+                RETURNING public_id::text""", String.class, firmPublicId);
+        jdbc.update("INSERT INTO firm_mandis (firm_id, mandi_id) SELECT ?, id FROM mandis WHERE public_id = ?::uuid",
+                firmId, otherMandi);
+
+        MockHttpServletResponse changed = putJson(owner, "/api/v1/firm-settings/preferences", body(
+                "stockReceiptMode", "ON_RECEIPT", "defaultBillLanguage", "HI",
+                "defaultGodownId", secondGodown, "defaultMandiId", otherMandi));
+        assertThat(changed.getStatus()).isEqualTo(200);
+        assertThat((String) data(changed, ".stockReceiptMode")).isEqualTo("ON_RECEIPT");
+        assertThat((String) data(changed, ".defaultBillLanguage")).isEqualTo("HI");
+        assertThat((String) data(changed, ".godowns[0].id")).isEqualTo(secondGodown);
+        assertThat((Boolean) data(changed, ".godowns[0].isDefault")).isTrue();
+        assertThat((Boolean) data(changed, ".godowns[1].isDefault")).isFalse();
+        assertThat((String) data(changed, ".mandis[0].id")).isEqualTo(otherMandi);
+        assertThat(count("SELECT count(*) FROM godowns WHERE firm_id = ? AND is_default", firmId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM firm_mandis WHERE firm_id = ? AND is_default", firmId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'firm' AND action = 'update'",
+                firmId)).isEqualTo(1);
+
+        MockHttpServletResponse unknownGodown = putJson(owner, "/api/v1/firm-settings/preferences", body(
+                "stockReceiptMode", "ON_RECEIPT", "defaultBillLanguage", "HI",
+                "defaultGodownId", UUID.randomUUID().toString(), "defaultMandiId", otherMandi));
+        assertThat(unknownGodown.getStatus()).isEqualTo(404);
+        assertThat(code(unknownGodown)).isEqualTo("GODOWN_NOT_FOUND");
+
+        MockHttpServletResponse unknownMandi = putJson(owner, "/api/v1/firm-settings/preferences", body(
+                "stockReceiptMode", "ON_RECEIPT", "defaultBillLanguage", "HI",
+                "defaultGodownId", secondGodown, "defaultMandiId", UUID.randomUUID().toString()));
+        assertThat(code(unknownMandi)).isEqualTo("MANDI_NOT_FOUND");
+
+        MockHttpServletResponse missing = putJson(owner, "/api/v1/firm-settings/preferences",
+                body("stockReceiptMode", "ON_RECEIPT"));
+        assertThat(missing.getStatus()).isEqualTo(422);
+
+        // Back to "on confirmation": allowed, no purchase is waiting for its stock
+        MockHttpServletResponse back = putJson(owner, "/api/v1/firm-settings/preferences", body(
+                "stockReceiptMode", "ON_CONFIRM", "defaultBillLanguage", "HI",
+                "defaultGodownId", secondGodown, "defaultMandiId", otherMandi));
+        assertThat(back.getStatus()).isEqualTo(200);
+        assertThat((String) data(back, ".stockReceiptMode")).isEqualTo("ON_CONFIRM");
+    }
+
+    @Test
+    void staffCanReadSettingsButNotChangeThem() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Staffed Firm", "mobile", ownerMobile)), ".id");
+
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        jdbc.update("""
+                INSERT INTO firm_memberships (firm_id, user_id, role, status)
+                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+
+        MockHttpServletResponse noFirm = staff.get("/api/v1/firm-settings");
+        assertThat(noFirm.getStatus()).isEqualTo(409);
+        assertThat(code(noFirm)).isEqualTo("NO_ACTIVE_FIRM");
+
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+        MockHttpServletResponse read = staff.get("/api/v1/firm-settings");
+        assertThat(read.getStatus()).isEqualTo(200);
+        assertThat((String) data(read, ".myRole")).isEqualTo("STAFF");
+
+        MockHttpServletResponse refused = putJson(staff, "/api/v1/firm-settings/profile",
+                body("name", "Taken over", "mobile", staffMobile));
+        assertThat(refused.getStatus()).isEqualTo(403);
+        assertThat(code(refused)).isEqualTo("OWNER_ONLY");
+
+        // Removed from the firm: the session still names it, but it is closed to them
+        jdbc.update("UPDATE firm_memberships SET status = 'deactivated' WHERE firm_id = ? AND role = 'staff'",
+                firmIdOf(firmPublicId));
+        MockHttpServletResponse gone = staff.get("/api/v1/firm-settings");
+        assertThat(gone.getStatus()).isEqualTo(404);
+        assertThat(code(gone)).isEqualTo("FIRM_NOT_FOUND");
+    }
+
     private int count(String sql, Object... args) {
         Integer n = jdbc.queryForObject(sql, Integer.class, args);
         return n == null ? 0 : n;

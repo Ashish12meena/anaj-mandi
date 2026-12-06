@@ -129,6 +129,18 @@ endpoint `GET /api/v1/system/info` that goes through every layer; `domain.policy
 | `GET /api/v1/mandis` | Supported mandis for the firm setup screen |
 | `POST /api/v1/firms` | Create a firm with its starter set (ledger accounts, expense categories, Cash, Main godown, the mandi's standard settings); the creator is owner and it becomes the active firm |
 
+**Firm settings** (6 Dec 2026, PRD 4.2-4.3; always the active firm of the session, `NO_ACTIVE_FIRM` without one):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/firm-settings` | Profile, stock receipt mode, bill language, go-live date, FY start (always April), lock date, the caller's role, godown and mandi choices with the defaults, next document number of each series. Any member |
+| `PUT /api/v1/firm-settings/profile` | Name, owner, mobile, email, address, city, district, state, PIN, business details. Owner only (`OWNER_ONLY`) |
+| `PUT /api/v1/firm-settings/preferences` | Stock receipt mode, bill language, default godown, default mandi (all four together). Owner only. Back to "on confirmation" is refused while confirmed purchases wait for stock (`STOCK_RECEIPT_MODE_IN_USE`) |
+
+A change records one `audit_log` row with only the fields that changed; saving the same values
+records nothing. A user removed from the firm gets `FIRM_NOT_FOUND` even if their session still
+names it.
+
 ---
 
 ## 3. Decisions worth defending

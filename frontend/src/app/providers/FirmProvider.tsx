@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { USE_BACKEND } from '@/app/config'
 import { auth, useSession, type Role, type Session } from '@/features/auth/session'
 import { errorText } from '@/services/api/errorText'
+import { printableAddress, useFirmSettings, type FirmSettings } from '@/features/settings/firmSettings'
+import { displayMobile } from '@/utils/mobile'
 import { currentUser, firms as demoFirms, type Firm } from '@/mocks/data'
 
 /**
@@ -15,6 +17,8 @@ import { currentUser, firms as demoFirms, type Firm } from '@/mocks/data'
  *
  * Backend mode: the firms are the signed-in user's memberships (GET /api/v1/me) and switching is
  * saved on the server (PUT /api/v1/me/active-firm). Design preview: the sample firms.
+ * In both, the active firm's profile and settings come from features/settings/firmSettings, so a
+ * saved change shows everywhere (bills, top bar, lock banner) at once.
  */
 type FirmContextValue = {
   firm: Firm
@@ -29,14 +33,22 @@ type FirmContextValue = {
 const FirmContext = createContext<FirmContextValue | null>(null)
 
 /**
- * A membership from the server shown as a Firm. Only id, name and city come from the server so
- * far; the rest are neutral values until the firm profile endpoint exists (the other screens
- * still show sample data).
+ * A membership from the server shown as a Firm. The list only needs id, name and city; the
+ * active firm's other fields come from its settings (withSettings).
  */
 function toFirm(f: Session['firms'][number]): Firm {
   return {
     id: f.id, name: f.name, city: f.city, address: '', mobile: '', businessInfo: '', lockDate: null,
-    stockReceiptMode: 'on_confirm', defaultBillLanguage: 'en', goLiveDate: new Date().toISOString().slice(0, 10),
+    stockReceiptMode: 'on_confirm', defaultBillLanguage: 'en', goLiveDate: '',
+  }
+}
+
+function withSettings(firm: Firm, s: FirmSettings | undefined): Firm {
+  if (!s || s.id !== firm.id) return firm
+  return {
+    ...firm, name: s.name, city: s.city || firm.city, address: printableAddress(s), mobile: displayMobile(s.mobile),
+    businessInfo: s.businessInfo, lockDate: s.lockDate, stockReceiptMode: s.stockReceiptMode,
+    defaultBillLanguage: s.defaultBillLanguage, goLiveDate: s.goLiveDate,
   }
 }
 
@@ -72,7 +84,9 @@ export function FirmProvider({ children }: { children: ReactNode }) {
     navigate('/')            // another firm's data: start from its dashboard
   }, [navigate, t])
 
-  const firm = firms.find((f) => f.id === activeId) ?? firms[0]
+  const listed = firms.find((f) => f.id === activeId) ?? firms[0]
+  const settings = useFirmSettings(listed?.id)
+  const firm = useMemo(() => (listed ? withSettings(listed, settings.data) : undefined), [listed, settings.data])
   const firmId = firm?.id
   const requestSwitch = useCallback((id: string) => {
     if (id === firmId) return
@@ -88,6 +102,8 @@ export function FirmProvider({ children }: { children: ReactNode }) {
 
   // Signed in without a firm cannot reach here (RequireAuth sends them to Create firm).
   if (!firm) return null
+  // Bills and dates need the real profile: wait for it (a failed load keeps the basic firm).
+  if (USE_BACKEND && settings.isPending) return null
 
   return (
     <FirmContext.Provider value={value}>

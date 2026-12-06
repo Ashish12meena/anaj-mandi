@@ -100,6 +100,10 @@ the backend.
   to the backend under `npm run dev` and to `mocks/authStore.ts` (demo account `98765 43210` /
   `mandi@123`, code `123456`) in the hosted preview and `npm run dev:demo`. Both throw the same
   backend error codes, so a screen handles errors one way.
+- **Firm settings are connected** (6 Dec 2026): `features/settings/firmSettings.ts` the same way
+  (backend under `npm run dev`; the sample firms, changed in this tab only, in demo). The query key
+  carries the firm id. `FirmProvider` lays the active firm's settings over the firm list, so
+  `useFirm().firm` has the real address, lock date and bill language everywhere.
 - Actions that would save something work as a design preview: the button shows its loading and
   confirmation steps, then a toast says **"Design preview: nothing was saved."** No action
   pretends to have stored data.

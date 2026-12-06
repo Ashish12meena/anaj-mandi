@@ -127,6 +127,14 @@ every firm chooses from. It is in the first release (PRD v2 §22.1 item 25,
 logout, forgotten password, who am I, switch firm, mandi list, create a firm
 with its starter set. Details: `backend/docs/architecture.md` §2 and §7.
 
+**Built (6 Dec 2026):** firm settings, connected to the Firm Settings
+screen: profile, stock receipt mode, default godown and mandi, bill
+language, next document numbers. Owner changes, staff read. The active
+firm's address, lock date and bill language now come from the server.
+
+**Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
+godowns, crops, mandis and charges, users), then farmers, then clients.
+
 **Next for this area**
 
 - Double-tap protection (`X-Idempotency-Key`) on create firm, with the
@@ -134,8 +142,7 @@ with its starter set. Details: `backend/docs/architecture.md` §2 and §7.
 - Staff invite and first login; change password and mobile; save My account.
 - ~~Connect the frontend~~ done 6 Dec 2026 for sign-in, firm creation and
   the firm switcher (`npm run dev`; `npm run dev:demo` keeps the sample
-  data). The firm's profile (address, lock date, bill language) is not
-  served yet, so screens that show it get blanks in backend mode.
+  data), and for firm settings.
 - Real SMS provider (MSG91) before go-live.
 - Admin sign-in (open question above).
 - ~~A development seed for mandis and crops~~ done: `sql/dev/seed_dev.sql`

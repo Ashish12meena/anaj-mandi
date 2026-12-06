@@ -1455,7 +1455,7 @@
   },
   "firmSettings": {
     "title": "Firm Settings",
-    "description": "Settings for {{firm}}. Owner only.",
+    "description": "Settings for {{firm}}. Only an owner can change them.",
     "elsewhere": "Other setup",
     "save": "Save section",
     "profileNote": "Printed on bills and statements.",
@@ -1492,7 +1492,7 @@
       "numbering": "Document numbers",
       "numberingHelper": "A separate series per document type and financial year; numbers are given when a record is confirmed.",
       "fyStart": "Financial year starts in",
-      "fyStartHelper": "April for most firms.",
+      "fyStartHelper": "April to March for every firm in this version.",
       "goLive": "Go-live date",
       "goLiveHelper": "Records start here. Fixed once entries exist."
     },
@@ -1509,7 +1509,11 @@
       "client_receipt": "Client receipt",
       "expense": "Expense"
     },
-    "nextNumber": "Next:"
+    "nextNumber": "Next:",
+    "retry": "Try again",
+    "saved": "Settings saved.",
+    "saving": "Saving…",
+    "ownerOnly": "You can see these settings. Only an owner of this firm can change them."
   },
   "mandis": {
     "title": "Mandis & Charges",
@@ -2453,6 +2457,10 @@
     "PASSWORD_RESET_NOT_VERIFIED": "More than 10 minutes have passed. Request a new code.",
     "MANDI_NOT_FOUND": "This mandi is not available. Choose another.",
     "NO_DEFAULT_MANDI": "No default mandi is set up yet. Choose a mandi.",
-    "FIRM_NOT_FOUND": "Firm not found."
+    "FIRM_NOT_FOUND": "Firm not found.",
+    "NO_ACTIVE_FIRM": "Open or create a firm first.",
+    "OWNER_ONLY": "Only an owner of this firm can do this.",
+    "GODOWN_NOT_FOUND": "This godown is not available. Choose another.",
+    "STOCK_RECEIPT_MODE_IN_USE": "Some purchases are still waiting for their stock to be received. Receive them before changing this setting."
   }
 }

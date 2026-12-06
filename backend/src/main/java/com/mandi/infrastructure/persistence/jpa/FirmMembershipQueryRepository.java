@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.mandi.application.port.out.UserFirmView;
 import com.mandi.domain.entity.identity.FirmMembership;
+import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MembershipStatus;
 
 /** Reads from {@code firm_memberships} joined to {@code firms}: the firms a user can open. */
@@ -29,4 +30,11 @@ public interface FirmMembershipQueryRepository extends Repository<FirmMembership
               and m.status = :status and f.isActive = true""")
     Optional<UserFirmView> findOpenable(@Param("userId") Long userId, @Param("firmPublicId") UUID firmPublicId,
                                         @Param("status") MembershipStatus status);
+
+    @Query("""
+            select m.role from FirmMembership m, Firm f
+            where f.id = m.firmId and m.firmId = :firmId and m.userId = :userId
+              and m.status = :status and f.isActive = true""")
+    Optional<MembershipRole> findRole(@Param("firmId") Long firmId, @Param("userId") Long userId,
+                                      @Param("status") MembershipStatus status);
 }
