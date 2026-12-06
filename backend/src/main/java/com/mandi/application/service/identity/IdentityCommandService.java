@@ -12,13 +12,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.mandi.application.mapper.IdentityResultMapper;
+import com.mandi.application.port.in.CompleteFirstLoginUseCase;
 import com.mandi.application.port.in.LogInUseCase;
 import com.mandi.application.port.in.RequestPasswordResetUseCase;
 import com.mandi.application.port.in.ResendOtpUseCase;
 import com.mandi.application.port.in.ResetPasswordUseCase;
+import com.mandi.application.port.in.StartFirstLoginUseCase;
 import com.mandi.application.port.in.StartRegistrationUseCase;
 import com.mandi.application.port.in.VerifyPasswordResetUseCase;
 import com.mandi.application.port.in.VerifyRegistrationUseCase;
+import com.mandi.application.port.in.dto.CompleteFirstLoginCommand;
 import com.mandi.application.port.in.dto.LogInCommand;
 import com.mandi.application.port.in.dto.OtpSentResult;
 import com.mandi.application.port.in.dto.PasswordResetTicketResult;
@@ -26,6 +29,7 @@ import com.mandi.application.port.in.dto.RequestPasswordResetCommand;
 import com.mandi.application.port.in.dto.ResendOtpCommand;
 import com.mandi.application.port.in.dto.ResetPasswordCommand;
 import com.mandi.application.port.in.dto.SignedInResult;
+import com.mandi.application.port.in.dto.StartFirstLoginCommand;
 import com.mandi.application.port.in.dto.StartRegistrationCommand;
 import com.mandi.application.port.in.dto.VerifyPasswordResetCommand;
 import com.mandi.application.port.in.dto.VerifyRegistrationCommand;
@@ -48,7 +52,8 @@ import com.mandi.domain.policy.OtpPolicy;
 import com.mandi.domain.policy.PasswordPolicy;
 
 /**
- * Registration, login and forgotten password (PRD 4.1; sql/v1/01_identity.sql).
+ * Registration, login, forgotten password and a staff member's first sign-in (PRD 4.1;
+ * sql/v1/01_identity.sql).
  *
  * <p>Transactions are explicit ({@link TransactionTemplate}) because two rules need the
  * transaction to <em>commit</em> before the user is told no: a wrong OTP must use up an
@@ -58,7 +63,8 @@ import com.mandi.domain.policy.PasswordPolicy;
  */
 @Service
 class IdentityCommandService implements StartRegistrationUseCase, VerifyRegistrationUseCase, LogInUseCase,
-        ResendOtpUseCase, RequestPasswordResetUseCase, VerifyPasswordResetUseCase, ResetPasswordUseCase {
+        ResendOtpUseCase, RequestPasswordResetUseCase, VerifyPasswordResetUseCase, ResetPasswordUseCase,
+        StartFirstLoginUseCase, CompleteFirstLoginUseCase {
 
     /** The result of a step whose failure must still be committed. */
     private record Attempt<T>(T value, ApiException error) {
@@ -158,6 +164,7 @@ class IdentityCommandService implements StartRegistrationUseCase, VerifyRegistra
             user.verifyMobile(now);
             user.recordSuccessfulLogin();
             users.save(user);
+            firms.acceptInvites(user.getId(), now);   // a firm may have added this number before
             return Attempt.ok(signedIn(user, now));
         });
         return attempt.valueOrThrow();
@@ -182,6 +189,10 @@ class IdentityCommandService implements StartRegistrationUseCase, VerifyRegistra
             User user = found.get();
             if (user.isLoginBlocked(now)) {
                 return Attempt.fail(ApiException.of(MandiErrorCode.LOGIN_BLOCKED));
+            }
+            if (user.getPasswordHash() == null && firms.hasInvite(user.getId())) {
+                hasher.matches(command.password(), timingHash());
+                return Attempt.fail(ApiException.of(MandiErrorCode.FIRST_LOGIN_REQUIRED));
             }
             if (user.getPasswordHash() == null || !hasher.matches(command.password(), user.getPasswordHash())) {
                 boolean blocked = user.recordFailedLogin(now);
@@ -213,9 +224,12 @@ class IdentityCommandService implements StartRegistrationUseCase, VerifyRegistra
         if (command.purpose() == OtpPurpose.RESET_PASSWORD) {
             return sendResetCode(mobile);
         }
+        if (command.purpose() == OtpPurpose.STAFF_FIRST_LOGIN) {
+            return sendFirstLoginCode(mobile);
+        }
         if (command.purpose() != OtpPurpose.REGISTER) {
             throw ApiException.invalid(List.of(new FieldViolation("purpose", FieldErrorCode.INVALID_VALUE,
-                    "Only REGISTER and RESET_PASSWORD codes can be sent again.")));
+                    "Only REGISTER, RESET_PASSWORD and STAFF_FIRST_LOGIN codes can be sent again.")));
         }
         OtpIssuer.Issued issued = tx.execute(status -> {
             User user = users.findByMobile(mobile)
@@ -271,6 +285,69 @@ class IdentityCommandService implements StartRegistrationUseCase, VerifyRegistra
             users.save(user);
         });
         sessions.endAllSessions(command.userId());   // a forgotten password may mean someone else knew it
+    }
+
+    // ------------------------------------------------------------------ first sign-in of added staff
+
+    @Override
+    public OtpSentResult start(StartFirstLoginCommand command) {
+        return sendFirstLoginCode(requireMobile(command.mobile()));
+    }
+
+    @Override
+    public SignedInResult complete(CompleteFirstLoginCommand command) {
+        String mobile = requireMobile(command.mobile());
+        List<FieldViolation> violations = new ArrayList<>();
+        checkPassword(command.password(), violations);
+        if (!violations.isEmpty()) {
+            throw ApiException.invalid(violations);
+        }
+        String passwordHash = hasher.hash(command.password());   // slow on purpose: outside the transaction
+        Attempt<SignedInResult> attempt = tx.execute(status -> {
+            User user = users.findByMobileForUpdate(mobile).orElse(null);
+            ApiException refused = firstLoginRefusal(user);
+            if (refused != null) {
+                return Attempt.fail(refused);
+            }
+            OtpIssuer.Check check = otpIssuer.check(mobile, OtpPurpose.STAFF_FIRST_LOGIN, command.code());
+            if (check != OtpIssuer.Check.OK) {
+                return Attempt.fail(OtpIssuer.toError(check));
+            }
+            Instant now = clock.instant();
+            user.changePassword(passwordHash);
+            user.verifyMobile(now);
+            user.recordSuccessfulLogin();
+            users.save(user);
+            firms.acceptInvites(user.getId(), now);
+            return Attempt.ok(signedIn(user, now));
+        });
+        return attempt.valueOrThrow();
+    }
+
+    private OtpSentResult sendFirstLoginCode(String mobile) {
+        OtpIssuer.Issued issued = tx.execute(status -> {
+            User user = users.findByMobile(mobile).orElse(null);
+            ApiException refused = firstLoginRefusal(user);
+            if (refused != null) {
+                throw refused;
+            }
+            return otpIssuer.issue(mobile, user.getId(), OtpPurpose.STAFF_FIRST_LOGIN);
+        });
+        return otpIssuer.send(issued);
+    }
+
+    /** Why this number cannot use first sign-in, or null: it needs an invite and no account yet. */
+    private ApiException firstLoginRefusal(User user) {
+        if (user != null && user.isMobileVerified()) {
+            return ApiException.of(MandiErrorCode.MOBILE_ALREADY_REGISTERED);
+        }
+        if (user != null && !user.isActive()) {
+            return ApiException.of(MandiErrorCode.ACCOUNT_DEACTIVATED);
+        }
+        if (user == null || !firms.hasInvite(user.getId())) {
+            return ApiException.of(MandiErrorCode.NO_INVITE);
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ helpers

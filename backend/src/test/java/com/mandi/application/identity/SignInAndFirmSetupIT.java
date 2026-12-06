@@ -199,6 +199,124 @@ class SignInAndFirmSetupIT {
         jdbc.update("INSERT INTO standard_crop_defaults (mandi_id, crop_id, bag_weight_kg) VALUES (?, ?, 50)", mandiId, cropId);
     }
 
+    // ------------------------------------------------------------------ firm users
+
+    @Test
+    void ownerAddsStaffWhoSignInTheFirstTimeWithACode() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Users Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+
+        MockHttpServletResponse start = owner.get("/api/v1/firm-users");
+        assertThat(start.getStatus()).isEqualTo(200);
+        assertThat((List<?>) data(start, ".members")).hasSize(1);
+        assertThat((String) data(start, ".members[0].role")).isEqualTo("OWNER");
+        assertThat((Boolean) data(start, ".members[0].you")).isTrue();
+
+        // Bad input
+        assertThat(owner.post("/api/v1/firm-users", body("name", "Suresh", "mobile", "12345")).getStatus()).isEqualTo(422);
+        assertThat(owner.post("/api/v1/firm-users", body("name", " ", "mobile", newMobile())).getStatus()).isEqualTo(422);
+
+        // A number with no account: invited, waiting for the first sign-in
+        String staffMobile = newMobile();
+        MockHttpServletResponse added = owner.post("/api/v1/firm-users", body("name", " Suresh  Pal ", "mobile", staffMobile));
+        assertThat(added.getStatus()).isEqualTo(201);
+        assertThat((String) data(added, ".name")).isEqualTo("Suresh Pal");
+        assertThat((String) data(added, ".mobile")).isEqualTo("+91" + staffMobile);
+        assertThat((String) data(added, ".role")).isEqualTo("STAFF");
+        assertThat((String) data(added, ".status")).isEqualTo("INVITED");
+        assertThat(code(owner.post("/api/v1/firm-users", body("name", "Suresh", "mobile", staffMobile)))).isEqualTo("MEMBER_ALREADY_ADDED");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'firm_membership' AND action = 'create'",
+                firmId)).isEqualTo(1);
+
+        // The staff member cannot log in with a password yet; first sign-in sends a code instead
+        Browser staff = new Browser().open();
+        assertThat(code(staff.post("/api/v1/auth/login", body("mobile", staffMobile, "password", "anything1")))).isEqualTo("FIRST_LOGIN_REQUIRED");
+        assertThat(code(staff.post("/api/v1/auth/first-login", body("mobile", newMobile())))).isEqualTo("NO_INVITE");
+        assertThat(code(staff.post("/api/v1/auth/first-login", body("mobile", ownerMobile)))).isEqualTo("MOBILE_ALREADY_REGISTERED");
+        assertThat(staff.post("/api/v1/auth/first-login", body("mobile", staffMobile)).getStatus()).isEqualTo(200);
+        String sent = sms.lastCodeFor(staffMobile);
+        assertThat(staff.post("/api/v1/auth/first-login/complete", body("mobile", staffMobile, "code", sent,
+                "password", "short")).getStatus()).isEqualTo(422);
+        String wrong = sent.equals("000000") ? "111111" : "000000";
+        assertThat(code(staff.post("/api/v1/auth/first-login/complete", body("mobile", staffMobile, "code", wrong,
+                "password", "suresh@123")))).isEqualTo("OTP_INVALID");
+        MockHttpServletResponse signedIn = staff.post("/api/v1/auth/first-login/complete", body("mobile", staffMobile,
+                "code", sent, "password", "suresh@123"));
+        assertThat(signedIn.getStatus()).isEqualTo(200);
+        assertThat((String) data(signedIn, ".activeFirmId")).isEqualTo(firmPublicId);
+        assertThat((String) data(signedIn, ".firms[0].role")).isEqualTo("STAFF");
+
+        // Now an active member who can log in normally; staff cannot open Settings -> Users
+        assertThat(code(staff.get("/api/v1/firm-users"))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post("/api/v1/firm-users", body("name", "X", "mobile", newMobile())))).isEqualTo("OWNER_ONLY");
+        assertThat((String) data(owner.get("/api/v1/firm-users"), ".members[1].status")).isEqualTo("ACTIVE");
+        clock.advance(Duration.ofSeconds(31));
+        assertThat(code(new Browser().open().post("/api/v1/auth/first-login", body("mobile", staffMobile))))
+                .isEqualTo("MOBILE_ALREADY_REGISTERED");
+        assertThat(new Browser().open().post("/api/v1/auth/login", body("mobile", staffMobile, "password", "suresh@123"))
+                .getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void ownerAddsSomeoneWithAnAccountThenChangesRolesAndAccess() throws Exception {
+        String aMobile = newMobile();
+        Browser a = registered(aMobile, "mandi@123");
+        String firmPublicId = data(a.post("/api/v1/firms", body("name", "Two Owners", "mobile", aMobile)), ".id");
+        String bMobile = newMobile();
+        Browser b = registered(bMobile, "mandi@123");
+
+        // Someone with an account is active at once and can open the firm
+        MockHttpServletResponse added = a.post("/api/v1/firm-users", body("name", "Ignored name", "mobile", bMobile, "role", "STAFF"));
+        assertThat((String) data(added, ".status")).isEqualTo("ACTIVE");
+        assertThat((String) data(added, ".name")).isEqualTo("Ramesh Kumar");
+        String bId = data(added, ".id");
+        assertThat(putJson(b, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+
+        // Nobody changes their own access
+        String aId = ((List<String>) data(a.get("/api/v1/firm-users"), ".members[?(@.you == true)].id")).getFirst();
+        assertThat(code(putJson(a, "/api/v1/firm-users/" + aId + "/role", body("role", "STAFF")))).isEqualTo("MEMBER_IS_YOU");
+        assertThat(code(a.post("/api/v1/firm-users/" + aId + "/deactivate", "{}"))).isEqualTo("MEMBER_IS_YOU");
+        assertThat(code(a.post("/api/v1/firm-users/" + UUID.randomUUID() + "/deactivate", "{}"))).isEqualTo("MEMBER_NOT_FOUND");
+        assertThat(putJson(a, "/api/v1/firm-users/" + bId + "/role", "{}").getStatus()).isEqualTo(422);
+
+        // B becomes an owner, then makes A staff: A can no longer manage users
+        assertThat((String) data(putJson(a, "/api/v1/firm-users/" + bId + "/role", body("role", "OWNER")), ".role")).isEqualTo("OWNER");
+        assertThat((String) data(putJson(b, "/api/v1/firm-users/" + aId + "/role", body("role", "STAFF")), ".role")).isEqualTo("STAFF");
+        assertThat(code(a.get("/api/v1/firm-users"))).isEqualTo("OWNER_ONLY");
+
+        // B deactivates A: A loses the firm; reactivating gives it back
+        MockHttpServletResponse off = b.post("/api/v1/firm-users/" + aId + "/deactivate", "{}");
+        assertThat((String) data(off, ".status")).isEqualTo("DEACTIVATED");
+        assertThat(code(a.get("/api/v1/godowns"))).isEqualTo("FIRM_NOT_FOUND");
+        MockHttpServletResponse list = b.get("/api/v1/firm-users");
+        assertThat((String) data(list, ".members[1].status")).isEqualTo("DEACTIVATED");
+        assertThat((String) data(b.post("/api/v1/firm-users/" + aId + "/reactivate", "{}"), ".status")).isEqualTo("ACTIVE");
+        assertThat(a.get("/api/v1/godowns").getStatus()).isEqualTo(200);
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'firm_membership' AND action = 'update'",
+                firmIdOf(firmPublicId))).isEqualTo(4);
+    }
+
+    @Test
+    void registeringWithAnAddedNumberAcceptsTheInvite() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Invite Firm", "mobile", ownerMobile)), ".id");
+        String mobile = newMobile();
+        String id = data(owner.post("/api/v1/firm-users", body("name", "Mohan", "mobile", mobile)), ".id");
+
+        // Deactivated before the first sign-in: no invite, so no first sign-in; reactivated: invited again
+        owner.post("/api/v1/firm-users/" + id + "/deactivate", "{}");
+        assertThat(code(new Browser().open().post("/api/v1/auth/first-login", body("mobile", mobile)))).isEqualTo("NO_INVITE");
+        assertThat((String) data(owner.post("/api/v1/firm-users/" + id + "/reactivate", "{}"), ".status")).isEqualTo("INVITED");
+
+        Browser person = registered(mobile, "mohan@123");
+        MockHttpServletResponse me = person.get("/api/v1/me");
+        assertThat((String) data(me, ".activeFirmId")).isEqualTo(firmPublicId);
+        assertThat((List<String>) data(owner.get("/api/v1/firm-users"), ".members[?(@.id == '" + id + "')].status")).containsExactly("ACTIVE");
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static String newMobile() {
@@ -957,7 +1075,7 @@ class SignInAndFirmSetupIT {
 
         // Refused changes leave no trace; each accepted one is audited
         assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type IN "
-                + "('charge_rule', 'weight_deduction_rule', 'rounding_rule', 'mandi_crop_default', 'firm_mandi')", firmId)).isEqualTo(13);
+                + "('charge_rule', 'weight_deduction_rule', 'rounding_rule', 'mandi_crop_default', 'firm_mandi')", firmId)).isEqualTo(14);
 
         // Another firm on the same mandi cannot reach this firm's rules
         String otherMobile = newMobile();

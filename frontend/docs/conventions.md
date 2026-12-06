@@ -104,6 +104,9 @@ the backend.
   (backend under `npm run dev`; the sample firms, changed in this tab only, in demo). The query key
   carries the firm id. `FirmProvider` lays the active firm's settings over the firm list, so
   `useFirm().firm` has the real address, lock date and bill language everywhere.
+- **Users and first sign-in are connected** (6 Dec 2026): `features/settings/users.ts` and
+  `/first-login` (`FirstLoginPage`). In the demo, a number added on Settings → Users can do its
+  first sign-in in the same browser with code `123456`.
 - **Godowns, crops, mandis and charges are connected** (6 Dec 2026) in the same way. Rule writes on
   the Mandis & Charges screen return the mandi's whole rule set, which replaces the cached one;
   list changes (add a mandi, default, options) refetch the mandi list and the firm settings.

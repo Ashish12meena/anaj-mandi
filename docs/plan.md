@@ -151,14 +151,22 @@ stopped from a date (past bills keep their figures), with history. Owners
 review a published standard update side by side and apply it from a date.
 Staff see the rules but cannot change them.
 
+**Built (6 Dec 2026):** users, connected to Settings → Users: the owner adds
+a person by name and mobile number as owner or staff, changes roles,
+deactivates and reactivates. Someone without an account signs in the first
+time from "Added by a firm? First sign-in" on the log in page: a code to
+their number, then their own password; the owner never sees it. Nobody
+changes their own access, and a firm always keeps an active owner.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
-godowns ✓, crops ✓, mandis and charges ✓, users), then farmers, then clients.
+godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers, then clients.
 
 **Next for this area**
 
 - Double-tap protection (`X-Idempotency-Key`) on create firm, with the
   shared idempotency filter.
-- Staff invite and first login; change password and mobile; save My account.
+- ~~Staff invite and first login~~ done 6 Dec 2026. Change password and
+  mobile; save My account.
 - ~~Connect the frontend~~ done 6 Dec 2026 for sign-in, firm creation and
   the firm switcher (`npm run dev`; `npm run dev:demo` keeps the sample
   data), and for firm settings.

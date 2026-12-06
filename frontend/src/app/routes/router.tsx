@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { AuthLayout, GuestOnly, NewAccountOnly, RequireAuth } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
+import { FirstLoginPage } from '@/features/auth/FirstLoginPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { CreateFirmPage } from '@/features/auth/CreateFirmPage'
 import { plannedItems } from '@/components/navigation/nav'
@@ -64,6 +65,7 @@ export const router = createBrowserRouter([
           { path: '/login', element: <LoginPage /> },
           { path: '/register', element: <RegisterPage /> },
           { path: '/forgot-password', element: <ForgotPasswordPage /> },
+          { path: '/first-login', element: <FirstLoginPage /> },
         ],
       },
       { element: <NewAccountOnly />, children: [{ path: '/create-firm', element: <CreateFirmPage /> }] },

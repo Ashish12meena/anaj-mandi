@@ -125,6 +125,7 @@ endpoint `GET /api/v1/system/info` that goes through every layer; `domain.policy
 | `POST /api/v1/auth/otp/resend` | Another OTP (30 s apart, 5 an hour per mobile) |
 | `POST /api/v1/auth/login`, `/logout` | Mobile + password; 5 wrong passwords block login for 15 minutes |
 | `POST /api/v1/auth/password-reset` → `/verify` → `/complete` | Forgotten password by OTP; the new password ends every other session |
+| `POST /api/v1/auth/first-login` → `/first-login/complete` | First sign-in of someone a firm added (no account yet): OTP to the number, then the code and their own password; logs in. `NO_INVITE` when no firm has added the number. Logging in with a password before that answers `FIRST_LOGIN_REQUIRED` (not counted as a failed login) |
 | `GET /api/v1/me`, `PUT /api/v1/me/active-firm` | Who is logged in, their firms, the active firm; switch firm |
 | `GET /api/v1/mandis` | Supported mandis for the firm setup screen |
 | `POST /api/v1/firms` | Create a firm with its starter set (ledger accounts, expense categories, Cash, Main godown, the mandi's standard settings); the creator is owner and it becomes the active firm |
@@ -185,6 +186,21 @@ bumps `firms.settings_changed_at`. Applying a standard update matches charges an
 `source_standard_rule_id`, rounding by value and bag weights by crop, skips the unchanged ones,
 moves `applied_standard_version` and records `APPLY_STANDARD` (`NO_STANDARD_UPDATE` when nothing is
 waiting). `StandardSettingsCopy` makes the copies, both here and when a firm is created.
+
+**Firm users** (6 Dec 2026, PRD 4.1 "Adding staff" and 4.6; owner only, list included):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/firm-users` | Everyone with access: name, mobile, role, status (`ACTIVE`, `INVITED`, `DEACTIVATED`), when added, last active, which one is you |
+| `POST /api/v1/firm-users` | Add by name and mobile (role defaults to staff). A number with no account gets a user without a password and an `invited` membership; someone with an account is active at once and keeps their own name (`MEMBER_ALREADY_ADDED`) |
+| `PUT /api/v1/firm-users/{id}/role` | Owner or staff |
+| `POST /api/v1/firm-users/{id}/deactivate`, `/reactivate` | Ends or gives back access; reactivating someone who never signed in makes them `invited` again |
+
+Nobody changes their own membership (`MEMBER_IS_YOU`). Every change locks the `firms` row, then
+checks the owner again, and refuses to leave the firm without an active owner (`LAST_OWNER`), so two
+owners cannot remove each other at the same moment. Verifying the number, through first sign-in or
+through registration, turns every `invited` membership of that user into `active`. Changes are
+audited as `firm_membership`.
 
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.

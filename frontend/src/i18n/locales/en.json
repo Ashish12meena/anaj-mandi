@@ -167,6 +167,18 @@
       "createdLive": "{{firm}} created. Other screens still show sample data until they are connected.",
       "noMandis": "No mandis are set up yet. Load the development mandis first (backend/docs/setup.md).",
       "mandiChoose": "Choose a mandi"
+    },
+    "first": {
+      "title": "First sign-in",
+      "description": "A firm has added your mobile number. Verify it with a code and choose your password.",
+      "mobileHelper": "The number the firm owner added.",
+      "password": "Choose a password",
+      "submit": "Send code",
+      "finish": "Verify and sign in",
+      "done": "Welcome! Your password is set.",
+      "noInvite": "No firm has added this number yet. Ask the firm owner to add it, or create your own account.",
+      "added": "Added by a firm?",
+      "link": "First sign-in"
     }
   },
   "common": {
@@ -1826,11 +1838,11 @@
       "reports": "View reports and Financial Overview"
     },
     "addTitle": "Add a user",
-    "addBody": "They verify their mobile by OTP on first sign-in and set their own password.",
+    "addBody": "If the number has no account yet, the person verifies it with a code on their first sign-in and sets their own password. If they already use the app, they get this firm at once.",
     "mobileHelper": "Indian mobile number. If they already use the app, they are added to this firm.",
     "nameRequired": "Enter a name.",
     "mobileInvalid": "Enter a 10-digit Indian mobile number.",
-    "alreadyMember": "{{name}} already has this number in this firm.",
+    "alreadyMember": "This number is already in this firm. If their access is deactivated, reactivate it.",
     "confirm": {
       "deactivate": {
         "title": "Deactivate {{name}}?",
@@ -1840,13 +1852,24 @@
       "reactivate": {
         "title": "Reactivate {{name}}?",
         "body": "{{name}} can open this firm again with their existing sign-in.",
-        "button": "Reactivate"
+        "button": "Reactivate",
+        "bodyInvited": "{{name}} has not signed in yet. They can do their first sign-in again with their mobile number."
       },
       "role": {
         "title": "Change role of {{name}}?",
         "body": "{{name}} will become {{role}}. The change is recorded in the audit log.",
         "button": "Change role"
       }
+    },
+    "ownerOnly": "Only an owner of this firm can see and change who has access.",
+    "nameHelper": "Used until they sign in. Someone who already uses the app keeps their own name.",
+    "ownerHelper": "Owners can change settings, users and opening balances, and cancel records.",
+    "addedInvited": "{{name}} added. They sign in the first time with {{mobile}}: \"Added by a firm? First sign-in\" on the log in page.",
+    "addedActive": "{{name}} added. They can open this firm now.",
+    "done": {
+      "role": "{{name}} is now {{role}}.",
+      "deactivate": "{{name}} can no longer open this firm.",
+      "reactivate": "{{name}} has access again."
     }
   },
   "lock": {
@@ -2587,6 +2610,12 @@
     "RULE_DATE_BEFORE_START": "Choose a date on or after the day the rule starts.",
     "RULE_OVERLAP": "Another rule already covers these dates.",
     "EXPENSE_CATEGORY_NOT_FOUND": "This expense category is not available. Choose another.",
-    "NO_STANDARD_UPDATE": "There is no standard update to apply."
+    "NO_STANDARD_UPDATE": "There is no standard update to apply.",
+    "FIRST_LOGIN_REQUIRED": "This number was added by a firm and has no password yet.",
+    "NO_INVITE": "No firm has added this mobile number. Ask the firm owner, or create an account.",
+    "MEMBER_NOT_FOUND": "This person is not in the firm any more. Reload the page.",
+    "MEMBER_ALREADY_ADDED": "This person is already in the firm. If their access is deactivated, reactivate it.",
+    "MEMBER_IS_YOU": "You cannot change your own access. Ask another owner.",
+    "LAST_OWNER": "A firm needs at least one active owner. Make someone else an owner first."
   }
 }

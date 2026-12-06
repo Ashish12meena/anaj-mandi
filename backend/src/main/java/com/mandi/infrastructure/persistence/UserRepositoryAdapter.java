@@ -1,5 +1,7 @@
 package com.mandi.infrastructure.persistence;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
@@ -33,6 +35,11 @@ class UserRepositoryAdapter implements UserRepositoryPort {
     @Override
     public Optional<User> findByMobileForUpdate(String mobile) {
         return query.findByMobileForUpdate(mobile);
+    }
+
+    @Override
+    public List<User> findAllById(Collection<Long> userIds) {
+        return userIds.isEmpty() ? List.of() : query.findByIdIn(userIds);
     }
 
     @Override

@@ -14,31 +14,37 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.mandi.api.support.response.Responses;
 import com.mandi.api.support.session.SessionAuth;
+import com.mandi.api.v1.identity.dto.request.CompleteFirstLoginRequest;
 import com.mandi.api.v1.identity.dto.request.CompletePasswordResetRequest;
 import com.mandi.api.v1.identity.dto.request.LogInRequest;
 import com.mandi.api.v1.identity.dto.request.PasswordResetRequest;
 import com.mandi.api.v1.identity.dto.request.ResendOtpRequest;
+import com.mandi.api.v1.identity.dto.request.StartFirstLoginRequest;
 import com.mandi.api.v1.identity.dto.request.StartRegistrationRequest;
 import com.mandi.api.v1.identity.dto.request.VerifyOtpRequest;
 import com.mandi.api.v1.identity.dto.response.MeResponse;
 import com.mandi.api.v1.identity.dto.response.OtpSentResponse;
 import com.mandi.api.v1.identity.mapper.IdentityApiMapper;
+import com.mandi.application.port.in.CompleteFirstLoginUseCase;
 import com.mandi.application.port.in.LogInUseCase;
 import com.mandi.application.port.in.RequestPasswordResetUseCase;
 import com.mandi.application.port.in.ResendOtpUseCase;
 import com.mandi.application.port.in.ResetPasswordUseCase;
+import com.mandi.application.port.in.StartFirstLoginUseCase;
 import com.mandi.application.port.in.StartRegistrationUseCase;
 import com.mandi.application.port.in.VerifyPasswordResetUseCase;
 import com.mandi.application.port.in.VerifyRegistrationUseCase;
+import com.mandi.application.port.in.dto.CompleteFirstLoginCommand;
 import com.mandi.application.port.in.dto.PasswordResetTicketResult;
 import com.mandi.application.port.in.dto.SignedInResult;
+import com.mandi.application.port.in.dto.StartFirstLoginCommand;
 import com.mandi.common.response.ApiEnvelope;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Registration, login, logout and forgotten password (PRD 4.1). Open without login; every
+ * Registration, login, logout, forgotten password and the first sign-in of added staff (PRD 4.1). Open without login; every
  * POST still needs the CSRF header (infrastructure.config.SecurityConfig).
  * Mobile numbers are never logged in full.
  */
@@ -56,6 +62,8 @@ public class AuthController {
     private final RequestPasswordResetUseCase requestPasswordReset;
     private final VerifyPasswordResetUseCase verifyPasswordReset;
     private final ResetPasswordUseCase resetPassword;
+    private final StartFirstLoginUseCase startFirstLogin;
+    private final CompleteFirstLoginUseCase completeFirstLogin;
     private final SessionAuth session;
     private final IdentityApiMapper mapper;
 
@@ -63,6 +71,7 @@ public class AuthController {
                           ResendOtpUseCase resendOtp, LogInUseCase logIn,
                           RequestPasswordResetUseCase requestPasswordReset,
                           VerifyPasswordResetUseCase verifyPasswordReset, ResetPasswordUseCase resetPassword,
+                          StartFirstLoginUseCase startFirstLogin, CompleteFirstLoginUseCase completeFirstLogin,
                           SessionAuth session, IdentityApiMapper mapper) {
         this.startRegistration = startRegistration;
         this.verifyRegistration = verifyRegistration;
@@ -71,6 +80,8 @@ public class AuthController {
         this.requestPasswordReset = requestPasswordReset;
         this.verifyPasswordReset = verifyPasswordReset;
         this.resetPassword = resetPassword;
+        this.startFirstLogin = startFirstLogin;
+        this.completeFirstLogin = completeFirstLogin;
         this.session = session;
         this.mapper = mapper;
     }
@@ -135,5 +146,22 @@ public class AuthController {
         session.clearResetTicket(http);
         log.info("Password reset completed");
         return Responses.noContent();
+    }
+
+    @PostMapping("/first-login")
+    @Operation(summary = "First sign-in of a person a firm has added: send an OTP to their mobile number")
+    public ResponseEntity<ApiEnvelope<OtpSentResponse>> startFirstLogin(@Valid @RequestBody StartFirstLoginRequest request) {
+        return Responses.ok(mapper.toResponse(startFirstLogin.start(new StartFirstLoginCommand(request.mobile()))));
+    }
+
+    @PostMapping("/first-login/complete")
+    @Operation(summary = "First sign-in: check the OTP and set the person's own password; they are logged in")
+    public ResponseEntity<ApiEnvelope<MeResponse>> completeFirstLogin(@Valid @RequestBody CompleteFirstLoginRequest request,
+                                                                      HttpServletRequest http, HttpServletResponse response) {
+        SignedInResult result = completeFirstLogin.complete(
+                new CompleteFirstLoginCommand(request.mobile(), request.code(), request.password()));
+        session.signIn(result.userId(), result.activeFirmId(), http, response);
+        log.info("First sign-in completed");
+        return Responses.ok(mapper.toResponse(result.user()));
     }
 }

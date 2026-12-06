@@ -19,6 +19,7 @@ import com.mandi.infrastructure.persistence.jpa.DocumentSequenceQueryRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmMembershipCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmMembershipQueryRepository;
+import com.mandi.infrastructure.persistence.jpa.FirmQueryRepository;
 
 @Component
 class FirmRepositoryAdapter implements FirmRepositoryPort {
@@ -27,10 +28,13 @@ class FirmRepositoryAdapter implements FirmRepositoryPort {
     private final FirmMembershipCommandRepository memberships;
     private final FirmMembershipQueryRepository membershipQuery;
     private final DocumentSequenceQueryRepository sequenceQuery;
+    private final FirmQueryRepository firmQuery;
 
     FirmRepositoryAdapter(FirmCommandRepository firms, FirmMembershipCommandRepository memberships,
-                          FirmMembershipQueryRepository membershipQuery, DocumentSequenceQueryRepository sequenceQuery) {
+                          FirmMembershipQueryRepository membershipQuery, DocumentSequenceQueryRepository sequenceQuery,
+                          FirmQueryRepository firmQuery) {
         this.firms = firms;
+        this.firmQuery = firmQuery;
         this.memberships = memberships;
         this.membershipQuery = membershipQuery;
         this.sequenceQuery = sequenceQuery;
@@ -66,6 +70,36 @@ class FirmRepositoryAdapter implements FirmRepositoryPort {
     @Override
     public Optional<Firm> findFirm(long firmId) {
         return firms.findById(firmId);
+    }
+
+    @Override
+    public Optional<Firm> lockFirm(long firmId) {
+        return firmQuery.lockById(firmId);
+    }
+
+    @Override
+    public List<FirmMembership> findMemberships(long firmId) {
+        return membershipQuery.findByFirmIdOrderByIdAsc(firmId);
+    }
+
+    @Override
+    public Optional<FirmMembership> findMembership(long firmId, UUID membershipPublicId) {
+        return membershipQuery.findByFirmIdAndPublicId(firmId, Objects.requireNonNull(membershipPublicId, "membershipPublicId"));
+    }
+
+    @Override
+    public Optional<FirmMembership> findMembershipOf(long firmId, long userId) {
+        return membershipQuery.findByFirmIdAndUserId(firmId, userId);
+    }
+
+    @Override
+    public boolean hasInvite(long userId) {
+        return membershipQuery.hasStatus(userId, MembershipStatus.INVITED);
+    }
+
+    @Override
+    public void acceptInvites(long userId, Instant at) {
+        memberships.changeStatus(userId, MembershipStatus.INVITED, MembershipStatus.ACTIVE, at);
     }
 
     @Override

@@ -98,6 +98,37 @@ export function accountEmail(mobile: string): string {
   return findAccount(mobile)?.email ?? ''
 }
 
+// ------------------------------------------------------------------ people a firm has added (PRD 4.1)
+/**
+ * Settings -> Users in the demo adds people here when their number has no account, so the first
+ * sign-in (/first-login) can be tried in the same browser: code DEMO_OTP, then their own password.
+ */
+type Invite = { name: string; mobile: string }
+const INVITES_KEY = 'mandi.demo.invites'
+let invites: Invite[] = read<Invite[]>(INVITES_KEY, [])
+
+export function hasInvite(mobile: string): boolean {
+  const m = normaliseMobile(mobile)
+  return !findAccount(m) && invites.some((i) => i.mobile === m)
+}
+
+export function setInvite(name: string, mobile: string, waiting: boolean) {
+  const m = normaliseMobile(mobile)
+  invites = [...invites.filter((i) => i.mobile !== m), ...(waiting ? [{ name, mobile: m }] : [])]
+  write(INVITES_KEY, invites)
+}
+
+/** First sign-in done: an account with their own password, signed in to the firm's data. */
+export function acceptInvite(mobile: string, password: string) {
+  const m = normaliseMobile(mobile)
+  const invite = invites.find((i) => i.mobile === m)
+  if (!invite) return
+  accounts = [...accounts.filter((a) => a.mobile !== m), { name: invite.name, mobile: m, email: '', password }]
+  write(ACCOUNTS_KEY, accounts)
+  setInvite(invite.name, m, false)
+  setSession({ name: invite.name, mobile: m, isNew: false })
+}
+
 export function finishOnboarding() {
   if (session) setSession({ ...session, isNew: false })
 }

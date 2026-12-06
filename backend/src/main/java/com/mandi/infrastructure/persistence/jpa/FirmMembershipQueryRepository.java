@@ -37,4 +37,15 @@ public interface FirmMembershipQueryRepository extends Repository<FirmMembership
               and m.status = :status and f.isActive = true""")
     Optional<MembershipRole> findRole(@Param("firmId") Long firmId, @Param("userId") Long userId,
                                       @Param("status") MembershipStatus status);
+
+    List<FirmMembership> findByFirmIdOrderByIdAsc(Long firmId);
+
+    Optional<FirmMembership> findByFirmIdAndPublicId(Long firmId, UUID publicId);
+
+    Optional<FirmMembership> findByFirmIdAndUserId(Long firmId, Long userId);
+
+    @Query("""
+            select count(m) > 0 from FirmMembership m, Firm f
+            where f.id = m.firmId and m.userId = :userId and m.status = :status and f.isActive = true""")
+    boolean hasStatus(@Param("userId") Long userId, @Param("status") MembershipStatus status);
 }

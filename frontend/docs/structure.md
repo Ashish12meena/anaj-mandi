@@ -28,7 +28,7 @@ frontend/
     │                          LanguageMenu, BottomNav (phones only)
     ├── features/              One folder per area of the app
     │   ├── auth/              AuthLayout (+ RequireAuth / GuestOnly / NewAccountOnly guards),
-    │   │                      LoginPage, RegisterPage, ForgotPasswordPage, CreateFirmPage;
+    │   │                      LoginPage, RegisterPage, ForgotPasswordPage, FirstLoginPage, CreateFirmPage;
     │   │                      components/OtpStep, PasswordInput; session.ts: useSession() and
     │   │                      the sign-in actions, backend or demo (mocks/authStore) by mode
     │   ├── dashboard/         DashboardPage
@@ -65,7 +65,8 @@ frontend/
     │   │                      firmSettings.ts: useFirmSettings() and saving, backend or demo;
     │   │                      crops.ts: useCrops() and its actions (+ test);
     │   │                      mandis.ts: useFirmMandis(), useMandiRules(), useStandardUpdate()
-    │   │                      and mandisApi, backend or demo
+    │   │                      and mandisApi, backend or demo;
+    │   │                      users.ts: useFirmUsers() and usersApi, backend or demo (+ test)
     │   ├── account/           AccountPage (/account, "My account" in the name menu): profile card,
     │   │                      personal details (name + optional contact), screen language, firms
     │   ├── admin/             Platform admin (/admin/*, PRD 4.8): own sign-in and frame.

@@ -35,6 +35,10 @@ public enum MandiErrorCode implements ErrorCode {
     OTP_RESEND_TOO_SOON("OTP_RESEND_TOO_SOON", 429, ErrorCategory.CLIENT, "Please wait a few seconds before asking for another code."),
     OTP_LIMIT_REACHED("OTP_LIMIT_REACHED", 429, ErrorCategory.CLIENT, "Too many codes sent to this number. Please try again in an hour."),
     PASSWORD_RESET_NOT_VERIFIED("PASSWORD_RESET_NOT_VERIFIED", 403, ErrorCategory.CLIENT, "Please verify the code sent to your mobile again."),
+    FIRST_LOGIN_REQUIRED("FIRST_LOGIN_REQUIRED", 403, ErrorCategory.BUSINESS,
+            "A firm has added this mobile number. Verify it with a code and set your password first."),
+    NO_INVITE("NO_INVITE", 404, ErrorCategory.CLIENT,
+            "No firm has added this mobile number. Ask the firm owner, or create an account."),
 
     // ---- firm and mandis (PRD 4.2-4.5, 5.1) -----------------------------------
     MANDI_NOT_FOUND("MANDI_NOT_FOUND", 404, ErrorCategory.CLIENT, "This mandi is not available."),
@@ -65,7 +69,14 @@ public enum MandiErrorCode implements ErrorCode {
     RULE_OVERLAP("RULE_OVERLAP", 409, ErrorCategory.BUSINESS,
             "Another rule already covers these dates. Change that rule instead."),
     EXPENSE_CATEGORY_NOT_FOUND("EXPENSE_CATEGORY_NOT_FOUND", 404, ErrorCategory.CLIENT, "Expense category not found."),
-    NO_STANDARD_UPDATE("NO_STANDARD_UPDATE", 409, ErrorCategory.BUSINESS, "There is no new standard update for this mandi.");
+    NO_STANDARD_UPDATE("NO_STANDARD_UPDATE", 409, ErrorCategory.BUSINESS, "There is no new standard update for this mandi."),
+
+    // ---- firm users (PRD 4.1 "Adding staff", 4.6) ------------------------------
+    MEMBER_NOT_FOUND("MEMBER_NOT_FOUND", 404, ErrorCategory.CLIENT, "This person is not a member of the firm."),
+    MEMBER_ALREADY_ADDED("MEMBER_ALREADY_ADDED", 409, ErrorCategory.BUSINESS,
+            "This person is already in the firm. If their access is deactivated, reactivate it."),
+    MEMBER_IS_YOU("MEMBER_IS_YOU", 409, ErrorCategory.BUSINESS, "You cannot change your own access. Ask another owner."),
+    LAST_OWNER("LAST_OWNER", 409, ErrorCategory.BUSINESS, "A firm needs at least one active owner.");
 
     private final String code;
     private final int httpStatus;

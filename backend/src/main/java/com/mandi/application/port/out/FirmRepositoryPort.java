@@ -28,6 +28,22 @@ public interface FirmRepositoryPort {
 
     Optional<Firm> findFirm(long firmId);
 
+    /** The firm row, locked to the end of the transaction: membership changes are made one at a time. */
+    Optional<Firm> lockFirm(long firmId);
+
+    /** Every membership of the firm, whatever its status. */
+    List<FirmMembership> findMemberships(long firmId);
+
+    Optional<FirmMembership> findMembership(long firmId, UUID membershipPublicId);
+
+    Optional<FirmMembership> findMembershipOf(long firmId, long userId);
+
+    /** Whether the user has an invite waiting in an active firm (added before they had an account). */
+    boolean hasInvite(long userId);
+
+    /** The user has verified their mobile: every invite they have becomes an active membership. */
+    void acceptInvites(long userId, Instant at);
+
     /** The user's role in an active firm, if they are an active member. */
     Optional<MembershipRole> findActiveRole(long firmId, long userId);
 

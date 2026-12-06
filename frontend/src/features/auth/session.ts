@@ -37,7 +37,8 @@ export type NewFirm = {
   name: string; ownerName: string; mobile: string; email: string; address: string; city: string
   district: string; state: string; pincode: string; businessInfo: string; mandiId: string
 }
-export type OtpPurpose = 'register' | 'reset'
+/** 'first': the first sign-in of someone a firm has added (no account yet). */
+export type OtpPurpose = 'register' | 'reset' | 'first'
 
 /** undefined while the first check is running (backend mode only), null when nobody is signed in. */
 export const useSession: () => Session | null | undefined = USE_BACKEND ? useBackendSession : useDemoSession
@@ -86,7 +87,7 @@ function useBackendSession(): Session | null | undefined {
 
 const signedIn = (me: MeWire) => queryClient.setQueryData(ME, toSession(me))
 const otpSent = (wire: OtpSentWire): OtpSent => ({ resendAfterSeconds: wire.resendAfterSeconds, expiresInSeconds: wire.expiresInSeconds })
-const wirePurpose = (purpose: OtpPurpose) => (purpose === 'register' ? 'REGISTER' : 'RESET_PASSWORD')
+const wirePurpose = (purpose: OtpPurpose) => ({ register: 'REGISTER', reset: 'RESET_PASSWORD', first: 'STAFF_FIRST_LOGIN' })[purpose]
 const blank = (value: string) => (value.trim() === '' ? null : value.trim())
 
 const backendAuth = {
@@ -113,6 +114,14 @@ const backendAuth = {
   },
   async completePasswordReset(_mobile: string, password: string) {
     await apiSend<void>('POST', '/api/v1/auth/password-reset/complete', { password })
+  },
+  /** Someone a firm has added: a code to their number (NO_INVITE when no firm has added it). */
+  async startFirstLogin(mobile: string) {
+    return otpSent(await apiSend<OtpSentWire>('POST', '/api/v1/auth/first-login', { mobile }))
+  },
+  /** The code and their own password; they are signed in, in the firm that added them. */
+  async completeFirstLogin(mobile: string, code: string, password: string) {
+    signedIn(await apiSend<MeWire>('POST', '/api/v1/auth/first-login/complete', { mobile, code, password }))
   },
   async logOut() {
     try {
@@ -177,6 +186,7 @@ const demoAuth: typeof backendAuth = {
     await pause()
     const m = normaliseMobile(mobile)
     if ((failedLogins.get(m) ?? 0) >= DEMO_FAILED_LOGINS) throw fail(429, 'LOGIN_BLOCKED')
+    if (demo.hasInvite(m)) throw fail(403, 'FIRST_LOGIN_REQUIRED')
     if (demo.logIn(mobile, password)) { failedLogins.delete(m); return }
     const failed = (failedLogins.get(m) ?? 0) + 1
     failedLogins.set(m, failed)
@@ -214,6 +224,18 @@ const demoAuth: typeof backendAuth = {
     await pause()
     demo.resetPassword(mobile, password)
     failedLogins.delete(normaliseMobile(mobile))
+  },
+  async startFirstLogin(mobile) {
+    await pause()
+    if (demo.accountExists(mobile)) throw fail(409, 'MOBILE_ALREADY_REGISTERED')
+    if (!demo.hasInvite(mobile)) throw fail(404, 'NO_INVITE')
+    wrongCodes = 0
+    return DEMO_OTP_SENT
+  },
+  async completeFirstLogin(mobile, code, password) {
+    await pause()
+    checkDemoCode(code)
+    demo.acceptInvite(mobile, password)
   },
   async logOut() {
     demo.logOut()

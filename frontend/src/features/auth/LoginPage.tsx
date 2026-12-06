@@ -36,6 +36,8 @@ export function LoginPage() {
   const [submitted, setSubmitted] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const [formError, setFormError] = useState<string>()
+  /** A firm has added this number and it has no password yet: first sign-in instead. */
+  const [firstLogin, setFirstLogin] = useState(false)
   const [checking, setChecking] = useState(false)
 
   const mobileError = !submitted ? undefined
@@ -61,6 +63,7 @@ export function LoginPage() {
     } catch (error) {
       const code = errorCode(error)
       if (code === 'LOGIN_BLOCKED') setBlocked(true)
+      setFirstLogin(code === 'FIRST_LOGIN_REQUIRED')
       setFormError(code === 'INVALID_CREDENTIALS' ? t('auth.errors.wrongLogin')
         : code === 'LOGIN_BLOCKED' ? t('auth.errors.blocked')
         : errorText(t, error))
@@ -88,7 +91,10 @@ export function LoginPage() {
         className="mx-auto"
         title={t('auth.login.title')}
         description={t('auth.login.description')}
-        footer={<>{t('auth.login.noAccount')} <Link to="/register" className="font-medium text-primary hover:underline">{t('auth.login.create')}</Link></>}
+        footer={<div className="grid gap-1">
+          <span>{t('auth.login.noAccount')} <Link to="/register" className="font-medium text-primary hover:underline">{t('auth.login.create')}</Link></span>
+          <span>{t('auth.first.added')} <Link to="/first-login" state={{ mobile }} className="font-medium text-primary hover:underline">{t('auth.first.link')}</Link></span>
+        </div>}
       >
         {!USE_BACKEND && <div className="mb-6 rounded-lg border border-line bg-surface-muted p-4">
           <div className="flex items-start gap-3">
@@ -109,7 +115,10 @@ export function LoginPage() {
           {formError && (
             <p role="alert" className="flex items-start gap-2 rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {formError}
+              <span>
+                {formError}
+                {firstLogin && <> <Link to="/first-login" state={{ mobile }} className="font-medium underline">{t('auth.first.link')}</Link></>}
+              </span>
             </p>
           )}
           <Field label={t('auth.mobile')} helper={t('auth.mobileHelper')} error={mobileError} required>

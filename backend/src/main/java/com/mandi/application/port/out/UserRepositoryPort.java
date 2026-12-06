@@ -1,5 +1,7 @@
 package com.mandi.application.port.out;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import com.mandi.domain.entity.identity.User;
@@ -14,6 +16,8 @@ public interface UserRepositoryPort {
 
     /** Same, with a row lock held to the end of the transaction (failed-login count, registration). */
     Optional<User> findByMobileForUpdate(String mobile);
+
+    List<User> findAllById(Collection<Long> userIds);
 
     User save(User user);
 }

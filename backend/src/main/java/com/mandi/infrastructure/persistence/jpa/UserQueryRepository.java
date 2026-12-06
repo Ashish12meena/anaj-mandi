@@ -1,5 +1,7 @@
 package com.mandi.infrastructure.persistence.jpa;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -17,6 +19,8 @@ public interface UserQueryRepository extends Repository<User, Long> {
     Optional<User> findById(Long id);
 
     Optional<User> findByMobile(String mobile);
+
+    List<User> findByIdIn(Collection<Long> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.mobile = :mobile")
