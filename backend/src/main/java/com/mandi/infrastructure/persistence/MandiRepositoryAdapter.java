@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -71,5 +72,35 @@ class MandiRepositoryAdapter implements MandiRepositoryPort {
     @Override
     public List<StandardCropDefault> findActiveCropDefaults(long mandiId) {
         return cropDefaults.findByMandiIdAndIsActiveTrueOrderByIdAsc(mandiId);
+    }
+
+    @Override
+    public Optional<Mandi> findByPublicId(UUID publicId) {
+        return mandis.findByPublicId(publicId);
+    }
+
+    @Override
+    public List<Mandi> findAllById(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : mandis.findByIdIn(ids);
+    }
+
+    @Override
+    public List<StandardChargeRule> findChargeRulesChangedAfter(long mandiId, int version) {
+        return charges.findByMandiIdAndChangedInVersionGreaterThanOrderBySortOrderAscIdAsc(mandiId, version);
+    }
+
+    @Override
+    public List<StandardWeightDeductionRule> findWeightDeductionRulesChangedAfter(long mandiId, int version) {
+        return weightDeductions.findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(mandiId, version);
+    }
+
+    @Override
+    public List<StandardRoundingRule> findRoundingRulesChangedAfter(long mandiId, int version) {
+        return roundings.findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(mandiId, version);
+    }
+
+    @Override
+    public List<StandardCropDefault> findCropDefaultsChangedAfter(long mandiId, int version) {
+        return cropDefaults.findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(mandiId, version);
     }
 }

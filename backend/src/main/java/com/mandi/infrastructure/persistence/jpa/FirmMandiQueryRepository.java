@@ -1,7 +1,11 @@
 package com.mandi.infrastructure.persistence.jpa;
 
 import java.util.List;
+import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -18,4 +22,12 @@ public interface FirmMandiQueryRepository extends Repository<FirmMandi, Long> {
             where m.id = fm.mandiId and fm.firmId = :firmId and fm.isActive = true
             order by fm.isDefault desc, m.nameEn, fm.id""")
     List<FirmMandiView> findActive(@Param("firmId") Long firmId);
+
+    List<FirmMandi> findByFirmIdOrderByIdAsc(Long firmId);
+
+    Optional<FirmMandi> findByFirmIdAndMandiIdAndIsActiveTrue(Long firmId, Long mandiId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select fm from FirmMandi fm where fm.firmId = :firmId and fm.mandiId = :mandiId and fm.isActive = true")
+    Optional<FirmMandi> lockActive(@Param("firmId") Long firmId, @Param("mandiId") Long mandiId);
 }

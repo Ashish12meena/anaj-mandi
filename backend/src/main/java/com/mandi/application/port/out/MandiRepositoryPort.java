@@ -1,5 +1,6 @@
 package com.mandi.application.port.out;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,4 +28,21 @@ public interface MandiRepositoryPort {
     List<StandardRoundingRule> findActiveRoundingRules(long mandiId);
 
     List<StandardCropDefault> findActiveCropDefaults(long mandiId);
+
+    /** Any mandi, active or not: a firm keeps using a mandi the administrator has deactivated. */
+    Optional<Mandi> findByPublicId(UUID publicId);
+
+    List<Mandi> findAllById(Collection<Long> ids);
+
+    /**
+     * Standard rules changed in a version after {@code version}, deactivated ones included
+     * (a deactivated standard rule ends the firm's copy when the update is applied).
+     */
+    List<StandardChargeRule> findChargeRulesChangedAfter(long mandiId, int version);
+
+    List<StandardWeightDeductionRule> findWeightDeductionRulesChangedAfter(long mandiId, int version);
+
+    List<StandardRoundingRule> findRoundingRulesChangedAfter(long mandiId, int version);
+
+    List<StandardCropDefault> findCropDefaultsChangedAfter(long mandiId, int version);
 }

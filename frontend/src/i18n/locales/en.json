@@ -1541,7 +1541,7 @@
     "yours": "Your rule now",
     "standard": "New standard",
     "applyDate": "Apply from",
-    "applyDateHelper": "Today or later.",
+    "applyDateHelper": "Your current rules apply for the last time on {{date}}.",
     "applyFrom": "Apply from {{date}}",
     "notNow": "Not now",
     "tabs": {
@@ -1575,7 +1575,10 @@
       "basis": "Basis",
       "value": "Value",
       "bagWeight": "Bag weight",
-      "source": "Set at"
+      "source": "Set at",
+      "target": "Value",
+      "precision": "Round to",
+      "mode": "Method"
     },
     "basis": {
       "per_quintal": "{{rate}} per qtl",
@@ -1597,7 +1600,8 @@
     "weightBasis": {
       "per_bag_kg": "Kg per bag",
       "per_quintal_kg": "Kg per quintal",
-      "percent": "% of gross weight"
+      "percent": "% of gross weight",
+      "percent_of_gross": "% of gross weight"
     },
     "roundingNone": "No rounding rule: weights keep 3 decimals (grams) and money is rounded to ₹0.01, half up.",
     "roundingExample": "Example of a mandi rule: net weight rounded to 1 kg, half down — 3.50 kg → 3 kg; 3.51 kg → 4 kg. Both values are always saved and shown.",
@@ -1619,7 +1623,7 @@
       "nameHiHelper": "Optional. Used on Hindi bills; the English name is used if empty.",
       "categoryHelper": "Required when the firm pays: the expense is created automatically.",
       "from": "Effective from",
-      "fromHelper": "Today or later."
+      "fromHelper": "From today, or after the lock date."
     },
     "nameRequired": "Enter a name.",
     "rateInvalid": "Enter a rate, e.g. 5 or 1.25.",
@@ -1656,8 +1660,90 @@
         "any_weight": "Example: 100 bags + 2 kg → per-bag charges on 101 bags.",
         "from_kg": "Example for 100 full bags: extra weight below {{kg}} kg → 100 bags; {{kg}} kg or more → 101 bags."
       },
-      "save": "Save part-bag rule"
-    }
+      "save": "Save part-bag rule",
+      "saved": "Part-bag rule saved."
+    },
+    "addMandi": "Add mandi",
+    "addMandiTitle": "Add a mandi",
+    "addMandiBody": "The mandi's standard charges and rules are copied to your firm. You can change them afterwards.",
+    "mandi": "Mandi",
+    "chooseMandi": "Choose a mandi",
+    "mandiAdded": "{{name}} added.",
+    "makeDefault": "Make default",
+    "madeDefault": "{{name}} is now the default mandi.",
+    "updateOwnerOnly": "The firm owner can review and apply it.",
+    "change": "Change",
+    "stop": "Stop",
+    "stopTitle": "Stop {{name}}",
+    "stopBody": "The rule stops applying from the date you choose. Past bills are not affected.",
+    "stopFrom": "Stop from",
+    "stopConfirm": "Stop rule",
+    "stopped": "Rule stopped.",
+    "stopSameDay": "This is the day the rule starts, so it will never apply.",
+    "stopLastDay": "The rule applies for the last time on {{date}}.",
+    "saved": "Rule saved.",
+    "replaced": "Replaced",
+    "upcoming": "Starts later",
+    "ending": "Ending",
+    "changeNote": "The new terms start on the date you choose. Bills already made keep their old figures.",
+    "replaceNote": "Same day as the current rule starts: the new terms replace it.",
+    "closeNote": "The current rule applies for the last time on {{date}}.",
+    "fromTooEarly": "Choose {{date}} or a later date.",
+    "categoryRequired": "Choose an expense category.",
+    "treatmentInvalid": "This choice of who bears the charge is not allowed here.",
+    "valueInvalid": "Enter a value, e.g. 0.5 (up to 100 for %).",
+    "precisionInvalid": "Enter a step above 0, e.g. 1 or 0.05.",
+    "precisionHelper": "Round to the nearest step: 1 = whole kg or rupee, 0.05 = 5 paise or 50 grams.",
+    "targetHelper": "Each value can have one rounding rule.",
+    "cropRequired": "Choose a crop.",
+    "chooseCrop": "Choose a crop",
+    "weightAddTitle": "Add weight deduction",
+    "weightChangeTitle": "Change weight deduction",
+    "roundingAddTitle": "Add rounding rule",
+    "roundingAddBody": "Starts on the date you choose. Both the exact and the rounded value are saved.",
+    "roundingChangeTitle": "Change rounding of {{target}}",
+    "roundingNote": "How this mandi rounds weights and amounts. Both the exact and the rounded value are saved and shown.",
+    "roundingDefaults": "Values without a rule keep 3 decimals for weights (grams) and are rounded to ₹0.01, half up, for money.",
+    "bagAddTitle": "Add bag weight",
+    "bagChangeTitle": "Bag weight of {{crop}}",
+    "bagBody": "The bag weight used in this mandi for the crop. Starts on the date you choose; an entry can always override it.",
+    "bagClearHelper": "Leave empty to stop using a mandi bag weight; the firm's crop default is used instead.",
+    "addBagWeight": "Add bag weight",
+    "bagsFallback": "Crops without a bag weight here use the firm's crop default (Settings → Crops).",
+    "noCharges": "No charges yet.",
+    "noWeightRules": "No weight deductions yet.",
+    "noBagWeights": "No bag weights set for this mandi.",
+    "reviewWhat": "Rule",
+    "reviewNew": "Not set",
+    "reviewRemoved": "Removed",
+    "reviewNoChanges": "Nothing differs from your current rules.",
+    "applied": "Standard charges apply from {{date}}.",
+    "retry": "Try again",
+    "targets": {
+      "bag_weight": "Bag weight",
+      "gross_weight": "Gross weight",
+      "weight_deduction": "Weight deduction",
+      "net_weight": "Net weight",
+      "charge_amount": "Each charge",
+      "gross_amount": "Gross amount",
+      "net_payable": "Net payable"
+    },
+    "modes": {
+      "half_up": "Nearest, half up",
+      "half_down": "Nearest, half down",
+      "up": "Always up",
+      "down": "Always down"
+    },
+    "amountBasis": {
+      "title": "Amount worked out on",
+      "note": "Which weight the rate is multiplied by for this mandi.",
+      "label": "Weight used",
+      "net_weight": "Net weight (after deductions)",
+      "gross_weight": "Gross weight",
+      "save": "Save",
+      "saved": "Saved."
+    },
+    "stopTooLate": "The rule already ends on {{date}}. Choose that date or an earlier one."
   },
   "crops": {
     "title": "Crops",
@@ -2493,6 +2579,14 @@
     "CROP_NOT_FOUND": "Crop not found.",
     "CROP_NAME_TAKEN": "A crop with this name already exists.",
     "CROP_IS_SYSTEM": "System crops are kept by the platform. You can set your bag weight for them.",
-    "CROP_HAS_STOCK": "This crop is still in stock. Sell or adjust it first."
+    "CROP_HAS_STOCK": "This crop is still in stock. Sell or adjust it first.",
+    "MANDI_ALREADY_ADDED": "This mandi is already added to the firm.",
+    "RULE_NOT_FOUND": "This rule was not found. Reload the page.",
+    "RULE_ENDED": "This rule has already ended or been replaced. Reload the page.",
+    "RULE_DATE_LOCKED": "The books are locked up to that date. Choose a later date.",
+    "RULE_DATE_BEFORE_START": "Choose a date on or after the day the rule starts.",
+    "RULE_OVERLAP": "Another rule already covers these dates.",
+    "EXPENSE_CATEGORY_NOT_FOUND": "This expense category is not available. Choose another.",
+    "NO_STANDARD_UPDATE": "There is no standard update to apply."
   }
 }

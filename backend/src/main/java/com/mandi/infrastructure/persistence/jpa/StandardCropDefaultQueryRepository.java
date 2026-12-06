@@ -10,4 +10,6 @@ import com.mandi.domain.entity.masters.StandardCropDefault;
 public interface StandardCropDefaultQueryRepository extends Repository<StandardCropDefault, Long> {
 
     List<StandardCropDefault> findByMandiIdAndIsActiveTrueOrderByIdAsc(Long mandiId);
+
+    List<StandardCropDefault> findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(Long mandiId, Integer version);
 }

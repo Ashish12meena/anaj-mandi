@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +18,6 @@ import com.mandi.application.port.in.dto.CreateFirmCommand;
 import com.mandi.application.port.in.dto.FirmCreatedResult;
 import com.mandi.application.port.in.dto.SwitchFirmCommand;
 import com.mandi.application.port.out.FirmRepositoryPort;
-import com.mandi.application.port.out.FirmSettingsRepositoryPort;
 import com.mandi.application.port.out.GodownRepositoryPort;
 import com.mandi.application.port.out.LedgerRepositoryPort;
 import com.mandi.application.port.out.MandiRepositoryPort;
@@ -36,14 +34,8 @@ import com.mandi.domain.entity.ledger.ExpenseCategory;
 import com.mandi.domain.entity.ledger.LedgerAccount;
 import com.mandi.domain.entity.ledger.MoneyAccount;
 import com.mandi.domain.entity.masters.Mandi;
-import com.mandi.domain.entity.settings.ChargeRule;
-import com.mandi.domain.entity.settings.FirmMandi;
-import com.mandi.domain.entity.settings.MandiCropDefault;
-import com.mandi.domain.entity.settings.RoundingRule;
-import com.mandi.domain.entity.settings.WeightDeductionRule;
 import com.mandi.domain.enums.AccountType;
 import com.mandi.domain.enums.AuditAction;
-import com.mandi.domain.enums.ExpenseCategoryKey;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MembershipStatus;
 import com.mandi.domain.enums.MoneyAccountType;
@@ -67,19 +59,19 @@ class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
     private final GodownRepositoryPort godowns;
     private final LedgerRepositoryPort ledger;
     private final MandiRepositoryPort mandis;
-    private final FirmSettingsRepositoryPort settings;
+    private final StandardSettingsCopy standardCopy;
     private final AuditRecorder audit;
     private final AppProperties properties;
     private final Clock clock;
 
     FirmCommandService(FirmRepositoryPort firms, GodownRepositoryPort godowns, LedgerRepositoryPort ledger,
-                       MandiRepositoryPort mandis, FirmSettingsRepositoryPort settings, AuditRecorder audit,
+                       MandiRepositoryPort mandis, StandardSettingsCopy standardCopy, AuditRecorder audit,
                        AppProperties properties, Clock clock) {
         this.firms = firms;
         this.godowns = godowns;
         this.ledger = ledger;
         this.mandis = mandis;
-        this.settings = settings;
+        this.standardCopy = standardCopy;
         this.audit = audit;
         this.properties = properties;
         this.clock = clock;
@@ -126,7 +118,6 @@ class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
         for (FirmStarterSet.Account account : FirmStarterSet.SYSTEM_ACCOUNTS) {
             saveAccount(firmId, actor, account.code(), account.nameEn(), account.type(), account.systemKey());
         }
-        Map<ExpenseCategoryKey, ExpenseCategory> categories = new EnumMap<>(ExpenseCategoryKey.class);
         for (FirmStarterSet.Category seeded : FirmStarterSet.EXPENSE_CATEGORIES) {
             LedgerAccount account = saveAccount(firmId, actor, seeded.ledgerCode(), seeded.nameEn(), AccountType.EXPENSE, null);
             ExpenseCategory category = new ExpenseCategory();
@@ -135,7 +126,7 @@ class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
             category.setSystemKey(seeded.key());
             category.setLedgerAccountId(account.getId());
             category.setCreatedBy(actor);
-            categories.put(seeded.key(), ledger.saveCategory(category));
+            ledger.saveCategory(category);
         }
 
         LedgerAccount cashLedger = saveAccount(firmId, actor, FirmStarterSet.CASH_LEDGER_CODE,
@@ -155,7 +146,7 @@ class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
         godown.setCreatedBy(actor);
         godowns.save(godown);
 
-        copyMandi(firmId, actor, mandi, today, categories);
+        standardCopy.addMandi(firmId, actor, mandi, today, true);
 
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("name", firm.getName());
@@ -174,85 +165,6 @@ class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
         firms.touchMembership(firm.firmId(), command.actorUserId(), clock.instant());
         return new ActiveFirmResult(firm.firmId(), firm.publicId(), firm.name(), firm.role());
-    }
-
-    /**
-     * The firm's own copy of the mandi (Data Model 5.8): its settings and every active standard
-     * rule, effective from the go-live date and linked to the standard row it came from.
-     * New firms get the mandi's current standard settings; applied_standard_version records
-     * the last published version, so a later publish shows the "updated standard charges" notice.
-     */
-    private void copyMandi(Long firmId, Long actor, Mandi mandi, LocalDate from,
-                           Map<ExpenseCategoryKey, ExpenseCategory> categories) {
-        FirmMandi firmMandi = new FirmMandi();
-        firmMandi.setFirmId(firmId);
-        firmMandi.setMandiId(mandi.getId());
-        firmMandi.setDefault(true);
-        firmMandi.setAmountWeightBasis(mandi.getAmountWeightBasis());
-        firmMandi.setPartBagMode(mandi.getPartBagMode());
-        firmMandi.setPartBagMinKg(mandi.getPartBagMinKg());
-        firmMandi.setAppliedStandardVersion(mandi.getStandardSettingsVersion());
-        firmMandi.setCreatedBy(actor);
-        Long firmMandiId = settings.saveFirmMandi(firmMandi).getId();
-
-        settings.saveChargeRules(mandis.findActiveChargeRules(mandi.getId()).stream().map(s -> {
-            ChargeRule rule = new ChargeRule();
-            rule.setFirmId(firmId);
-            rule.setFirmMandiId(firmMandiId);
-            rule.setCropId(s.getCropId());
-            rule.setAppliesTo(s.getAppliesTo());
-            rule.setNameEn(s.getNameEn());
-            rule.setNameHi(s.getNameHi());
-            rule.setDescription(s.getDescription());
-            rule.setBasis(s.getBasis());
-            rule.setRate(s.getRate());
-            rule.setTreatment(s.getTreatment());
-            rule.setExpenseCategoryId(s.getExpenseCategoryKey() == null ? null : categories.get(s.getExpenseCategoryKey()).getId());
-            rule.setAutoApply(s.isAutoApply());
-            rule.setSortOrder(s.getSortOrder());
-            rule.setEffectiveFrom(from);
-            rule.setSourceStandardRuleId(s.getId());
-            rule.setCreatedBy(actor);
-            return rule;
-        }).toList());
-
-        settings.saveWeightDeductionRules(mandis.findActiveWeightDeductionRules(mandi.getId()).stream().map(s -> {
-            WeightDeductionRule rule = new WeightDeductionRule();
-            rule.setFirmId(firmId);
-            rule.setFirmMandiId(firmMandiId);
-            rule.setCropId(s.getCropId());
-            rule.setBasis(s.getBasis());
-            rule.setValue(s.getValue());
-            rule.setEffectiveFrom(from);
-            rule.setSourceStandardRuleId(s.getId());
-            rule.setCreatedBy(actor);
-            return rule;
-        }).toList());
-
-        settings.saveRoundingRules(mandis.findActiveRoundingRules(mandi.getId()).stream().map(s -> {
-            RoundingRule rule = new RoundingRule();
-            rule.setFirmId(firmId);
-            rule.setFirmMandiId(firmMandiId);
-            rule.setTarget(s.getTarget());
-            rule.setPrecision(s.getPrecision());
-            rule.setMode(s.getMode());
-            rule.setEffectiveFrom(from);
-            rule.setSourceStandardRuleId(s.getId());
-            rule.setCreatedBy(actor);
-            return rule;
-        }).toList());
-
-        settings.saveMandiCropDefaults(mandis.findActiveCropDefaults(mandi.getId()).stream().map(s -> {
-            MandiCropDefault bagWeight = new MandiCropDefault();
-            bagWeight.setFirmId(firmId);
-            bagWeight.setFirmMandiId(firmMandiId);
-            bagWeight.setCropId(s.getCropId());
-            bagWeight.setBagWeightKg(s.getBagWeightKg());
-            bagWeight.setEffectiveFrom(from);
-            bagWeight.setSourceStandardRuleId(s.getId());
-            bagWeight.setCreatedBy(actor);
-            return bagWeight;
-        }).toList());
     }
 
     private LedgerAccount saveAccount(Long firmId, Long actor, String code, String nameEn, AccountType type,

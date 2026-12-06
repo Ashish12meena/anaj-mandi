@@ -143,8 +143,16 @@ deactivate, reactivate), and the firm's bag weight for any crop. A firm
 cannot hide a system crop (the schema has no per-firm switch); say if that
 is needed.
 
+**Built (6 Dec 2026):** mandis and charges, connected to the Mandis & Charges
+screen: add a supported mandi (its standard rules are copied), make one the
+default, the amount weight and part-bag options, and purchase and sale
+charges, weight deductions, rounding and bag weights added, changed or
+stopped from a date (past bills keep their figures), with history. Owners
+review a published standard update side by side and apply it from a date.
+Staff see the rules but cannot change them.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
-godowns ✓, crops ✓, mandis and charges, users), then farmers, then clients.
+godowns ✓, crops ✓, mandis and charges ✓, users), then farmers, then clients.
 
 **Next for this area**
 

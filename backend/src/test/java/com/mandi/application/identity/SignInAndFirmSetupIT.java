@@ -819,6 +819,263 @@ class SignInAndFirmSetupIT {
         assertThat(code(staff.post("/api/v1/crops", json("nameEn", "Staff crop")))).isEqualTo("OWNER_ONLY");
     }
 
+    // ------------------------------------------------------------------ mandis and charges
+
+    /** The firm's default mandi id, read from the API. */
+    private String defaultMandi(Browser browser) throws Exception {
+        return data(browser.get("/api/v1/firm-mandis"), ".mandis[0].id");
+    }
+
+    private static String plusDays(String isoDate, int days) {
+        return java.time.LocalDate.parse(isoDate).plusDays(days).toString();
+    }
+
+    /** The one rule matching a JsonPath filter, from a rules response. */
+    private static Map<String, Object> rule(MockHttpServletResponse rules, String list, String filter) throws Exception {
+        List<Map<String, Object>> found = JsonPath.read(rules.getContentAsString(), "$.data." + list + "[?(" + filter + ")]");
+        assertThat(found).as(list + " " + filter).hasSize(1);
+        return found.getFirst();
+    }
+
+    @Test
+    void ownerChangesChargesWeightRoundingAndBagWeightsFromADate() throws Exception {
+        String mobile = newMobile();
+        Browser owner = registered(mobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Charges Firm", "mobile", mobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+
+        MockHttpServletResponse mandis = owner.get("/api/v1/firm-mandis");
+        assertThat(mandis.getStatus()).isEqualTo(200);
+        assertThat((List<?>) data(mandis, ".mandis")).hasSize(1);
+        assertThat((Boolean) data(mandis, ".mandis[0].isDefault")).isTrue();
+        assertThat((Boolean) data(mandis, ".mandis[0].standardUpdateAvailable")).isFalse();
+        String mandi = data(mandis, ".mandis[0].id");
+        assertThat((List<String>) data(mandis, ".available[*].id")).doesNotContain(mandi);
+        String base = "/api/v1/firm-mandis/" + mandi;
+
+        // The copy made when the firm was created
+        MockHttpServletResponse start = owner.get(base + "/rules");
+        assertThat(start.getStatus()).isEqualTo(200);
+        String today = data(start, ".today");
+        assertThat((List<Boolean>) data(start, ".charges[*].fromStandard")).isNotEmpty().containsOnly(true);
+        assertThat((List<?>) data(start, ".expenseCategories")).hasSize(10);
+        String weighment = ((List<String>) data(start, ".expenseCategories[?(@.systemKey == 'WEIGHMENT')].id")).getFirst();
+
+        // Add a sale charge: wrong treatment, missing category and a percentage over 100 are refused
+        assertThat(owner.post(base + "/charges", body("appliesTo", "SALE", "nameEn", "Loading", "basis", "PER_QUINTAL",
+                "rate", "3", "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", today)).getStatus()).isEqualTo(422);
+        assertThat(owner.post(base + "/charges", body("appliesTo", "SALE", "nameEn", "Loading", "basis", "PER_QUINTAL",
+                "rate", "3", "treatment", "FIRM_PAYS", "effectiveFrom", today)).getStatus()).isEqualTo(422);
+        assertThat(owner.post(base + "/charges", body("appliesTo", "PURCHASE", "nameEn", "Commission", "basis", "PERCENT",
+                "rate", "120", "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", today)).getStatus()).isEqualTo(422);
+        MockHttpServletResponse added = owner.post(base + "/charges", body("appliesTo", "SALE", "nameEn", " Loading ",
+                "nameHi", "लदाई", "basis", "PER_QUINTAL", "rate", "3.50", "treatment", "FIRM_PAYS",
+                "expenseCategoryId", weighment, "effectiveFrom", today));
+        assertThat(added.getStatus()).isEqualTo(200);
+        Map<String, Object> loading = rule(added, "charges", "@.nameEn == 'Loading'");
+        assertThat(loading.get("rate")).isEqualTo("3.5");
+        assertThat(loading.get("expenseCategoryId")).isEqualTo(weighment);
+        assertThat(loading.get("fromStandard")).isEqualTo(false);
+        assertThat(loading.get("effectiveTo")).isNull();
+
+        // Change the mandi fee from a later date: the old rule ends the day before; the source stays
+        String feeId = (String) rule(start, "charges", "@.nameEn == 'Mandi fee'").get("id");
+        java.sql.Timestamp before = jdbc.queryForObject("SELECT settings_changed_at FROM firms WHERE id = ?", java.sql.Timestamp.class, firmId);
+        clock.advance(Duration.ofSeconds(5));
+        String later = plusDays(today, 10);
+        MockHttpServletResponse changed = putJson(owner, base + "/charges/" + feeId, body("nameEn", "Mandi fee", "nameHi", "मंडी शुल्क",
+                "basis", "PERCENT", "rate", "1.5", "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", later));
+        assertThat(changed.getStatus()).isEqualTo(200);
+        assertThat(rule(changed, "charges", "@.id == '" + feeId + "'").get("effectiveTo")).isEqualTo(plusDays(today, 9));
+        Map<String, Object> newFee = rule(changed, "charges", "@.nameEn == 'Mandi fee' && @.effectiveFrom == '" + later + "'");
+        assertThat(newFee.get("rate")).isEqualTo("1.5");
+        assertThat(newFee.get("fromStandard")).isEqualTo(true);
+        assertThat(jdbc.queryForObject("SELECT settings_changed_at FROM firms WHERE id = ?", java.sql.Timestamp.class, firmId)).isAfter(before);
+
+        // The ended rule cannot change again; the new one cannot be followed before it starts
+        assertThat(code(putJson(owner, base + "/charges/" + feeId, body("nameEn", "Mandi fee", "basis", "PERCENT", "rate", "2",
+                "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", plusDays(today, 20))))).isEqualTo("RULE_ENDED");
+        String newFeeId = (String) newFee.get("id");
+        assertThat(code(putJson(owner, base + "/charges/" + newFeeId, body("nameEn", "Mandi fee", "basis", "PERCENT", "rate", "2",
+                "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", plusDays(today, 5))))).isEqualTo("RULE_DATE_BEFORE_START");
+        // Same start date: the new terms replace the rule (it stays, marked inactive)
+        MockHttpServletResponse replaced = putJson(owner, base + "/charges/" + newFeeId, body("nameEn", "Mandi fee", "basis", "PERCENT",
+                "rate", "1.4", "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", later));
+        assertThat(rule(replaced, "charges", "@.id == '" + newFeeId + "'").get("isActive")).isEqualTo(false);
+        assertThat(rule(replaced, "charges", "@.nameEn == 'Mandi fee' && @.isActive == true && @.effectiveFrom == '" + later + "'")
+                .get("rate")).isEqualTo("1.4");
+
+        // A rule a later change has closed can still be stopped earlier, but not after its last day
+        assertThat(code(owner.post(base + "/charges/" + feeId + "/end", body("from", plusDays(today, 11))))).isEqualTo("RULE_ENDED");
+        MockHttpServletResponse shortened = owner.post(base + "/charges/" + feeId + "/end", body("from", plusDays(today, 5)));
+        assertThat(shortened.getStatus()).isEqualTo(200);
+        assertThat(rule(shortened, "charges", "@.id == '" + feeId + "'").get("effectiveTo")).isEqualTo(plusDays(today, 4));
+
+        // Nothing on or before the lock date
+        jdbc.update("UPDATE firms SET lock_date = ?::date WHERE id = ?", today, firmId);
+        assertThat(code(owner.post(base + "/charges", body("appliesTo", "PURCHASE", "nameEn", "Hamali", "basis", "PER_BAG",
+                "rate", "4", "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", today)))).isEqualTo("RULE_DATE_LOCKED");
+        jdbc.update("UPDATE firms SET lock_date = NULL WHERE id = ?", firmId);
+
+        // Stop the weight deduction from tomorrow: today is its last day
+        String weightId = data(start, ".weightRules[0].id");
+        MockHttpServletResponse stopped = owner.post(base + "/weight-rules/" + weightId + "/end", body("from", plusDays(today, 1)));
+        assertThat(stopped.getStatus()).isEqualTo(200);
+        assertThat(rule(stopped, "weightRules", "@.id == '" + weightId + "'").get("effectiveTo")).isEqualTo(today);
+        MockHttpServletResponse weightAdded = owner.post(base + "/weight-rules", body("cropId", null, "basis", "PER_QUINTAL_KG",
+                "value", "0.25", "effectiveFrom", plusDays(today, 1)));
+        assertThat(rule(weightAdded, "weightRules", "@.basis == 'PER_QUINTAL_KG'").get("value")).isEqualTo("0.25");
+
+        // Rounding: one rule per target on any date
+        String roundingId = data(start, ".roundingRules[0].id");
+        String target = data(start, ".roundingRules[0].target");
+        assertThat(code(owner.post(base + "/rounding-rules", body("target", target, "precision", "0.5", "mode", "DOWN",
+                "effectiveFrom", plusDays(today, 1))))).isEqualTo("RULE_OVERLAP");
+        MockHttpServletResponse rounded = putJson(owner, base + "/rounding-rules/" + roundingId, body("precision", "0.5", "mode", "DOWN",
+                "effectiveFrom", plusDays(today, 1)));
+        assertThat(rounded.getStatus()).isEqualTo(200);
+        assertThat(rule(rounded, "roundingRules", "@.isActive == true && @.effectiveTo == null").get("precision")).isEqualTo("0.5");
+
+        // A crop's bag weight in this mandi: change it, then end it
+        String cropId = data(start, ".bagWeights[0].crop.id");
+        MockHttpServletResponse bag = putJson(owner, base + "/bag-weights/" + cropId, body("bagWeightKg", "52", "effectiveFrom", plusDays(today, 1)));
+        assertThat(bag.getStatus()).isEqualTo(200);
+        assertThat(rule(bag, "bagWeights", "@.effectiveTo == null").get("bagWeightKg")).isEqualTo("52");
+        assertThat(putJson(owner, base + "/bag-weights/" + cropId, body("bagWeightKg", "0", "effectiveFrom", plusDays(today, 2))).getStatus())
+                .isEqualTo(422);
+        MockHttpServletResponse noBag = putJson(owner, base + "/bag-weights/" + cropId, body("bagWeightKg", null, "effectiveFrom", plusDays(today, 3)));
+        assertThat((List<?>) JsonPath.read(noBag.getContentAsString(), "$.data.bagWeights[?(@.effectiveTo == null && @.isActive == true)]")).isEmpty();
+
+        // Part-filled bags and the weight used for the amount
+        assertThat(putJson(owner, base + "/options", body("amountWeightBasis", "GROSS_WEIGHT", "partBagMode", "FROM_KG")).getStatus())
+                .isEqualTo(422);
+        MockHttpServletResponse options = putJson(owner, base + "/options", body("amountWeightBasis", "GROSS_WEIGHT",
+                "partBagMode", "FROM_KG", "partBagMinKg", "12.50"));
+        assertThat(options.getStatus()).isEqualTo(200);
+        assertThat((String) data(options, ".partBagMinKg")).isEqualTo("12.5");
+        assertThat((String) data(options, ".amountWeightBasis")).isEqualTo("GROSS_WEIGHT");
+
+        // Refused changes leave no trace; each accepted one is audited
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type IN "
+                + "('charge_rule', 'weight_deduction_rule', 'rounding_rule', 'mandi_crop_default', 'firm_mandi')", firmId)).isEqualTo(13);
+
+        // Another firm on the same mandi cannot reach this firm's rules
+        String otherMobile = newMobile();
+        Browser other = registered(otherMobile, "mandi@123");
+        other.post("/api/v1/firms", body("name", "Other Charges Firm", "mobile", otherMobile));
+        String otherBase = "/api/v1/firm-mandis/" + defaultMandi(other);
+        assertThat(code(putJson(other, otherBase + "/charges/" + newFeeId, body("nameEn", "Mandi fee", "basis", "PERCENT", "rate", "9",
+                "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", later)))).isEqualTo("RULE_NOT_FOUND");
+    }
+
+    @Test
+    void staffSeeMandiRulesButCannotChangeThem() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Staff Mandi", "mobile", ownerMobile)), ".id");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        jdbc.update("""
+                INSERT INTO firm_memberships (firm_id, user_id, role, status)
+                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
+
+        String base = "/api/v1/firm-mandis/" + defaultMandi(staff);
+        MockHttpServletResponse rules = staff.get(base + "/rules");
+        assertThat((String) data(rules, ".myRole")).isEqualTo("STAFF");
+        String today = data(rules, ".today");
+        assertThat(code(staff.post(base + "/charges", body("appliesTo", "PURCHASE", "nameEn", "Hamali", "basis", "PER_BAG",
+                "rate", "4", "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", today)))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.get(base + "/standard-update"))).isEqualTo("OWNER_ONLY");
+    }
+
+    @Test
+    void ownerAddsAMandiThenAppliesItsStandardUpdateFromADate() throws Exception {
+        // A second mandi with version 1 of its standard settings
+        String name = "IT Rajpura " + UUID.randomUUID().toString().substring(0, 8);
+        Long mandiId = jdbc.queryForObject("""
+                INSERT INTO mandis (name_en, district, state, standard_settings_version, standard_settings_published_at)
+                VALUES (?, 'Patiala', 'Punjab', 1, now()) RETURNING id""", Long.class, name);
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE name_en = 'IT Wheat' AND firm_id IS NULL", Long.class);
+        Long feeId = jdbc.queryForObject("""
+                INSERT INTO standard_charge_rules (mandi_id, applies_to, name_en, basis, rate, treatment, sort_order, changed_in_version)
+                VALUES (?, 'purchase', 'Market fee', 'percent', 1, 'deduct_from_farmer', 1, 1) RETURNING id""", Long.class, mandiId);
+        Long bagId = jdbc.queryForObject("""
+                INSERT INTO standard_charge_rules (mandi_id, applies_to, name_en, basis, rate, treatment, sort_order, changed_in_version)
+                VALUES (?, 'purchase', 'Bag charge', 'per_bag', 2, 'deduct_from_farmer', 2, 1) RETURNING id""", Long.class, mandiId);
+        jdbc.update("""
+                INSERT INTO standard_rounding_rules (mandi_id, target, precision, mode, changed_in_version)
+                VALUES (?, 'net_weight', 1, 'half_down', 1)""", mandiId);
+        Long wheatId = jdbc.queryForObject("""
+                INSERT INTO standard_crop_defaults (mandi_id, crop_id, bag_weight_kg, changed_in_version)
+                VALUES (?, ?, 50, 1) RETURNING id""", Long.class, mandiId, cropId);
+        String mandi = jdbc.queryForObject("SELECT public_id::text FROM mandis WHERE id = ?", String.class, mandiId);
+
+        String mobile = newMobile();
+        Browser owner = registered(mobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Two Mandis", "mobile", mobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+
+        assertThat((List<String>) data(owner.get("/api/v1/firm-mandis"), ".available[*].id")).contains(mandi);
+        MockHttpServletResponse added = owner.post("/api/v1/firm-mandis", body("mandiId", mandi));
+        assertThat(added.getStatus()).isEqualTo(201);
+        assertThat((Boolean) data(added, ".isDefault")).isFalse();
+        assertThat((Boolean) data(added, ".standardUpdateAvailable")).isFalse();
+        assertThat(code(owner.post("/api/v1/firm-mandis", body("mandiId", mandi)))).isEqualTo("MANDI_ALREADY_ADDED");
+
+        String base = "/api/v1/firm-mandis/" + mandi;
+        MockHttpServletResponse rules = owner.get(base + "/rules");
+        String today = data(rules, ".today");
+        assertThat((List<String>) data(rules, ".charges[*].nameEn")).containsExactly("Market fee", "Bag charge");
+        assertThat((List<String>) data(rules, ".charges[*].effectiveFrom")).containsOnly(today);
+
+        MockHttpServletResponse madeDefault = putJson(owner, base + "/default", "{}");
+        assertThat((Boolean) data(madeDefault, ".isDefault")).isTrue();
+        assertThat((String) data(owner.get("/api/v1/firm-mandis"), ".mandis[0].id")).isEqualTo(mandi);
+        assertThat(count("SELECT count(*) FROM firm_mandis WHERE firm_id = ? AND is_default", firmId)).isEqualTo(1);
+
+        // The platform publishes version 2: fee 1 -> 1.25, bag charge removed, a new sale charge, bag weight 50 -> 52
+        jdbc.update("UPDATE standard_charge_rules SET rate = 1.25, changed_in_version = 2 WHERE id = ?", feeId);
+        jdbc.update("UPDATE standard_charge_rules SET is_active = false, changed_in_version = 2 WHERE id = ?", bagId);
+        jdbc.update("""
+                INSERT INTO standard_charge_rules (mandi_id, applies_to, name_en, basis, rate, treatment, sort_order, changed_in_version)
+                VALUES (?, 'sale', 'Cess', 'fixed', 100, 'other_party', 3, 2)""", mandiId);
+        jdbc.update("UPDATE standard_crop_defaults SET bag_weight_kg = 52, changed_in_version = 2 WHERE id = ?", wheatId);
+        jdbc.update("UPDATE mandis SET standard_settings_version = 2, standard_settings_published_at = now() WHERE id = ?", mandiId);
+
+        MockHttpServletResponse listed = owner.get("/api/v1/firm-mandis");
+        assertThat((Boolean) data(listed, ".mandis[0].standardUpdateAvailable")).isTrue();
+        assertThat((Object) data(listed, ".mandis[0].standardPublishedAt")).isNotNull();
+
+        MockHttpServletResponse preview = owner.get(base + "/standard-update");
+        assertThat(preview.getStatus()).isEqualTo(200);
+        assertThat((Integer) data(preview, ".version")).isEqualTo(2);
+        assertThat((Integer) data(preview, ".appliedVersion")).isEqualTo(1);
+        assertThat((List<?>) data(preview, ".charges")).hasSize(3);
+        assertThat((List<String>) data(preview, ".charges[?(@.current.nameEn == 'Market fee')].standard.rate")).containsExactly("1.25");
+        assertThat((List<String>) data(preview, ".charges[?(@.standard.nameEn == 'Cess')].standard.treatment")).containsExactly("OTHER_PARTY");
+        assertThat((List<String>) data(preview, ".bagWeights[*].standard.bagWeightKg")).containsExactly("52");
+        assertThat((List<?>) data(preview, ".roundingRules")).isEmpty();
+
+        String from = plusDays(today, 2);
+        jdbc.update("UPDATE firms SET lock_date = ?::date WHERE id = ?", today, firmId);
+        assertThat(code(owner.post(base + "/standard-update", body("effectiveFrom", today)))).isEqualTo("RULE_DATE_LOCKED");
+        MockHttpServletResponse applied = owner.post(base + "/standard-update", body("effectiveFrom", from));
+        assertThat(applied.getStatus()).isEqualTo(200);
+        String dayBefore = plusDays(today, 1);
+        assertThat(rule(applied, "charges", "@.nameEn == 'Market fee' && @.rate == '1'").get("effectiveTo")).isEqualTo(dayBefore);
+        assertThat(rule(applied, "charges", "@.nameEn == 'Market fee' && @.rate == '1.25'").get("effectiveFrom")).isEqualTo(from);
+        assertThat(rule(applied, "charges", "@.nameEn == 'Bag charge'").get("effectiveTo")).isEqualTo(dayBefore);
+        assertThat(rule(applied, "charges", "@.nameEn == 'Cess'").get("appliesTo")).isEqualTo("SALE");
+        assertThat(rule(applied, "bagWeights", "@.effectiveTo == null").get("bagWeightKg")).isEqualTo("52");
+        assertThat(rule(applied, "roundingRules", "@.effectiveTo == null").get("effectiveFrom")).isEqualTo(today);   // unchanged
+
+        assertThat((Boolean) data(owner.get("/api/v1/firm-mandis"), ".mandis[0].standardUpdateAvailable")).isFalse();
+        assertThat(code(owner.post(base + "/standard-update", body("effectiveFrom", from)))).isEqualTo("NO_STANDARD_UPDATE");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND action = 'apply_standard'", firmId)).isEqualTo(1);
+        jdbc.update("UPDATE firms SET lock_date = NULL WHERE id = ?", firmId);
+    }
+
     private int count(String sql, Object... args) {
         Integer n = jdbc.queryForObject(sql, Integer.class, args);
         return n == null ? 0 : n;

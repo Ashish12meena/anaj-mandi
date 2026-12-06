@@ -59,9 +59,13 @@ frontend/
     │   ├── financial-overview/ FinancialOverviewPage (position as of a date)
     │   ├── settings/          FirmSettingsPage, MandiChargesPage, CropsPage, UsersPage,
     │   │                      OpeningBalancesPage, LockDatePage, AuditLogPage;
-    │   │                      components/ChargeRuleDialog, AddOpeningDialog; rateText.ts;
+    │   │                      components/ChargeRuleDialog, MandiRuleDialogs (weight, rounding,
+    │   │                      bag weight, stop, add mandi, standard update), AddOpeningDialog;
+    │   │                      rateText.ts: rate, weight and category texts;
     │   │                      firmSettings.ts: useFirmSettings() and saving, backend or demo;
-    │   │                      crops.ts: useCrops() and its actions (+ test)
+    │   │                      crops.ts: useCrops() and its actions (+ test);
+    │   │                      mandis.ts: useFirmMandis(), useMandiRules(), useStandardUpdate()
+    │   │                      and mandisApi, backend or demo
     │   ├── account/           AccountPage (/account, "My account" in the name menu): profile card,
     │   │                      personal details (name + optional contact), screen language, firms
     │   ├── admin/             Platform admin (/admin/*, PRD 4.8): own sign-in and frame.

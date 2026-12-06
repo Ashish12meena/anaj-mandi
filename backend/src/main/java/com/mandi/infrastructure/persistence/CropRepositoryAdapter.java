@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -82,6 +83,11 @@ class CropRepositoryAdapter implements CropRepositoryPort {
     public void deleteBagWeight(FirmCropDefault bagWeight) {
         bagWeights.delete(bagWeight);
         bagWeights.flush();
+    }
+
+    @Override
+    public List<Crop> findAllById(Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : crops.findAllById(ids);
     }
 
     @Override

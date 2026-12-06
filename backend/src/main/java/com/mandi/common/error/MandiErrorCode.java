@@ -52,7 +52,20 @@ public enum MandiErrorCode implements ErrorCode {
     CROP_IS_SYSTEM("CROP_IS_SYSTEM", 409, ErrorCategory.BUSINESS, "System crops are managed by the platform. You can set your bag weight for them."),
     CROP_HAS_STOCK("CROP_HAS_STOCK", 409, ErrorCategory.BUSINESS, "This crop is still in stock. Sell or adjust it first."),
     STOCK_RECEIPT_MODE_IN_USE("STOCK_RECEIPT_MODE_IN_USE", 409, ErrorCategory.BUSINESS,
-            "Some purchases are still waiting for their stock to be received. Receive them before changing this setting.");
+            "Some purchases are still waiting for their stock to be received. Receive them before changing this setting."),
+
+    // ---- mandi settings: charges, weight, rounding, bag weights (PRD 5.3-5.8) -----
+    MANDI_ALREADY_ADDED("MANDI_ALREADY_ADDED", 409, ErrorCategory.BUSINESS, "This mandi is already added to the firm."),
+    RULE_NOT_FOUND("RULE_NOT_FOUND", 404, ErrorCategory.CLIENT, "Rule not found."),
+    RULE_ENDED("RULE_ENDED", 409, ErrorCategory.BUSINESS, "This rule has already ended. Change the rule that follows it instead."),
+    RULE_DATE_LOCKED("RULE_DATE_LOCKED", 409, ErrorCategory.BUSINESS,
+            "The books are locked up to this date. Choose a date after the lock date."),
+    RULE_DATE_BEFORE_START("RULE_DATE_BEFORE_START", 409, ErrorCategory.BUSINESS,
+            "This date is before the current rule starts. Choose its start date or a later date."),
+    RULE_OVERLAP("RULE_OVERLAP", 409, ErrorCategory.BUSINESS,
+            "Another rule already covers these dates. Change that rule instead."),
+    EXPENSE_CATEGORY_NOT_FOUND("EXPENSE_CATEGORY_NOT_FOUND", 404, ErrorCategory.CLIENT, "Expense category not found."),
+    NO_STANDARD_UPDATE("NO_STANDARD_UPDATE", 409, ErrorCategory.BUSINESS, "There is no new standard update for this mandi.");
 
     private final String code;
     private final int httpStatus;

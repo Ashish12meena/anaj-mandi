@@ -5,7 +5,8 @@ import { apiGet, apiSend } from '@/services/api/client'
 import type { Role } from '@/features/auth/session'
 import { normaliseMobile } from '@/utils/mobile'
 import { demoActiveGodowns, demoSetDefaultGodown } from '@/features/stock/godowns'
-import { currentUser, FINANCIAL_YEAR, firms as demoFirms, mandis as demoMandis } from '@/mocks/data'
+import { demoMandiOptions, demoSetDefaultMandi } from './mandis'
+import { currentUser, FINANCIAL_YEAR, firms as demoFirms } from '@/mocks/data'
 import { firmProfile } from '@/mocks/settings'
 
 /**
@@ -82,6 +83,11 @@ export const firmSettingsApi = {
   async updatePreferences(firmId: string, input: FirmPreferencesInput): Promise<FirmSettings> {
     const saved = await source.updatePreferences(firmId, input)
     queryClient.setQueryData(key(firmId), saved)
+    // The default mandi and the lock date show on the Mandis & Charges screen too.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['firm-mandis', firmId] }),
+      queryClient.invalidateQueries({ queryKey: ['mandi-rules', firmId] }),
+    ])
     return saved
   },
 }
@@ -151,10 +157,10 @@ const DEMO_PLACES: Record<string, Pick<FirmSettings, 'address' | 'city' | 'distr
 
 const demoStore = new Map<string, FirmSettings>()
 
-/** Godowns live in the demo godown store (features/stock/godowns), so both screens agree. */
+/** Godowns and mandis live in their own demo stores (stock/godowns, settings/mandis), so the screens agree. */
 function demoSettings(firmId: string): FirmSettings {
   const saved = demoStore.get(firmId)
-  if (saved) return { ...saved, godowns: demoActiveGodowns(firmId) }
+  if (saved) return { ...saved, godowns: demoActiveGodowns(firmId), mandis: demoMandiOptions(firmId) }
   const firm = demoFirms.find((f) => f.id === firmId) ?? demoFirms[0]
   return {
     id: firm.id, name: firm.name, ownerName: firmProfile.ownerName, mobile: normaliseMobile(firm.mobile),
@@ -163,7 +169,7 @@ function demoSettings(firmId: string): FirmSettings {
     businessInfo: firm.businessInfo, stockReceiptMode: firm.stockReceiptMode, defaultBillLanguage: firm.defaultBillLanguage,
     goLiveDate: firm.goLiveDate, fyStartMonth: 4, lockDate: firm.lockDate, myRole: currentUser.role,
     godowns: demoActiveGodowns(firmId),
-    mandis: demoMandis.map((m, i) => ({ id: m.id, name_en: m.name_en, name_hi: m.name_hi ?? null, isDefault: i === 0 })),
+    mandis: demoMandiOptions(firmId),
     financialYear: FINANCIAL_YEAR,
     numbering: firmProfile.numbering.map((n) => ({
       doc: n.doc, prefix: n.prefix, next: `${n.prefix}/${FINANCIAL_YEAR}/${String(n.next).padStart(4, '0')}`,
@@ -180,13 +186,8 @@ const demo: Source = {
   },
   updatePreferences: async (firmId, p) => {
     demoSetDefaultGodown(firmId, p.defaultGodownId)
-    const current = demoSettings(firmId)
-    const next: FirmSettings = {
-      ...current,
-      stockReceiptMode: p.stockReceiptMode,
-      defaultBillLanguage: p.defaultBillLanguage,
-      mandis: current.mandis.map((m) => ({ ...m, isDefault: m.id === p.defaultMandiId })),
-    }
+    demoSetDefaultMandi(firmId, p.defaultMandiId)
+    const next: FirmSettings = { ...demoSettings(firmId), stockReceiptMode: p.stockReceiptMode, defaultBillLanguage: p.defaultBillLanguage }
     demoStore.set(firmId, next)
     return demoSettings(firmId)
   },

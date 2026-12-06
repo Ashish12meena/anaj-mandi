@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence.jpa;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,4 +18,8 @@ public interface MandiQueryRepository extends Repository<Mandi, Long> {
 
     Optional<Mandi> findFirstByIsAppDefaultTrueAndIsActiveTrue();
 
+
+    Optional<Mandi> findByPublicId(UUID publicId);
+
+    List<Mandi> findByIdIn(Collection<Long> ids);
 }

@@ -10,4 +10,6 @@ import com.mandi.domain.entity.masters.StandardRoundingRule;
 public interface StandardRoundingRuleQueryRepository extends Repository<StandardRoundingRule, Long> {
 
     List<StandardRoundingRule> findByMandiIdAndIsActiveTrueOrderByIdAsc(Long mandiId);
+
+    List<StandardRoundingRule> findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(Long mandiId, Integer version);
 }

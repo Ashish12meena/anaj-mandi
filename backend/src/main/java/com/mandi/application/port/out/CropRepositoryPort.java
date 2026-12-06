@@ -1,5 +1,6 @@
 package com.mandi.application.port.out;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +33,9 @@ public interface CropRepositoryPort {
     FirmCropDefault saveBagWeight(FirmCropDefault bagWeight);
 
     void deleteBagWeight(FirmCropDefault bagWeight);
+
+    /** Crops by id, active or not: names for rules that point at them. */
+    List<Crop> findAllById(Collection<Long> ids);
 
     /** Any godown of the firm holds this crop. */
     boolean inStock(long firmId, long cropId);

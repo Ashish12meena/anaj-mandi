@@ -10,4 +10,6 @@ import com.mandi.domain.entity.masters.StandardWeightDeductionRule;
 public interface StandardWeightDeductionRuleQueryRepository extends Repository<StandardWeightDeductionRule, Long> {
 
     List<StandardWeightDeductionRule> findByMandiIdAndIsActiveTrueOrderByIdAsc(Long mandiId);
+
+    List<StandardWeightDeductionRule> findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(Long mandiId, Integer version);
 }

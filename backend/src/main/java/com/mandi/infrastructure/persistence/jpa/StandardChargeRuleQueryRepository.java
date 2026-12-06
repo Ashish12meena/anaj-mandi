@@ -10,4 +10,6 @@ import com.mandi.domain.entity.masters.StandardChargeRule;
 public interface StandardChargeRuleQueryRepository extends Repository<StandardChargeRule, Long> {
 
     List<StandardChargeRule> findByMandiIdAndIsActiveTrueOrderBySortOrderAscIdAsc(Long mandiId);
+
+    List<StandardChargeRule> findByMandiIdAndChangedInVersionGreaterThanOrderBySortOrderAscIdAsc(Long mandiId, Integer version);
 }

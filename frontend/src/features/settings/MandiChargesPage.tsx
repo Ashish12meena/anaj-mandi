@@ -1,206 +1,439 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { BellRing, MapPin, Pencil, Plus } from 'lucide-react'
+import { BellRing, Loader2, MapPin, Pencil, Plus, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
-import { Dialog } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/input'
+import { Field } from '@/components/forms/field'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
+import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
-import { formatDate, formatNumber } from '@/utils/format'
+import { errorText } from '@/services/api/errorText'
+import { formatDate } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops, mandis, TODAY } from '@/mocks/data'
-import { bagWeights, chargeVersions, firmMandis, weightRules, type RuleVersion } from '@/mocks/settings'
-import { ChargeRuleDialog } from './components/ChargeRuleDialog'
+import { ChargeRuleDialog, type ChargeEditing } from './components/ChargeRuleDialog'
+import {
+  AddMandiDialog, BagWeightDialog, EndRuleDialog, RoundingRuleDialog, StandardUpdateDialog, WeightRuleDialog, type Stopping,
+} from './components/MandiRuleDialogs'
 import { PartBagSetting } from './components/PartBagSetting'
-import { rateText } from './rateText'
+import {
+  firstOpenDate, isCurrent, mandisApi, useFirmMandis, useMandiRules,
+  type AmountWeightBasis, type AppliesTo, type BagWeightRule, type ChargeRule, type CropRef, type FirmMandi, type MandiRules, type RoundingRule, type WeightRule,
+} from './mandis'
+import { categoryName, rateText, weightText } from './rateText'
 
 const TABS = ['purchase', 'sale', 'weight', 'rounding', 'bags'] as const
 
+type Editing =
+  | { kind: 'charge'; value: ChargeEditing }
+  | { kind: 'weight'; rule: WeightRule | null }
+  | { kind: 'rounding'; rule: RoundingRule | null }
+  | { kind: 'bag'; rule: BagWeightRule | null }
+
 /**
- * Mandis and charges - guideline 8.20, PRD 5. Settings belong to firm + mandi. A rate change never
- * edits the old rule: it is closed on a date and a new one starts, so past bills keep their figures.
- * Updated platform standard charges are only a notice; applying them is explicit and dated.
+ * Mandis and charges - guideline 8.20, PRD 5. Settings belong to firm + mandi. A change never
+ * edits a rule: it ends the day before the new date and a new rule starts, so past bills keep
+ * their figures. Updated platform standard charges are only a notice; applying them is explicit
+ * and dated. Everyone sees the rules; only an owner changes them.
  */
 export function MandiChargesPage() {
   const { t, i18n } = useTranslation()
+  const { firm } = useFirm()
   const [params, setParams] = useSearchParams()
-  const mandiId = firmMandis.some((m) => m.mandiId === params.get('mandi')) ? params.get('mandi')! : firmMandis.find((m) => m.isDefault)!.mandiId
+  const list = useFirmMandis(firm.id)
+  const mandis = list.data?.mandis ?? []
+  const selected = mandis.find((m) => m.id === params.get('mandi')) ?? mandis.find((m) => m.isDefault) ?? mandis[0]
   const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab')! : 'purchase'
-  const fm = firmMandis.find((m) => m.mandiId === mandiId)!
+  const rules = useMandiRules(firm.id, selected?.id)
+  const isOwner = list.data?.myRole === 'owner'
   const [history, setHistory] = useState(false)
-  const [editing, setEditing] = useState<{ rule: RuleVersion | null; appliesTo: 'purchase' | 'sale' } | null>(null)
+  const [editing, setEditing] = useState<Editing | null>(null)
+  const [stopping, setStopping] = useState<Stopping | null>(null)
+  const [adding, setAdding] = useState(false)
   const [reviewing, setReviewing] = useState(false)
-  const [applyFrom, setApplyFrom] = useState(TODAY)
-  const go = (next: Record<string, string>) => setParams({ mandi: mandiId, tab, ...next }, { replace: true })
-  const cropName = (id: string | null) => (id ? pickName(crops.find((c) => c.id === id)!, i18n.language) : t('mandis.allCrops'))
-  const period = (from: string, to: string | null) => (to ? t('mandis.period', { from: formatDate(from), to: formatDate(to) }) : t('mandis.from', { from: formatDate(from) }))
+  const [busy, setBusy] = useState<string | null>(null)
+  const go = (next: Record<string, string>) => setParams({ ...(selected ? { mandi: selected.id } : {}), tab, ...next }, { replace: true })
 
-  const rulesTable = (appliesTo: 'purchase' | 'sale') => {
-    const rows = chargeVersions.filter((r) => r.appliesTo === appliesTo && (history || !r.to))
-    return (
-      <Panel>
-        <PanelHeader
-          title={t(`mandis.tabs.${appliesTo}`)}
-          description={t('mandis.rulesNote')}
-          actions={
-            <>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={history} onChange={(e) => setHistory(e.target.checked)} />{t('mandis.showHistory')}
-              </label>
-              <Button size="sm" onClick={() => setEditing({ rule: null, appliesTo })}><Plus aria-hidden="true" />{t('mandis.addCharge')}</Button>
-            </>
-          }
-        />
-        <Table>
-          <THead><Tr>
-            <Th>{t('mandis.columns.name')}</Th><Th>{t('mandis.columns.crop')}</Th><Th>{t('mandis.columns.rate')}</Th><Th>{t('mandis.columns.treatment')}</Th>
-            <Th>{t('mandis.columns.auto')}</Th><Th>{t('mandis.columns.category')}</Th><Th>{t('mandis.columns.effective')}</Th><Th><span className="sr-only">{t('common.actions')}</span></Th>
-          </Tr></THead>
-          <TBody>
-            {rows.map((r) => (
-              <Tr key={r.id} className={cn(r.to && '[&_td]:text-ink-secondary')}>
-                <Td primary className="font-medium">{r.nameEn}{r.nameHi && <span className="block text-xs font-normal text-ink-secondary">{r.nameHi}</span>}</Td>
-                <Td>{cropName(r.crop)}</Td>
-                <Td className="tabular whitespace-nowrap">{rateText(r, t)}</Td>
-                <Td>{t(`reports.treatments.${r.treatment}`)}</Td>
-                <Td>{r.autoApply ? <Badge tone="primary">{t('mandis.autoYes')}</Badge> : <Badge tone="neutral">{t('mandis.autoNo')}</Badge>}</Td>
-                <Td>{r.expenseCategory ? t(`expenseCategory.${r.expenseCategory}`) : '–'}</Td>
-                <Td className="whitespace-nowrap">{period(r.from, r.to)}{r.to && <Badge tone="neutral" className="ml-2">{t('mandis.closed')}</Badge>}</Td>
-                <Td actions className="text-right">
-                  {!r.to && <Button size="sm" variant="ghost" onClick={() => setEditing({ rule: r, appliesTo })}><Pencil aria-hidden="true" />{t('mandis.changeRate')}</Button>}
-                </Td>
-              </Tr>
-            ))}
-          </TBody>
-        </Table>
-      </Panel>
-    )
+  const makeDefault = async (m: FirmMandi) => {
+    setBusy(m.id)
+    try {
+      await mandisApi.setDefault(firm.id, m.id)
+      toast.success(t('mandis.madeDefault', { name: pickName(m, i18n.language) }))
+    } catch (error) {
+      toast.error(errorText(t, error))
+    } finally {
+      setBusy(null)
+    }
   }
 
   return (
     <div className="space-y-6">
       <PageHeader title={t('mandis.title')} description={t('mandis.description')} />
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {firmMandis.map((m) => {
-          const mandi = mandis.find((x) => x.id === m.mandiId)!
-          return (
-            <button key={m.mandiId} type="button" aria-pressed={m.mandiId === mandiId} onClick={() => setParams({ mandi: m.mandiId }, { replace: true })}
-              className={cn('rounded-lg border bg-surface p-4 text-left hover:border-primary/50', m.mandiId === mandiId ? 'border-primary ring-1 ring-primary' : 'border-line')}>
-              <span className="flex items-center justify-between gap-2">
-                <span className="text-base font-semibold text-ink">{pickName(mandi, i18n.language)}</span>
-                <span className="flex gap-1">
-                  {m.isDefault && <Badge tone="primary">{t('mandis.default')}</Badge>}
-                  {m.standardUpdate && <Badge tone="warning">{t('mandis.updateBadge')}</Badge>}
-                </span>
-              </span>
-              <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-secondary"><MapPin className="size-4" aria-hidden="true" />{m.district}, {m.state}</span>
-              <span className="mt-1 block text-xs text-ink-secondary">{t('mandis.addedOn', { date: formatDate(m.addedOn) })}</span>
-            </button>
-          )
-        })}
-        <div className="flex items-center rounded-lg border border-dashed border-line p-4 text-sm text-ink-secondary">{t('mandis.addMandiNote')}</div>
-      </div>
+      {list.isPending && <Spinner />}
+      {list.isError && <Retry error={list.error} onRetry={() => void list.refetch()} />}
 
-      {fm.standardUpdate && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning-ink">
-          <span className="flex items-start gap-2"><BellRing className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {t('mandis.updateNotice', { date: formatDate(fm.standardUpdate.publishedOn) })}</span>
-          <Button size="sm" variant="secondary" onClick={() => setReviewing(true)}>{t('mandis.review')}</Button>
+      {list.data && (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {mandis.map((m) => (
+            <div key={m.id} className={cn('flex flex-col rounded-lg border bg-surface', m.id === selected?.id ? 'border-primary ring-1 ring-primary' : 'border-line')}>
+              <button type="button" aria-pressed={m.id === selected?.id} onClick={() => setParams({ mandi: m.id, tab }, { replace: true })}
+                className="flex-1 rounded-lg p-4 text-left hover:bg-surface-muted/50">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-base font-semibold text-ink">{pickName(m, i18n.language)}</span>
+                  <span className="flex gap-1">
+                    {m.isDefault && <Badge tone="primary">{t('mandis.default')}</Badge>}
+                    {m.standardUpdateAt !== null && <Badge tone="warning">{t('mandis.updateBadge')}</Badge>}
+                  </span>
+                </span>
+                {(m.district || m.state) && (
+                  <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-secondary">
+                    <MapPin className="size-4" aria-hidden="true" />{[m.city !== m.district ? m.city : '', m.district, m.state].filter(Boolean).join(', ')}
+                  </span>
+                )}
+                <span className="mt-1 block text-xs text-ink-secondary">{t('mandis.addedOn', { date: formatDate(m.addedOn) })}</span>
+              </button>
+              {isOwner && !m.isDefault && (
+                <div className="border-t border-line px-4 py-2">
+                  <Button size="sm" variant="ghost" loading={busy === m.id} onClick={() => void makeDefault(m)}>
+                    <Star aria-hidden="true" />{t('mandis.makeDefault')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+          <div className="flex flex-col items-start justify-center gap-3 rounded-lg border border-dashed border-line p-4 text-sm text-ink-secondary">
+            <span>{t('mandis.addMandiNote')}</span>
+            {isOwner && list.data.available.length > 0 && (
+              <Button size="sm" variant="secondary" onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('mandis.addMandi')}</Button>
+            )}
+          </div>
         </div>
       )}
 
-      <Tabs value={tab} onValueChange={(v) => go({ tab: v })}>
-        <TabsList>{TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`mandis.tabs.${k}`)}</TabsTrigger>)}</TabsList>
-        <TabsContent value="purchase">{rulesTable('purchase')}</TabsContent>
-        <TabsContent value="sale">{rulesTable('sale')}</TabsContent>
-        <TabsContent value="weight">
-          <Panel>
-            <PanelHeader title={t('mandis.tabs.weight')} description={t('mandis.weightNote')} actions={<Button size="sm" variant="secondary" onClick={() => toast(t('common.notSaved'))}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
-            <Table>
-              <THead><Tr><Th>{t('mandis.columns.crop')}</Th><Th>{t('mandis.columns.basis')}</Th><Th>{t('mandis.columns.value')}</Th><Th>{t('mandis.columns.effective')}</Th></Tr></THead>
-              <TBody>
-                {weightRules.map((w) => (
-                  <Tr key={w.id} className={cn(w.to && '[&_td]:text-ink-secondary')}>
-                    <Td primary>{cropName(w.crop)}</Td>
-                    <Td>{t(`mandis.weightBasis.${w.basis}`)}</Td>
-                    <Td className="tabular">{w.basis === 'percent' ? `${w.value}%` : `${w.value} ${t('common.kg')}`}</Td>
-                    <Td className="whitespace-nowrap">{period(w.from, w.to)}{w.to && <Badge tone="neutral" className="ml-2">{t('mandis.closed')}</Badge>}</Td>
-                  </Tr>
-                ))}
-              </TBody>
-            </Table>
-          </Panel>
-        </TabsContent>
-        <TabsContent value="rounding">
-          <Panel>
-            <PanelHeader title={t('mandis.tabs.rounding')} actions={<Button size="sm" variant="secondary" onClick={() => toast(t('common.notSaved'))}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
-            <PanelBody className="space-y-3 text-sm">
-              <p>{t('mandis.roundingNone')}</p>
-              <p className="text-ink-secondary">{t('mandis.roundingExample')}</p>
-            </PanelBody>
-          </Panel>
-        </TabsContent>
-        <TabsContent value="bags">
-          <Panel>
-            <PanelHeader title={t('mandis.tabs.bags')} description={t('mandis.bagsNote')} />
-            <Table>
-              <THead><Tr><Th>{t('mandis.columns.crop')}</Th><Th numeric>{t('mandis.columns.bagWeight')}</Th><Th>{t('mandis.columns.source')}</Th></Tr></THead>
-              <TBody>
-                {bagWeights.map((b) => (
-                  <Tr key={b.cropId}>
-                    <Td primary>{cropName(b.cropId)}</Td>
-                    <Td numeric>{formatNumber(b.kg, 1)} {t('common.kg')}</Td>
-                    <Td>{t(`mandis.bagSource.${b.source}`)}</Td>
-                  </Tr>
-                ))}
-              </TBody>
-            </Table>
-          </Panel>
-          <div className="mt-6">
-            <PartBagSetting key={mandiId} initial={fm.partBag} />
-          </div>
-        </TabsContent>
-      </Tabs>
+      {selected && selected.standardUpdateAt !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning-ink">
+          <span className="flex items-start gap-2"><BellRing className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            {t('mandis.updateNotice', { date: selected.standardUpdateAt ? formatDate(selected.standardUpdateAt.slice(0, 10)) : '' })}
+            {!isOwner && ` ${t('mandis.updateOwnerOnly')}`}</span>
+          {isOwner && rules.data && <Button size="sm" variant="secondary" onClick={() => setReviewing(true)}>{t('mandis.review')}</Button>}
+        </div>
+      )}
 
-      <ChargeRuleDialog key={editing ? `${editing.appliesTo}-${editing.rule?.id ?? 'new'}` : 'closed'} editing={editing} onClose={() => setEditing(null)} />
+      {selected && rules.isPending && <Spinner />}
+      {rules.isError && <Retry error={rules.error} onRetry={() => void rules.refetch()} />}
 
-      <Dialog
-        open={reviewing}
-        onOpenChange={setReviewing}
-        title={t('mandis.reviewTitle')}
-        description={t('mandis.reviewBody')}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setReviewing(false)}>{t('mandis.notNow')}</Button>
-            <Button onClick={() => { setReviewing(false); toast(t('common.notSaved')) }}>{t('mandis.applyFrom', { date: formatDate(applyFrom) })}</Button>
-          </>
-        }
-      >
-        {fm.standardUpdate && (
-          <div className="space-y-4">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-xs text-ink-secondary"><th className="py-1">{t('mandis.columns.name')}</th><th>{t('mandis.yours')}</th><th>{t('mandis.standard')}</th></tr></thead>
-              <tbody className="divide-y divide-line">
-                {fm.standardUpdate.changes.map((c) => (
-                  <tr key={c.charge}><td className="py-2 font-medium">{c.charge}</td><td>{c.current}</td><td className="font-medium text-primary">{c.standard}</td></tr>
-                ))}
-              </tbody>
-            </table>
-            <Field label={t('mandis.applyDate')} helper={t('mandis.applyDateHelper')}>
-              <Input type="date" value={applyFrom} min={TODAY} onChange={(e) => setApplyFrom(e.target.value)} />
-            </Field>
-          </div>
-        )}
-      </Dialog>
+      {selected && rules.data && (
+        <>
+          <Tabs value={tab} onValueChange={(v) => go({ tab: v })}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <TabsList>{TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`mandis.tabs.${k}`)}</TabsTrigger>)}</TabsList>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={history} onChange={(e) => setHistory(e.target.checked)} />
+                {t('mandis.showHistory')}
+              </label>
+            </div>
+            {(['purchase', 'sale'] as AppliesTo[]).map((appliesTo) => (
+              <TabsContent key={appliesTo} value={appliesTo}>
+                <ChargesTable rules={rules.data} appliesTo={appliesTo} history={history} isOwner={isOwner}
+                  onAdd={() => setEditing({ kind: 'charge', value: { rule: null, appliesTo } })}
+                  onChange={(rule) => setEditing({ kind: 'charge', value: { rule, appliesTo } })}
+                  onStop={(r) => setStopping({ kind: 'charge', id: r.id, name: r.nameEn, from: r.from, to: r.to })} />
+              </TabsContent>
+            ))}
+            <TabsContent value="weight">
+              <WeightTable rules={rules.data} history={history} isOwner={isOwner}
+                onAdd={() => setEditing({ kind: 'weight', rule: null })}
+                onChange={(rule) => setEditing({ kind: 'weight', rule })}
+                onStop={(r, name) => setStopping({ kind: 'weight', id: r.id, name, from: r.from, to: r.to })} />
+            </TabsContent>
+            <TabsContent value="rounding">
+              <RoundingTable rules={rules.data} history={history} isOwner={isOwner}
+                onAdd={() => setEditing({ kind: 'rounding', rule: null })}
+                onChange={(rule) => setEditing({ kind: 'rounding', rule })}
+                onStop={(r) => setStopping({ kind: 'rounding', id: r.id, name: t(`mandis.targets.${r.target}`), from: r.from, to: r.to })} />
+            </TabsContent>
+            <TabsContent value="bags">
+              <BagTable rules={rules.data} history={history} isOwner={isOwner}
+                onAdd={() => setEditing({ kind: 'bag', rule: null })}
+                onChange={(rule) => setEditing({ kind: 'bag', rule })} />
+              <div className="mt-6 space-y-6">
+                <AmountBasisSetting key={`basis-${selected.id}`} firmId={firm.id} mandi={selected} readOnly={!isOwner} />
+                <PartBagSetting key={`bag-${selected.id}`} initial={selected.partBag} readOnly={!isOwner}
+                  onSave={(partBag) => mandisApi.setOptions(firm.id, selected.id, { amountWeightBasis: selected.amountWeightBasis, partBag })} />
+              </div>
+            </TabsContent>
+          </Tabs>
+
+          <ChargeRuleDialog firmId={firm.id} rules={rules.data} editing={editing?.kind === 'charge' ? editing.value : null} onClose={() => setEditing(null)} />
+          <RuleDialogs firmId={firm.id} rules={rules.data} editing={editing} onClose={() => setEditing(null)} />
+          <EndRuleDialog firmId={firm.id} rules={rules.data} stopping={stopping} onClose={() => setStopping(null)} />
+          {isOwner && <StandardUpdateDialog key={`${selected.id}-${String(reviewing)}`} firmId={firm.id} rules={rules.data} open={reviewing} onClose={() => setReviewing(false)} />}
+        </>
+      )}
+
+      {list.data && <AddMandiDialog firmId={firm.id} available={list.data.available} open={adding} onClose={() => setAdding(false)} />}
     </div>
   )
 }
 
+/** The weight, rounding and bag dialogs: one open at a time, chosen by `editing.kind`. */
+function RuleDialogs({ firmId, rules, editing, onClose }: { firmId: string; rules: MandiRules; editing: Editing | null; onClose: () => void }) {
+  return (
+    <>
+      <WeightRuleDialog firmId={firmId} rules={rules} editing={editing?.kind === 'weight' ? { rule: editing.rule } : null} onClose={onClose} />
+      <RoundingRuleDialog firmId={firmId} rules={rules} editing={editing?.kind === 'rounding' ? { rule: editing.rule } : null} onClose={onClose} />
+      <BagWeightDialog firmId={firmId} rules={rules} editing={editing?.kind === 'bag' ? { rule: editing.rule } : null} onClose={onClose} />
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ tables
+
+type TableProps<T> = {
+  rules: MandiRules; history: boolean; isOwner: boolean
+  onAdd: () => void; onChange: (rule: T) => void
+}
+
+function useRuleText() {
+  const { t, i18n } = useTranslation()
+  return {
+    crop: (c: CropRef | null) => (c ? pickName(c, i18n.language) : t('mandis.allCrops')),
+    period: (from: string, to: string | null) => (to ? t('mandis.period', { from: formatDate(from), to: formatDate(to) }) : t('mandis.from', { from: formatDate(from) })),
+  }
+}
+
+/** Replaced, ended, ending or upcoming: what a rule's dates mean today. */
+function RuleState({ rule, today }: { rule: { from: string; to: string | null; isActive: boolean }; today: string }) {
+  const { t } = useTranslation()
+  if (!rule.isActive) return <Badge tone="neutral" className="ml-2">{t('mandis.replaced')}</Badge>
+  if (rule.to !== null && rule.to < today) return <Badge tone="neutral" className="ml-2">{t('mandis.closed')}</Badge>
+  if (rule.from > today) return <Badge tone="info" className="ml-2">{t('mandis.upcoming')}</Badge>
+  if (rule.to !== null) return <Badge tone="warning" className="ml-2">{t('mandis.ending')}</Badge>
+  return null
+}
+
+/**
+ * Only an open rule can be changed. A rule a later change has closed can still be stopped earlier
+ * while its last day is open (not locked, not past).
+ */
+function RowActions({ rule, isOwner, firstOpen, onChange, onStop }: {
+  rule: { to: string | null; isActive: boolean }; isOwner: boolean; firstOpen: string; onChange: () => void; onStop?: () => void
+}) {
+  const { t } = useTranslation()
+  const open = rule.isActive && rule.to === null
+  const stoppable = onStop && rule.isActive && (rule.to === null || rule.to >= firstOpen)
+  if (!isOwner || !(open || stoppable)) return null
+  return (
+    <span className="flex justify-end gap-1 whitespace-nowrap">
+      {open && <Button size="sm" variant="ghost" onClick={onChange}><Pencil aria-hidden="true" />{t('mandis.change')}</Button>}
+      {stoppable && <Button size="sm" variant="ghost" onClick={onStop}>{t('mandis.stop')}</Button>}
+    </span>
+  )
+}
+
+const visible = <T extends { from: string; to: string | null; isActive: boolean }>(list: T[], history: boolean, today: string) =>
+  list.filter((r) => history || isCurrent(r, today))
+
+function ChargesTable({ rules, appliesTo, history, isOwner, onAdd, onChange, onStop }: TableProps<ChargeRule> & {
+  appliesTo: AppliesTo; onStop: (rule: ChargeRule) => void
+}) {
+  const { t, i18n } = useTranslation()
+  const text = useRuleText()
+  const rows = visible(rules.charges.filter((r) => r.appliesTo === appliesTo), history, rules.today)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.from.localeCompare(b.from))
+  const category = (id: string | null) => {
+    const c = id ? rules.expenseCategories.find((x) => x.id === id) : undefined
+    return c ? categoryName(c, t, i18n.language) : '–'
+  }
+  return (
+    <Panel>
+      <PanelHeader title={t(`mandis.tabs.${appliesTo}`)} description={t('mandis.rulesNote')}
+        actions={isOwner && <Button size="sm" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addCharge')}</Button>} />
+      {rows.length === 0 ? <PanelBody><p className="text-sm text-ink-secondary">{t('mandis.noCharges')}</p></PanelBody> : (
+        <Table>
+          <THead><Tr>
+            <Th>{t('mandis.columns.name')}</Th><Th>{t('mandis.columns.crop')}</Th><Th>{t('mandis.columns.rate')}</Th><Th>{t('mandis.columns.treatment')}</Th>
+            <Th>{t('mandis.columns.auto')}</Th><Th>{t('mandis.columns.category')}</Th><Th>{t('mandis.columns.effective')}</Th>
+            {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+          </Tr></THead>
+          <TBody>
+            {rows.map((r) => (
+              <Tr key={r.id} className={cn(!isCurrent(r, rules.today) && '[&_td]:text-ink-secondary')}>
+                <Td primary className="font-medium">{r.nameEn}{r.nameHi && <span className="block text-xs font-normal text-ink-secondary" lang="hi">{r.nameHi}</span>}</Td>
+                <Td>{text.crop(r.crop)}</Td>
+                <Td className="tabular whitespace-nowrap">{rateText(r, t)}</Td>
+                <Td>{t(`reports.treatments.${r.treatment}`)}</Td>
+                <Td>{r.autoApply ? <Badge tone="primary">{t('mandis.autoYes')}</Badge> : <Badge tone="neutral">{t('mandis.autoNo')}</Badge>}</Td>
+                <Td>{r.treatment === 'firm_pays' ? category(r.expenseCategoryId) : '–'}</Td>
+                <Td className="whitespace-nowrap">{text.period(r.from, r.to)}<RuleState rule={r} today={rules.today} /></Td>
+                {isOwner && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={r} isOwner={isOwner} onChange={() => onChange(r)} onStop={() => onStop(r)} /></Td>}
+              </Tr>
+            ))}
+          </TBody>
+        </Table>
+      )}
+    </Panel>
+  )
+}
+
+function WeightTable({ rules, history, isOwner, onAdd, onChange, onStop }: TableProps<WeightRule> & { onStop: (rule: WeightRule, name: string) => void }) {
+  const { t } = useTranslation()
+  const text = useRuleText()
+  const rows = visible(rules.weightRules, history, rules.today)
+  return (
+    <Panel>
+      <PanelHeader title={t('mandis.tabs.weight')} description={t('mandis.weightNote')}
+        actions={isOwner && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
+      {rows.length === 0 ? <PanelBody><p className="text-sm text-ink-secondary">{t('mandis.noWeightRules')}</p></PanelBody> : (
+        <Table>
+          <THead><Tr>
+            <Th>{t('mandis.columns.crop')}</Th><Th>{t('mandis.columns.basis')}</Th><Th>{t('mandis.columns.value')}</Th><Th>{t('mandis.columns.effective')}</Th>
+            {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+          </Tr></THead>
+          <TBody>
+            {rows.map((w) => (
+              <Tr key={w.id} className={cn(!isCurrent(w, rules.today) && '[&_td]:text-ink-secondary')}>
+                <Td primary>{text.crop(w.crop)}</Td>
+                <Td>{t(`mandis.weightBasis.${w.basis}`)}</Td>
+                <Td className="tabular">{weightText(w, t)}</Td>
+                <Td className="whitespace-nowrap">{text.period(w.from, w.to)}<RuleState rule={w} today={rules.today} /></Td>
+                {isOwner && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={w} isOwner={isOwner} onChange={() => onChange(w)}
+                  onStop={() => onStop(w, `${t('mandis.tabs.weight')} (${text.crop(w.crop)})`)} /></Td>}
+              </Tr>
+            ))}
+          </TBody>
+        </Table>
+      )}
+    </Panel>
+  )
+}
+
+function RoundingTable({ rules, history, isOwner, onAdd, onChange, onStop }: TableProps<RoundingRule> & { onStop: (rule: RoundingRule) => void }) {
+  const { t } = useTranslation()
+  const text = useRuleText()
+  const rows = visible(rules.roundingRules, history, rules.today)
+  return (
+    <Panel>
+      <PanelHeader title={t('mandis.tabs.rounding')} description={t('mandis.roundingNote')}
+        actions={isOwner && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
+      {rows.length === 0 ? (
+        <PanelBody className="space-y-3 text-sm">
+          <p>{t('mandis.roundingNone')}</p>
+          <p className="text-ink-secondary">{t('mandis.roundingExample')}</p>
+        </PanelBody>
+      ) : (
+        <Table>
+          <THead><Tr>
+            <Th>{t('mandis.columns.target')}</Th><Th>{t('mandis.columns.precision')}</Th><Th>{t('mandis.columns.mode')}</Th><Th>{t('mandis.columns.effective')}</Th>
+            {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+          </Tr></THead>
+          <TBody>
+            {rows.map((r) => (
+              <Tr key={r.id} className={cn(!isCurrent(r, rules.today) && '[&_td]:text-ink-secondary')}>
+                <Td primary>{t(`mandis.targets.${r.target}`)}</Td>
+                <Td className="tabular">{r.precision}</Td>
+                <Td>{t(`mandis.modes.${r.mode}`)}</Td>
+                <Td className="whitespace-nowrap">{text.period(r.from, r.to)}<RuleState rule={r} today={rules.today} /></Td>
+                {isOwner && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={r} isOwner={isOwner} onChange={() => onChange(r)} onStop={() => onStop(r)} /></Td>}
+              </Tr>
+            ))}
+          </TBody>
+        </Table>
+      )}
+      {rows.length > 0 && <p className="border-t border-line px-5 py-3 text-xs text-ink-secondary">{t('mandis.roundingDefaults')}</p>}
+    </Panel>
+  )
+}
+
+function BagTable({ rules, history, isOwner, onAdd, onChange }: TableProps<BagWeightRule>) {
+  const { t } = useTranslation()
+  const text = useRuleText()
+  const rows = visible(rules.bagWeights, history, rules.today)
+  return (
+    <Panel>
+      <PanelHeader title={t('mandis.tabs.bags')} description={t('mandis.bagsNote')}
+        actions={isOwner && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addBagWeight')}</Button>} />
+      {rows.length === 0 ? <PanelBody><p className="text-sm text-ink-secondary">{t('mandis.noBagWeights')}</p></PanelBody> : (
+        <Table>
+          <THead><Tr>
+            <Th>{t('mandis.columns.crop')}</Th><Th numeric>{t('mandis.columns.bagWeight')}</Th><Th>{t('mandis.columns.effective')}</Th>
+            {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+          </Tr></THead>
+          <TBody>
+            {rows.map((b) => (
+              <Tr key={b.id} className={cn(!isCurrent(b, rules.today) && '[&_td]:text-ink-secondary')}>
+                <Td primary>{text.crop(b.crop)}</Td>
+                <Td numeric>{b.kg} {t('common.kg')}</Td>
+                <Td className="whitespace-nowrap">{text.period(b.from, b.to)}<RuleState rule={b} today={rules.today} /></Td>
+                {isOwner && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={b} isOwner={isOwner} onChange={() => onChange(b)} /></Td>}
+              </Tr>
+            ))}
+          </TBody>
+        </Table>
+      )}
+      <p className="border-t border-line px-5 py-3 text-xs text-ink-secondary">{t('mandis.bagsFallback')}</p>
+    </Panel>
+  )
+}
+
+// ------------------------------------------------------------------ mandi options
+
+/** Net or gross weight for the amount (PRD 5.3). Not dated: each bill keeps the setting it used. */
+function AmountBasisSetting({ firmId, mandi, readOnly }: { firmId: string; mandi: FirmMandi; readOnly: boolean }) {
+  const { t } = useTranslation()
+  const [basis, setBasis] = useState<AmountWeightBasis>(mandi.amountWeightBasis)
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    setSaving(true)
+    try {
+      await mandisApi.setOptions(firmId, mandi.id, { amountWeightBasis: basis, partBag: mandi.partBag })
+      toast.success(t('mandis.amountBasis.saved'))
+    } catch (error) {
+      toast.error(errorText(t, error))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <Panel>
+      <PanelHeader title={t('mandis.amountBasis.title')} description={t('mandis.amountBasis.note')} />
+      <PanelBody className="flex flex-wrap items-end gap-3">
+        <Field label={t('mandis.amountBasis.label')} className="min-w-56">
+          <Select value={basis} disabled={readOnly} onChange={(e) => setBasis(e.target.value as AmountWeightBasis)}>
+            <option value="net_weight">{t('mandis.amountBasis.net_weight')}</option>
+            <option value="gross_weight">{t('mandis.amountBasis.gross_weight')}</option>
+          </Select>
+        </Field>
+        {!readOnly && <Button variant="secondary" loading={saving} disabled={basis === mandi.amountWeightBasis} onClick={() => void save()}>{t('mandis.amountBasis.save')}</Button>}
+      </PanelBody>
+    </Panel>
+  )
+}
+
+function Spinner() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex justify-center py-16" role="status">
+      <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
+      <span className="sr-only">{t('common.loading')}</span>
+    </div>
+  )
+}
+
+function Retry({ error, onRetry }: { error: unknown; onRetry: () => void }): ReactNode {
+  const { t } = useTranslation()
+  return (
+    <Panel>
+      <PanelBody className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-danger" role="alert">{errorText(t, error)}</p>
+        <Button variant="secondary" onClick={onRetry}>{t('mandis.retry')}</Button>
+      </PanelBody>
+    </Panel>
+  )
+}

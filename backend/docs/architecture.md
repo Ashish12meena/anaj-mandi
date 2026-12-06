@@ -162,6 +162,30 @@ names it.
 A firm cannot hide a system crop: `crops.is_active` on a system row is the platform's switch.
 Hiding one per firm would need a new table; not asked for so far.
 
+**Mandis & charges** (6 Dec 2026, PRD 5.4–5.6, 9 and 17; read for any member, changes owner only).
+A firm mandi is addressed by the mandi's public id; every rule write returns the mandi's whole rule set.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/firm-mandis` | The firm's mandis (default first) with their options and whether a standard update is waiting, plus the supported mandis not yet added |
+| `POST /api/v1/firm-mandis` | Add a supported mandi: its standard rules are copied from today, or from the day after the lock date (`MANDI_ALREADY_ADDED`) |
+| `PUT /api/v1/firm-mandis/{mandiId}/default`, `/options` | Make it the firm's default; set the weight the amount is worked out on and the part-bag rule (minimum above 0, at most 1000 kg, 3 decimals) |
+| `GET /api/v1/firm-mandis/{mandiId}/rules` | Charges, weight deductions, rounding rules and bag weights with their dates (history included), today, the lock date, the expense categories |
+| `POST /charges`, `PUT /charges/{ruleId}`, `POST /charges/{ruleId}/end` | Add, change from a date, stop from a date. The same for `weight-rules` and `rounding-rules` (one rounding rule per value on any day: `RULE_OVERLAP`) |
+| `PUT /bag-weights/{cropId}` | The mandi's bag weight for a crop from a date; `null` stops it (the firm's crop default applies) |
+| `GET`, `POST /standard-update` | What the published standard changes against the firm's rules; apply it from a date |
+
+Rule dates (`domain.policy.RuleDates`): a change from day D closes the current rule on D-1 and adds
+a new one; on the rule's own start day the new terms replace it (`is_active = false`, kept for
+history); before its start: `RULE_DATE_BEFORE_START`. Only an open rule can be changed
+(`RULE_ENDED`). Stopping can also shorten a rule a later change has already closed, as long as it
+is still in force on that day. No date on or before `firms.lock_date` (`RULE_DATE_LOCKED`). An
+unchanged change saves nothing. Each write locks the `firm_mandis` row, records `audit_log` and
+bumps `firms.settings_changed_at`. Applying a standard update matches charges and weight rules by
+`source_standard_rule_id`, rounding by value and bag weights by crop, skips the unchanged ones,
+moves `applied_standard_version` and records `APPLY_STANDARD` (`NO_STANDARD_UPDATE` when nothing is
+waiting). `StandardSettingsCopy` makes the copies, both here and when a firm is created.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 

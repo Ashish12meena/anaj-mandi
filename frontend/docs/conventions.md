@@ -104,6 +104,10 @@ the backend.
   (backend under `npm run dev`; the sample firms, changed in this tab only, in demo). The query key
   carries the firm id. `FirmProvider` lays the active firm's settings over the firm list, so
   `useFirm().firm` has the real address, lock date and bill language everywhere.
+- **Godowns, crops, mandis and charges are connected** (6 Dec 2026) in the same way. Rule writes on
+  the Mandis & Charges screen return the mandi's whole rule set, which replaces the cached one;
+  list changes (add a mandi, default, options) refetch the mandi list and the firm settings.
+  Dates on rule forms start at today, or the day after the lock date, the same check the backend makes.
 - Actions that would save something work as a design preview: the button shows its loading and
   confirmation steps, then a toast says **"Design preview: nothing was saved."** No action
   pretends to have stored data.
