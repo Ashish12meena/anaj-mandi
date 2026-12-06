@@ -96,7 +96,8 @@
       "noAccount": "No account is registered with this mobile number.",
       "otpLength": "Enter the 6-digit code.",
       "otpWrong": "Incorrect code. {{count}} attempts left.",
-      "otpLocked": "Too many wrong codes. Request a new code."
+      "otpLocked": "Too many wrong codes. Request a new code.",
+      "mandiRequired": "Choose a mandi."
     },
     "login": {
       "title": "Log in",
@@ -136,7 +137,8 @@
       "verify": "Verify",
       "resend": "Resend code",
       "resendIn": "Resend code in {{seconds}} s",
-      "resent": "A new code was sent to {{mobile}}."
+      "resent": "A new code was sent to {{mobile}}.",
+      "localHint": "Local testing: no SMS is sent. Use code 123456 (the development code in the backend's application-dev.yaml)."
     },
     "forgot": {
       "title": "Reset password",
@@ -161,7 +163,10 @@
       "addressTitle": "Address and business details",
       "submit": "Create firm",
       "created": "{{firm}} created. The preview continues with sample firms and data.",
-      "signOut": "Sign out and finish later"
+      "signOut": "Sign out and finish later",
+      "createdLive": "{{firm}} created. Other screens still show sample data until they are connected.",
+      "noMandis": "No mandis are set up yet. Load the development mandis first (backend/docs/setup.md).",
+      "mandiChoose": "Choose a mandi"
     }
   },
   "common": {
@@ -2422,5 +2427,32 @@
       "save": "Save crop",
       "note": "Variety (e.g. HD-2967) is typed on each purchase; it is not a separate crop."
     }
+  },
+  "errors": {
+    "BAD_REQUEST": "The request could not be read.",
+    "UNAUTHORIZED": "Please log in.",
+    "FORBIDDEN": "You do not have permission for this action.",
+    "NOT_FOUND": "Not found.",
+    "VALIDATION_FAILED": "Some fields are not valid.",
+    "INTERNAL_ERROR": "Something went wrong. Please try again.",
+    "DEPENDENCY_FAILURE": "The SMS service is not responding. Please try again.",
+    "NETWORK_ERROR": "Cannot reach the server. Check the internet connection.",
+    "SERVER_UNREACHABLE": "The server is not responding. If you are testing locally, start the backend.",
+    "CSRF_TOKEN_INVALID": "This page is out of date. Please reload and try again.",
+    "MOBILE_ALREADY_REGISTERED": "An account already exists for this mobile number.",
+    "INVALID_CREDENTIALS": "Mobile number or password is incorrect. Check both and try again.",
+    "LOGIN_BLOCKED": "Too many failed attempts. Login is paused for 15 minutes. You can reset your password instead.",
+    "MOBILE_NOT_VERIFIED": "This mobile number is not verified yet. Create the account again to get a new code.",
+    "ACCOUNT_DEACTIVATED": "This account is deactivated. Contact the firm owner.",
+    "USER_NOT_FOUND": "No account is registered with this mobile number.",
+    "OTP_INVALID": "Incorrect code.",
+    "OTP_EXPIRED": "The code has expired. Request a new code.",
+    "OTP_TOO_MANY_ATTEMPTS": "Too many wrong codes. Request a new code.",
+    "OTP_RESEND_TOO_SOON": "Please wait a few seconds before asking for another code.",
+    "OTP_LIMIT_REACHED": "Too many codes were sent to this number. Try again in an hour.",
+    "PASSWORD_RESET_NOT_VERIFIED": "More than 10 minutes have passed. Request a new code.",
+    "MANDI_NOT_FOUND": "This mandi is not available. Choose another.",
+    "NO_DEFAULT_MANDI": "No default mandi is set up yet. Choose a mandi.",
+    "FIRM_NOT_FOUND": "Firm not found."
   }
 }

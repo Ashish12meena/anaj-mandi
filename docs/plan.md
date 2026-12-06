@@ -132,10 +132,11 @@ with its starter set. Details: `backend/docs/architecture.md` §2 and §7.
 - Double-tap protection (`X-Idempotency-Key`) on create firm, with the
   shared idempotency filter.
 - Staff invite and first login; change password and mobile; save My account.
-- Connect the frontend: send the `X-XSRF-TOKEN` header, replace sample data
-  on the sign-in and firm setup screens.
+- ~~Connect the frontend~~ done 6 Dec 2026 for sign-in, firm creation and
+  the firm switcher (`npm run dev`; `npm run dev:demo` keeps the sample
+  data). The firm's profile (address, lock date, bill language) is not
+  served yet, so screens that show it get blanks in backend mode.
 - Real SMS provider (MSG91) before go-live.
 - Admin sign-in (open question above).
-- A development seed for mandis and crops: a fresh database has no app
-  default mandi, so creating a firm without choosing one fails
-  (`NO_DEFAULT_MANDI`).
+- ~~A development seed for mandis and crops~~ done: `sql/dev/seed_dev.sql`
+  (backend/docs/setup.md step 3a).

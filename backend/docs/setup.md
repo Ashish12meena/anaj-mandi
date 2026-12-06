@@ -53,6 +53,20 @@ The `db-init` profile runs the 15 module SQL files from `sql/v1` in order
 and creates all 47 tables. Run it **only on an empty database**. See
 [database.md](database.md) to start again from scratch.
 
+### 3a. Load the development mandis (first time only)
+
+A fresh database has no mandis, so **Create firm** has no standard charges to copy. Load the
+development data once, after the tables exist:
+
+```powershell
+psql -h localhost -U root -d mandi_dev -v ON_ERROR_STOP=1 -f D:\Project\mandi\sql\dev\seed_dev.sql
+```
+
+It adds the system crops (wheat, paddy, maize, mustard) and three mandis with published standard
+settings: **Khanna** (the app default), Rajpura and Karnal, the same as the design preview.
+Running it a second time stops at the first duplicate and changes nothing. Never run it on
+staging or production.
+
 ## 4. Run the backend
 
 ```powershell
@@ -84,6 +98,19 @@ The frontend forwards `/api`, `/actuator` and `/v3/api-docs` to the
 backend, so both work from <http://localhost:5173>. Its home page calls
 `/api/v1/system/info`.
 
+**Testing sign-in locally** (`npm run dev` uses the backend for sign-in and firms):
+
+1. Open <http://localhost:5173/register>, enter a name, any valid 10-digit mobile number and a
+   password.
+2. No SMS is sent. With the `dev` profile the code is always **`123456`**, for every number
+   (`app.otp.fixed-code` in `application-dev.yaml`). It is also in the backend console, on a line
+   like `DEV SMS (not sent) to=+91 ******3210 otp=123456`.
+3. After the code, **Create firm** opens. Leave the mandi on the default (Khanna) or pick one.
+4. The app opens on the new firm. Log out and log in again with the mobile and password; try
+   "Forgot password?" (code `123456` again).
+
+The other screens still show sample data until their endpoints are built.
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -92,5 +119,6 @@ backend, so both work from <http://localhost:5173>. Its home page calls
 | `Connection refused` on startup | PostgreSQL is not running, or DB_URL / port is wrong |
 | `password authentication failed for user "root"` | `DB_PASSWORD` in `.env` is empty or wrong, or the `root` role doesn't exist (step 2) |
 | `database "mandi_dev" does not exist` | Run the `CREATE DATABASE` line in step 2 |
+| Create firm says no mandis are set up | Load the development mandis (step 3a) |
 | `relation "users" already exists` | You ran `db-init` on a database that already has the tables. Use the `dev` profile only, or reset ([database.md](database.md)) |
 | `Port 8080 already in use` | Another backend is running; stop it or set `$env:PORT = "8081"` |

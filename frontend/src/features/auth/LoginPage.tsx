@@ -8,9 +8,11 @@ import { Input } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
 import { AuthCard } from './AuthLayout'
 import { PasswordInput } from './components/PasswordInput'
-import { DEMO_MOBILE, DEMO_PASSWORD, displayMobile, isValidMobile, logIn } from '@/mocks/authStore'
-
-const MAX_FAILED_LOGINS = 5
+import { USE_BACKEND } from '@/app/config'
+import { DEMO_MOBILE, DEMO_PASSWORD } from '@/mocks/authStore'
+import { errorCode, errorText } from '@/services/api/errorText'
+import { displayMobile, isValidMobile } from '@/utils/mobile'
+import { auth } from './session'
 
 const FEATURES: { key: string; icon: LucideIcon }[] = [
   { key: 'bills', icon: Calculator },
@@ -19,19 +21,22 @@ const FEATURES: { key: string; icon: LucideIcon }[] = [
   { key: 'language', icon: Languages },
 ]
 
-/** Log in with mobile number + password (PRD 4.1). Repeated failures are blocked for a while. */
+/**
+ * Log in with mobile number + password (PRD 4.1). The server blocks login for 15 minutes after 5
+ * wrong passwords; this screen then says so and offers the password reset.
+ */
 export function LoginPage() {
   const { t } = useTranslation()
   const location = useLocation()
   // "Try the demo" on the landing page arrives with { demo: true }: the demo account is filled in.
   const arrival = location.state as { mobile?: string; demo?: boolean } | null
-  const [mobile, setMobile] = useState(arrival?.demo ? displayMobile(DEMO_MOBILE).replace('+91 ', '') : (arrival?.mobile ?? ''))
-  const [password, setPassword] = useState(arrival?.demo ? DEMO_PASSWORD : '')
+  const withDemo = !USE_BACKEND && arrival?.demo
+  const [mobile, setMobile] = useState(withDemo ? displayMobile(DEMO_MOBILE).replace('+91 ', '') : (arrival?.mobile ?? ''))
+  const [password, setPassword] = useState(withDemo ? DEMO_PASSWORD : '')
   const [submitted, setSubmitted] = useState(false)
-  const [failed, setFailed] = useState(0)
+  const [blocked, setBlocked] = useState(false)
   const [formError, setFormError] = useState<string>()
   const [checking, setChecking] = useState(false)
-  const blocked = failed >= MAX_FAILED_LOGINS
 
   const mobileError = !submitted ? undefined
     : mobile.trim() === '' ? t('auth.errors.mobileRequired')
@@ -44,21 +49,23 @@ export function LoginPage() {
     setFormError(undefined)
   }
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     setSubmitted(true)
-    if (blocked || mobile.trim() === '' || !isValidMobile(mobile) || password === '') return
+    if (checking || blocked || mobile.trim() === '' || !isValidMobile(mobile) || password === '') return
     setChecking(true)
-    setTimeout(() => {
+    try {
+      await auth.logIn(mobile, password)
+      toast.success(t('auth.login.welcome'))
+      // GuestOnly takes the user on to the app (or to Create firm when they have none yet).
+    } catch (error) {
+      const code = errorCode(error)
+      if (code === 'LOGIN_BLOCKED') setBlocked(true)
+      setFormError(code === 'INVALID_CREDENTIALS' ? t('auth.errors.wrongLogin')
+        : code === 'LOGIN_BLOCKED' ? t('auth.errors.blocked')
+        : errorText(t, error))
       setChecking(false)
-      if (logIn(mobile, password)) {
-        toast.success(t('auth.login.welcome'))
-        return // GuestOnly takes the user on to the app
-      }
-      const next = failed + 1
-      setFailed(next)
-      setFormError(next >= MAX_FAILED_LOGINS ? t('auth.errors.blocked') : t('auth.errors.wrongLogin'))
-    }, 400)
+    }
   }
 
   return (
@@ -83,7 +90,7 @@ export function LoginPage() {
         description={t('auth.login.description')}
         footer={<>{t('auth.login.noAccount')} <Link to="/register" className="font-medium text-primary hover:underline">{t('auth.login.create')}</Link></>}
       >
-        <div className="mb-6 rounded-lg border border-line bg-surface-muted p-4">
+        {!USE_BACKEND && <div className="mb-6 rounded-lg border border-line bg-surface-muted p-4">
           <div className="flex items-start gap-3">
             <UserRound className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1">
@@ -96,7 +103,7 @@ export function LoginPage() {
               <Button variant="secondary" size="sm" className="mt-3" onClick={fillDemo}>{t('auth.demo.fill')}</Button>
             </div>
           </div>
-        </div>
+        </div>}
 
         <form onSubmit={submit} noValidate className="grid gap-5">
           {formError && (
@@ -106,7 +113,8 @@ export function LoginPage() {
             </p>
           )}
           <Field label={t('auth.mobile')} helper={t('auth.mobileHelper')} error={mobileError} required>
-            <Input value={mobile} onChange={(e) => { setMobile(e.target.value); setFormError(blocked ? formError : undefined) }}
+            {/* The block is per account: another number may be tried. */}
+            <Input value={mobile} onChange={(e) => { setMobile(e.target.value); setBlocked(false); setFormError(undefined) }}
               inputMode="tel" autoComplete="tel-national" autoFocus />
           </Field>
           <Field label={t('auth.password')} error={passwordError} required>

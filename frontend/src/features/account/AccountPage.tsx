@@ -15,7 +15,9 @@ import { formatDate } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { currentUser } from '@/mocks/data'
 import { myAccount } from '@/mocks/settings'
-import { accountEmail, displayMobile, isValidMobile, normaliseMobile, useSession } from '@/mocks/authStore'
+import { USE_BACKEND } from '@/app/config'
+import { useSession } from '@/features/auth/session'
+import { displayMobile, isValidMobile, normaliseMobile } from '@/utils/mobile'
 
 const LANGUAGE_LABELS: Record<Language, string> = { en: 'English', hi: 'हिंदी' }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -32,14 +34,15 @@ type Profile = { name: string; email: string; altMobile: string; city: string; s
  */
 export function AccountPage() {
   const { t } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, role } = useFirm()
   const session = useSession()
   const mobile = session?.mobile ?? normaliseMobile(currentUser.mobile)
 
+  // Backend mode: name and email are the user's own; the other contact fields are not served yet.
   const [saved] = useState<Profile>(() => ({
     name: session?.name ?? currentUser.name,
-    ...myAccount.profile,
-    email: accountEmail(mobile) || myAccount.profile.email,
+    ...(USE_BACKEND ? { email: '', altMobile: '', city: '', state: '', address: '' } : myAccount.profile),
+    email: session?.email || (USE_BACKEND ? '' : myAccount.profile.email),
   }))
   const [v, setV] = useState<Profile>(saved)
   const [tried, setTried] = useState(false)
@@ -91,7 +94,7 @@ export function AccountPage() {
               <Badge tone="success"><BadgeCheck className="size-3" aria-hidden="true" />{t('account.verified')}</Badge>
             </p>
             <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-secondary">
-              {currentUser.role === 'owner'
+              {role === 'owner'
                 ? <Badge tone="primary"><ShieldCheck className="size-3" aria-hidden="true" />{t('shell.roles.owner')}</Badge>
                 : <Badge tone="neutral">{t('shell.roles.staff')}</Badge>}
               {t('account.inFirm', { firm: firm.name })}
@@ -201,11 +204,16 @@ function LanguageSwitch() {
 function FirmsPanel() {
   const { t } = useTranslation()
   const { firm, firms, requestSwitch } = useFirm()
+  const session = useSession()
+  // Backend mode: the memberships from the server (the date joined is not served yet).
+  const memberships: { firmId: string; role: 'owner' | 'staff'; since: string | null }[] = USE_BACKEND
+    ? (session?.firms ?? []).map((f) => ({ firmId: f.id, role: f.role, since: null }))
+    : myAccount.memberships
   return (
     <Panel>
       <PanelHeader title={t('account.firms.title')} description={t('account.firms.note')} />
       <ul className="divide-y divide-line">
-        {myAccount.memberships.map((m) => {
+        {memberships.map((m) => {
           const f = firms.find((x) => x.id === m.firmId)
           if (!f) return null
           const active = f.id === firm.id
@@ -217,7 +225,7 @@ function FirmsPanel() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-ink">{f.name}</span>
                 <span className="block text-xs text-ink-secondary">
-                  {f.city} · {t(`shell.roles.${m.role}`)} · {t('account.firms.since', { date: formatDate(m.since) })}
+                  {[f.city, t(`shell.roles.${m.role}`), m.since && t('account.firms.since', { date: formatDate(m.since) })].filter(Boolean).join(' · ')}
                 </span>
               </span>
             </>

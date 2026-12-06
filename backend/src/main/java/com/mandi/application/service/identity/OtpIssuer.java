@@ -19,11 +19,16 @@ import com.mandi.domain.entity.identity.OtpRequest;
 import com.mandi.domain.enums.OtpPurpose;
 import com.mandi.domain.policy.MobileNumber;
 import com.mandi.domain.policy.OtpPolicy;
+import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
  * Issues and checks OTPs (PRD 4.1, {@link OtpPolicy}). Issue and check run inside the
  * caller's transaction; the SMS goes out only after it has committed ({@link #send}).
- * The code itself is never stored or logged, only its hash.
+ * The code itself is never stored, only its hash.
+ *
+ * <p>Development: with {@code app.otp.fixed-code} set (application-dev.yaml), every code is that
+ * fixed code, so testers need no SMS. The app refuses to start with a fixed code and a real SMS
+ * provider ({@code OtpSafetyCheck}).
  */
 @Component
 class OtpIssuer {
@@ -45,12 +50,20 @@ class OtpIssuer {
     private final PasswordHasherPort hasher;
     private final SmsPort sms;
     private final Clock clock;
+    /** Null = random codes (always, with a real SMS provider). */
+    private final String fixedCode;
 
-    OtpIssuer(OtpRepositoryPort otps, PasswordHasherPort hasher, SmsPort sms, Clock clock) {
+    OtpIssuer(OtpRepositoryPort otps, PasswordHasherPort hasher, SmsPort sms, Clock clock, AppProperties properties) {
         this.otps = otps;
         this.hasher = hasher;
         this.sms = sms;
         this.clock = clock;
+        this.fixedCode = properties.fixedOtpCode();
+    }
+
+    private String newCode() {
+        return fixedCode != null ? fixedCode
+                : String.format("%0" + OtpPolicy.CODE_LENGTH + "d", RANDOM.nextInt(1_000_000));
     }
 
     /** Checks the send limits (30 s gap, 5 per hour) and stores a new OTP's hash. */
@@ -63,7 +76,7 @@ class OtpIssuer {
         if (OtpPolicy.hourlyLimitReached(otps.countSentSince(mobile, now.minus(OtpPolicy.SEND_WINDOW)))) {
             throw ApiException.of(MandiErrorCode.OTP_LIMIT_REACHED);
         }
-        String code = String.format("%0" + OtpPolicy.CODE_LENGTH + "d", RANDOM.nextInt(1_000_000));
+        String code = newCode();
         otps.save(OtpRequest.issue(mobile, userId, purpose, hasher.hash(code), now));
         return new Issued(mobile, code);
     }

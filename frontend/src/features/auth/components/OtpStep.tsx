@@ -5,18 +5,25 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
-import { DEMO_OTP, displayMobile } from '@/mocks/authStore'
+import { USE_BACKEND } from '@/app/config'
+import { DEMO_OTP } from '@/mocks/authStore'
+import { errorCode, errorText } from '@/services/api/errorText'
+import { displayMobile } from '@/utils/mobile'
+import { auth, type OtpPurpose } from '../session'
 
-const RESEND_AFTER_SECONDS = 30
 const MAX_WRONG_ATTEMPTS = 5
 
 /**
  * Enter the 6-digit SMS code (PRD 4.1 OTP rules): resend after 30 s, at most 5 wrong attempts per
- * code. Design preview: no SMS is sent and the code is always DEMO_OTP.
+ * code, valid 10 minutes. The server enforces the rules; this screen counts down and explains.
  */
-export function OtpStep({ mobile, submitLabel, onVerified, onChangeNumber }: {
+export function OtpStep({ mobile, purpose, resendAfterSeconds, submitLabel, verify, onVerified, onChangeNumber }: {
   mobile: string
+  purpose: OtpPurpose
+  /** From the server's answer when the code was sent. */
+  resendAfterSeconds: number
   submitLabel: string
+  verify: (code: string) => Promise<void>
   onVerified: () => void
   onChangeNumber: () => void
 }) {
@@ -24,9 +31,10 @@ export function OtpStep({ mobile, submitLabel, onVerified, onChangeNumber }: {
   const [code, setCode] = useState('')
   const [error, setError] = useState<string>()
   const [wrong, setWrong] = useState(0)
-  const [seconds, setSeconds] = useState(RESEND_AFTER_SECONDS)
+  const [locked, setLocked] = useState(false)
+  const [seconds, setSeconds] = useState(resendAfterSeconds)
   const [checking, setChecking] = useState(false)
-  const locked = wrong >= MAX_WRONG_ATTEMPTS
+  const [resending, setResending] = useState(false)
 
   useEffect(() => {
     if (seconds <= 0) return
@@ -34,45 +42,65 @@ export function OtpStep({ mobile, submitLabel, onVerified, onChangeNumber }: {
     return () => clearTimeout(timer)
   }, [seconds])
 
-  const resend = () => {
-    setSeconds(RESEND_AFTER_SECONDS)
-    setWrong(0)
-    setCode('')
-    setError(undefined)
-    toast.success(t('auth.otp.resent', { mobile: displayMobile(mobile) }))
+  const resend = async () => {
+    setResending(true)
+    try {
+      const sent = await auth.resendOtp(mobile, purpose)
+      setSeconds(sent.resendAfterSeconds)
+      setWrong(0)
+      setLocked(false)
+      setCode('')
+      setError(undefined)
+      toast.success(t('auth.otp.resent', { mobile: displayMobile(mobile) }))
+    } catch (e) {
+      setError(errorText(t, e))
+    } finally {
+      setResending(false)
+    }
   }
 
-  const verify = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (locked) return
+    if (locked || checking) return
     if (!/^\d{6}$/.test(code)) { setError(t('auth.errors.otpLength')); return }
     setChecking(true)
-    // A short pause so the preview feels like a real check.
-    setTimeout(() => {
+    try {
+      await verify(code)
+      onVerified()
+    } catch (e) {
+      const c = errorCode(e)
+      if (c === 'OTP_INVALID') {
+        const next = wrong + 1
+        setWrong(next)
+        setError(t('auth.errors.otpWrong', { count: Math.max(MAX_WRONG_ATTEMPTS - next, 1) }))
+      } else {
+        if (c === 'OTP_TOO_MANY_ATTEMPTS' || c === 'OTP_EXPIRED') setLocked(true)
+        setError(c === 'OTP_TOO_MANY_ATTEMPTS' ? t('auth.errors.otpLocked') : errorText(t, e))
+      }
+    } finally {
       setChecking(false)
-      if (code === DEMO_OTP) { onVerified(); return }
-      const next = wrong + 1
-      setWrong(next)
-      setError(next >= MAX_WRONG_ATTEMPTS ? t('auth.errors.otpLocked') : t('auth.errors.otpWrong', { count: MAX_WRONG_ATTEMPTS - next }))
-    }, 400)
+    }
   }
 
   return (
-    <form onSubmit={verify} noValidate className="grid gap-5">
+    <form onSubmit={submit} noValidate className="grid gap-5">
       <p className="text-sm text-ink-secondary">
         {t('auth.otp.description', { mobile: displayMobile(mobile) })}{' '}
         <Button variant="link" className="text-sm" onClick={onChangeNumber}>{t('auth.otp.changeNumber')}</Button>
       </p>
 
-      <p role="note" className="flex items-start gap-2 rounded-md bg-info-subtle px-3 py-2 text-sm text-info">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        {t('auth.otp.demoHint', { code: DEMO_OTP })}
-      </p>
+      {/* Demo: the code is fixed. Local testing: no SMS is sent, the backend prints the code. */}
+      {(!USE_BACKEND || import.meta.env.DEV) && (
+        <p role="note" className="flex items-start gap-2 rounded-md bg-info-subtle px-3 py-2 text-sm text-info">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          {USE_BACKEND ? t('auth.otp.localHint') : t('auth.otp.demoHint', { code: DEMO_OTP })}
+        </p>
+      )}
 
       <Field label={t('auth.otp.code')} helper={t('auth.otp.helper')} error={error} required>
         <Input
           value={code}
-          onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(undefined) }}
+          onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(locked ? error : undefined) }}
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
@@ -87,7 +115,7 @@ export function OtpStep({ mobile, submitLabel, onVerified, onChangeNumber }: {
       <div className="text-center text-sm">
         {seconds > 0
           ? <span className="tabular text-ink-secondary">{t('auth.otp.resendIn', { seconds })}</span>
-          : <Button variant="link" className="text-sm" onClick={resend}>{t('auth.otp.resend')}</Button>}
+          : <Button variant="link" className="text-sm" onClick={resend} disabled={resending}>{t('auth.otp.resend')}</Button>}
       </div>
     </form>
   )

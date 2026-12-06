@@ -96,6 +96,10 @@ the backend.
 - **Platform admin** (`/admin`) signs in separately from firm users, with its own session in
   `mocks/authStore.ts`. Demo admin: mobile `90000 00001`, password `admin@123` (shown on the
   admin log in card). A firm user's session never opens `/admin`.
+- **Firm sign-in is connected** (6 Dec 2026): screens use `features/auth/session.ts`, which talks
+  to the backend under `npm run dev` and to `mocks/authStore.ts` (demo account `98765 43210` /
+  `mandi@123`, code `123456`) in the hosted preview and `npm run dev:demo`. Both throw the same
+  backend error codes, so a screen handles errors one way.
 - Actions that would save something work as a design preview: the button shows its loading and
   confirmation steps, then a toast says **"Design preview: nothing was saved."** No action
   pretends to have stored data.

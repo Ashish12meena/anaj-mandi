@@ -29,7 +29,8 @@ frontend/
     ├── features/              One folder per area of the app
     │   ├── auth/              AuthLayout (+ RequireAuth / GuestOnly / NewAccountOnly guards),
     │   │                      LoginPage, RegisterPage, ForgotPasswordPage, CreateFirmPage;
-    │   │                      components/OtpStep, PasswordInput. Design phase: mocks/authStore
+    │   │                      components/OtpStep, PasswordInput; session.ts: useSession() and
+    │   │                      the sign-in actions, backend or demo (mocks/authStore) by mode
     │   ├── dashboard/         DashboardPage
     │   ├── purchases/         PurchasesPage (register), NewPurchasePage, PurchaseDetailPage (bill)
     │   │   ├── calculation/   purchaseCalculation.ts (+ tests) - preview per PRD 9.4;
@@ -66,11 +67,13 @@ frontend/
     │   │                      (standard settings, publish), AdminCropsPage; components/MandiDialog,
     │   │                      StandardChargeDialog. Design phase: mocks/admin
     │   └── planned/           NotFoundPage (and PlannedPage, unused now that every menu item is built)
-    ├── services/api/          client.ts (fetch + envelope); schema.d.ts from "npm run gen:api"
+    ├── services/api/          client.ts (fetch + envelope + CSRF header); errorText.ts (error code →
+    │                          sentence); schema.d.ts from "npm run gen:api"
     ├── mocks/                 STATIC DESIGN DATA ONLY (see conventions.md 3.2); removed before production
     ├── hooks/                 useOnlineStatus, useUnsavedGuard (leave-page warning), useTyping (hide bottom bars
     │                          while the phone keyboard is open)
-    ├── utils/                 format.ts (₹, kg, qtl, rate, date), cn.ts (class names)
+    ├── utils/                 format.ts (₹, kg, qtl, rate, date), cn.ts (class names), mobile.ts
+    │                          (Indian mobile numbers)
     ├── i18n/                  Language setup, locales/en.json, locales/hi.json
     └── styles/index.css       Design tokens (guideline §2) and base styles
 ```
@@ -91,6 +94,10 @@ lazy routes when the bundle grows:
 
 ## 3. Talking to the backend
 
+**Mode** (`src/app/config.ts`): `USE_BACKEND` is true under `npm run dev` (Vite mode `development`)
+and false in the hosted preview and `npm run dev:demo`. Today only sign-in, firm creation and the
+firm switcher use it; everything else is sample data in both modes.
+
 - `src/services/api/client.ts` has `apiGet(path)` and `apiSend(method, path, body, { idempotencyKey })`.
   They send the session cookie, unwrap the backend's standard envelope
   (`{success, status, code, message, data, errors[], meta}`) and return `data`.
@@ -101,6 +108,12 @@ lazy routes when the bundle grows:
 - Always call paths like `/api/v1/...` (same address as the app). Never hard-code
   `http://localhost:8080`.
 - **Ids:** the backend sends every record's id as a UUID (`"id": "5f22ddc2-..."`).
+- **CSRF:** `apiSend` reads the `XSRF-TOKEN` cookie and sends it as `X-XSRF-TOKEN` (one small
+  GET first if the cookie is missing; one retry if the server says it is stale). Screens do
+  nothing for it.
+- **Errors on screen:** `errorText(t, error)` gives the translated sentence for the backend code
+  (`errors.<CODE>` in the locale files), or the backend's own message for codes without one.
+  `NETWORK_ERROR` and `SERVER_UNREACHABLE` are the app's own codes for "no answer".
 - **Double taps:** create, confirm, cancel and payment calls need an idempotency key. Make one
   with `newIdempotencyKey()` when the user starts the action, keep it in component state, and pass
   the same key on every retry.

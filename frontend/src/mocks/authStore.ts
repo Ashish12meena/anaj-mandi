@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { currentUser } from './data'
+import { normaliseMobile } from '@/utils/mobile'
 
 /**
  * STATIC DESIGN DATA: sign-in for the design preview (PRD 4.1). Nothing is sent anywhere.
@@ -50,28 +51,16 @@ function setSession(next: Session | null) {
   listeners.forEach((l) => l())
 }
 
-export function useSession(): Session | null {
-  return useSyncExternalStore(
-    (listener) => { listeners.add(listener); return () => listeners.delete(listener) },
-    () => session,
-  )
+/** For features/auth/session.ts, which is what screens use. */
+export function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
 }
 
-/** Indian mobile: keeps the last 10 digits of "+91 98765 43210", "098765 43210", etc. */
-export function normaliseMobile(value: string): string {
-  const digits = value.replace(/\D/g, '')
-  return digits.length > 10 ? digits.slice(-10) : digits
+export function currentSession(): Session | null {
+  return session
 }
 
-export function isValidMobile(value: string): boolean {
-  return /^[6-9]\d{9}$/.test(normaliseMobile(value))
-}
-
-/** "9876543210" → "+91 98765 43210" */
-export function displayMobile(value: string): string {
-  const m = normaliseMobile(value)
-  return m.length === 10 ? `+91 ${m.slice(0, 5)} ${m.slice(5)}` : value
-}
 
 function findAccount(mobile: string): Account | undefined {
   const m = normaliseMobile(mobile)

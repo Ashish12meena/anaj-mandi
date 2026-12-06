@@ -130,6 +130,12 @@ app:
   # local log and nothing is sent. A real provider (MSG91) comes before go-live.
   sms:
     provider: ${SMS_PROVIDER:log}
+  otp:
+    # DEVELOPMENT ONLY: every mobile number gets this code (6 digits) instead of a random one.
+    # Empty = random codes. Set to 123456 in application-dev.yaml. The app refuses to start
+    # with a fixed code and a real SMS provider.
+    # Going live with real SMS: set sms.provider (e.g. msg91) and leave fixed-code empty.
+    fixed-code: ${OTP_FIXED_CODE:}
 
 logging:
   pattern:

@@ -499,6 +499,8 @@ controllers read it, through `api.support.session.SessionAuth`, and pass the ids
 - **Wrong attempts are saved even though the request fails**: those use cases use a
   `TransactionTemplate` that commits the count, then throw. SMS is sent after the commit.
 - **SMS** goes through `SmsPort`; today only `LogSmsClient` (`SMS_PROVIDER=log`, development).
+  With the `dev` profile every code is `123456` (`app.otp.fixed-code`); `OtpSafetyCheck` stops the
+  app if a fixed code is set together with a real provider.
 
 **Roles.** Owner-only actions (PRD §4.6) are checked on the server in the use case, not only
 hidden in the screen.

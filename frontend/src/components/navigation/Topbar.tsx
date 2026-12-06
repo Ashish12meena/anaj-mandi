@@ -9,18 +9,19 @@ import {
 import { useFirm } from '@/app/providers/FirmProvider'
 import { LanguageMenu } from '@/components/navigation/LanguageMenu'
 import { currentUser } from '@/mocks/data'
-import { displayMobile, logOut, useSession } from '@/mocks/authStore'
+import { auth, useSession } from '@/features/auth/session'
+import { displayMobile } from '@/utils/mobile'
 
 /** Guideline 3.3: active firm + switcher, language, user menu. Nothing rarely used. */
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { firm, firms, requestSwitch } = useFirm()
+  const { firm, firms, role, requestSwitch } = useFirm()
   const session = useSession()
   const user = { name: session?.name ?? currentUser.name, mobile: session ? displayMobile(session.mobile) : currentUser.mobile }
 
-  const signOut = () => {
-    logOut()
+  const signOut = async () => {
+    await auth.logOut().catch(() => undefined) // signed out in this browser either way
     navigate('/login', { replace: true })
     toast(t('auth.signedOut'))
   }
@@ -72,7 +73,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
             </span>
             <span className="hidden text-left xl:block">
               <span className="block text-sm font-medium text-ink">{user.name}</span>
-              <span className="block text-xs text-ink-secondary">{t(`shell.roles.${currentUser.role}`)}</span>
+              <span className="block text-xs text-ink-secondary">{t(`shell.roles.${role}`)}</span>
             </span>
           </DropdownMenuTrigger>
           <DropdownMenuContent>

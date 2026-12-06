@@ -25,11 +25,22 @@ production:
 | `/actuator/...` | Backend health check |
 | `/v3/api-docs` | Backend OpenAPI description |
 
+### Two modes
+
+| Command | Sign-in and firms | Needs the backend |
+|---|---|---|
+| `npm run dev` | **Real backend** (Vite mode `development`, `src/app/config.ts`): register with an SMS code, log in, forgotten password, create firm, switch firm | Yes: start it first (`backend/docs/setup.md` §6, which also says where to find the SMS code) |
+| `npm run dev:demo` | Sample data in this browser only, with the demo account, as in the hosted preview | No |
+
+The hosted design preview (`npm run build`) is always the demo mode. In both modes the other
+screens (purchases, sales, stock, money, reports, settings) still show sample data.
+
 ## 3. Scripts
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Development server with instant reload |
+| `npm run dev` | Development server with instant reload, sign-in through the backend |
+| `npm run dev:demo` | The same, with sample data only (no backend) |
 | `npm run typecheck` | TypeScript check (no output files) |
 | `npm test` | Unit tests (Vitest) |
 | `npm run lint` | Lint (oxlint) |
@@ -56,6 +67,8 @@ and `npm run build` are not affected.
 | Problem | Fix |
 |---|---|
 | Home page says "Server: Not reachable" | Start the backend (`backend/docs/setup.md`) |
+| Log in says "The server is not responding" | The backend is not running on :8080. Start it, or use `npm run dev:demo` |
+| "This page is out of date" after restarting the backend | Reload the page (the app also retries once by itself) |
 | `Port 5173 is in use` | Another dev server is running; stop it, or Vite picks the next free port |
 | `npm run gen:api` fails | The backend must be running on port 8080 |
 | Hindi text shows as boxes | Hard-refresh the page; the Devanagari font is bundled with the app |

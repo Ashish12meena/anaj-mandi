@@ -1,0 +1,234 @@
+import { useSyncExternalStore } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { USE_BACKEND } from '@/app/config'
+import { queryClient } from '@/app/providers/queryClient'
+import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { normaliseMobile } from '@/utils/mobile'
+import type { Language } from '@/i18n'
+import * as demo from '@/mocks/authStore'
+import { currentUser, defaultMandiId, firms as demoFirms, mandis as demoMandis } from '@/mocks/data'
+
+/**
+ * Who is signed in, and the sign-in actions (PRD 4.1-4.2), for both modes (app/config.ts):
+ *
+ * - Backend: the server keeps the session (an http-only cookie); `GET /api/v1/me` says who is
+ *   signed in, their firms and the active firm. Errors are the backend's codes (`ApiError.code`).
+ * - Demo (hosted design preview): mocks/authStore, in this browser only. Its failures throw the
+ *   SAME codes as the backend, so the screens have one way of handling errors.
+ *
+ * Screens take the session and the actions from here, never from mocks/authStore.
+ */
+
+export type Role = 'owner' | 'staff'
+export type SessionFirm = { id: string; name: string; city: string; role: Role }
+export type Session = {
+  name: string
+  /** 10 digits, e.g. "9876543210". */
+  mobile: string
+  email: string
+  firms: SessionFirm[]
+  activeFirmId: string | null
+  /** Signed in but no firm yet: the next step is "Create firm". */
+  isNew: boolean
+}
+export type OtpSent = { resendAfterSeconds: number; expiresInSeconds: number }
+export type MandiOption = { id: string; name_en: string; name_hi: string | null; isDefault: boolean }
+export type NewFirm = {
+  name: string; ownerName: string; mobile: string; email: string; address: string; city: string
+  district: string; state: string; pincode: string; businessInfo: string; mandiId: string
+}
+export type OtpPurpose = 'register' | 'reset'
+
+/** undefined while the first check is running (backend mode only), null when nobody is signed in. */
+export const useSession: () => Session | null | undefined = USE_BACKEND ? useBackendSession : useDemoSession
+
+// ====================================================================== backend
+
+type MeWire = {
+  name: string
+  mobile: string
+  email: string | null
+  preferredLanguage: string | null
+  firms: { id: string; name: string; city: string | null; role: string }[]
+  activeFirmId: string | null
+}
+type OtpSentWire = { maskedMobile: string; resendAfterSeconds: number; expiresInSeconds: number }
+type MandiWire = { id: string; nameEn: string; nameHi: string | null; appDefault: boolean }
+
+const ME = ['me'] as const
+
+function toSession(me: MeWire): Session {
+  const firms = me.firms.map((f) => ({ id: f.id, name: f.name, city: f.city ?? '', role: f.role.toLowerCase() as Role }))
+  return {
+    name: me.name,
+    mobile: normaliseMobile(me.mobile),
+    email: me.email ?? '',
+    firms,
+    activeFirmId: me.activeFirmId,
+    isNew: firms.length === 0,
+  }
+}
+
+async function fetchMe(): Promise<Session | null> {
+  try {
+    return toSession(await apiGet<MeWire>('/api/v1/me'))
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null
+    throw error
+  }
+}
+
+function useBackendSession(): Session | null | undefined {
+  const me = useQuery({ queryKey: ME, queryFn: fetchMe, staleTime: Infinity, retry: false })
+  if (me.isPending) return undefined
+  return me.data ?? null // backend down: treated as signed out; the log in screen then says why
+}
+
+const signedIn = (me: MeWire) => queryClient.setQueryData(ME, toSession(me))
+const otpSent = (wire: OtpSentWire): OtpSent => ({ resendAfterSeconds: wire.resendAfterSeconds, expiresInSeconds: wire.expiresInSeconds })
+const wirePurpose = (purpose: OtpPurpose) => (purpose === 'register' ? 'REGISTER' : 'RESET_PASSWORD')
+const blank = (value: string) => (value.trim() === '' ? null : value.trim())
+
+const backendAuth = {
+  async logIn(mobile: string, password: string) {
+    signedIn(await apiSend<MeWire>('POST', '/api/v1/auth/login', { mobile, password }))
+  },
+  async startRegistration(input: { name: string; mobile: string; email: string; password: string; language: Language }) {
+    return otpSent(await apiSend<OtpSentWire>('POST', '/api/v1/auth/register', {
+      name: input.name, mobile: input.mobile, email: blank(input.email), password: input.password,
+      language: input.language.toUpperCase(),
+    }))
+  },
+  async verifyRegistration(mobile: string, code: string) {
+    signedIn(await apiSend<MeWire>('POST', '/api/v1/auth/register/verify', { mobile, code }))
+  },
+  async resendOtp(mobile: string, purpose: OtpPurpose) {
+    return otpSent(await apiSend<OtpSentWire>('POST', '/api/v1/auth/otp/resend', { mobile, purpose: wirePurpose(purpose) }))
+  },
+  async requestPasswordReset(mobile: string) {
+    return otpSent(await apiSend<OtpSentWire>('POST', '/api/v1/auth/password-reset', { mobile }))
+  },
+  async verifyPasswordReset(mobile: string, code: string) {
+    await apiSend<void>('POST', '/api/v1/auth/password-reset/verify', { mobile, code })
+  },
+  async completePasswordReset(_mobile: string, password: string) {
+    await apiSend<void>('POST', '/api/v1/auth/password-reset/complete', { password })
+  },
+  async logOut() {
+    try {
+      await apiSend<void>('POST', '/api/v1/auth/logout')
+    } finally {
+      queryClient.setQueryData(ME, null)
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== ME[0] })
+    }
+  },
+  async listMandis(): Promise<MandiOption[]> {
+    const list = await apiGet<MandiWire[]>('/api/v1/mandis')
+    return list.map((m) => ({ id: m.id, name_en: m.nameEn, name_hi: m.nameHi, isDefault: m.appDefault }))
+  },
+  async createFirm(firm: NewFirm) {
+    await apiSend('POST', '/api/v1/firms', {
+      name: firm.name.trim(), ownerName: blank(firm.ownerName), mobile: firm.mobile, email: blank(firm.email),
+      address: blank(firm.address), city: blank(firm.city), district: blank(firm.district), state: blank(firm.state),
+      pincode: blank(firm.pincode), businessInfo: blank(firm.businessInfo), mandiId: blank(firm.mandiId),
+    })
+    await queryClient.invalidateQueries({ queryKey: ME })
+  },
+  async switchFirm(firmId: string) {
+    await apiSend('PUT', '/api/v1/me/active-firm', { firmId })
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== ME[0] }) // another firm's data
+    await queryClient.invalidateQueries({ queryKey: ME })
+  },
+}
+
+// ====================================================================== demo
+
+const DEMO_OTP_TRIES = 5
+const DEMO_FAILED_LOGINS = 5
+const DEMO_OTP_SENT: OtpSent = { resendAfterSeconds: 30, expiresInSeconds: 600 }
+const failedLogins = new Map<string, number>()
+let wrongCodes = 0
+let pendingRegistration: demo.Account | null = null
+
+const fail = (status: number, code: string) => new ApiError(status, code, code, [], null)
+const pause = () => new Promise((resolve) => setTimeout(resolve, 400)) // feels like a real check
+
+function useDemoSession(): Session | null {
+  const s = useSyncExternalStore(demo.subscribe, demo.currentSession)
+  if (!s) return null
+  return {
+    name: s.name, mobile: s.mobile, email: demo.accountEmail(s.mobile),
+    firms: demoFirms.map((f) => ({ id: f.id, name: f.name, city: f.city, role: currentUser.role })),
+    activeFirmId: null, isNew: s.isNew,
+  }
+}
+
+function checkDemoCode(code: string) {
+  if (wrongCodes >= DEMO_OTP_TRIES) throw fail(429, 'OTP_TOO_MANY_ATTEMPTS')
+  if (code !== demo.DEMO_OTP) {
+    wrongCodes += 1
+    throw fail(wrongCodes >= DEMO_OTP_TRIES ? 429 : 422, wrongCodes >= DEMO_OTP_TRIES ? 'OTP_TOO_MANY_ATTEMPTS' : 'OTP_INVALID')
+  }
+  wrongCodes = 0
+}
+
+const demoAuth: typeof backendAuth = {
+  async logIn(mobile, password) {
+    await pause()
+    const m = normaliseMobile(mobile)
+    if ((failedLogins.get(m) ?? 0) >= DEMO_FAILED_LOGINS) throw fail(429, 'LOGIN_BLOCKED')
+    if (demo.logIn(mobile, password)) { failedLogins.delete(m); return }
+    const failed = (failedLogins.get(m) ?? 0) + 1
+    failedLogins.set(m, failed)
+    throw failed >= DEMO_FAILED_LOGINS ? fail(429, 'LOGIN_BLOCKED') : fail(401, 'INVALID_CREDENTIALS')
+  },
+  async startRegistration(input) {
+    await pause()
+    if (demo.accountExists(input.mobile)) throw fail(409, 'MOBILE_ALREADY_REGISTERED')
+    pendingRegistration = { name: input.name, mobile: input.mobile, email: input.email, password: input.password }
+    wrongCodes = 0
+    return DEMO_OTP_SENT
+  },
+  async verifyRegistration(_mobile, code) {
+    await pause()
+    checkDemoCode(code)
+    if (pendingRegistration) demo.register(pendingRegistration)
+    pendingRegistration = null
+  },
+  async resendOtp() {
+    await pause()
+    wrongCodes = 0
+    return DEMO_OTP_SENT
+  },
+  async requestPasswordReset(mobile) {
+    await pause()
+    if (!demo.accountExists(mobile)) throw fail(404, 'USER_NOT_FOUND')
+    wrongCodes = 0
+    return DEMO_OTP_SENT
+  },
+  async verifyPasswordReset(_mobile, code) {
+    await pause()
+    checkDemoCode(code)
+  },
+  async completePasswordReset(mobile, password) {
+    await pause()
+    demo.resetPassword(mobile, password)
+    failedLogins.delete(normaliseMobile(mobile))
+  },
+  async logOut() {
+    demo.logOut()
+  },
+  async listMandis() {
+    return demoMandis.map((m) => ({ id: m.id, name_en: m.name_en, name_hi: m.name_hi ?? null, isDefault: m.id === defaultMandiId }))
+  },
+  async createFirm() {
+    await pause()
+    demo.finishOnboarding()
+  },
+  async switchFirm() {
+    // Demo firms are switched inside FirmProvider; nothing to tell a server.
+  },
+}
+
+/** Sign-in actions. Failures throw ApiError with the backend's error codes, in both modes. */
+export const auth = USE_BACKEND ? backendAuth : demoAuth

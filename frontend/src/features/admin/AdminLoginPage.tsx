@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
 import { AuthCard } from '@/features/auth/AuthLayout'
 import { PasswordInput } from '@/features/auth/components/PasswordInput'
-import { ADMIN_DEMO_MOBILE, ADMIN_DEMO_PASSWORD, adminLogIn, displayMobile, isValidMobile } from '@/mocks/authStore'
+import { ADMIN_DEMO_MOBILE, ADMIN_DEMO_PASSWORD, adminLogIn } from '@/mocks/authStore'
+import { displayMobile, isValidMobile } from '@/utils/mobile'
 
 /**
  * Platform admin sign-in: separate from firm users' log in (a firm account never opens the admin

@@ -57,13 +57,24 @@ export async function apiSend<T>(
   body?: unknown,
   options: { idempotencyKey?: string } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (options.idempotencyKey) headers['X-Idempotency-Key'] = options.idempotencyKey
-  return request<T>(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  const send = async (freshToken: boolean) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (options.idempotencyKey) headers['X-Idempotency-Key'] = options.idempotencyKey
+    const token = await csrfToken(freshToken)
+    if (token) headers[CSRF_HEADER] = token
+    return request<T>(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  }
+  try {
+    return await send(false)
+  } catch (error) {
+    // The token cookie was stale (e.g. the server restarted): fetch a new one and try once more.
+    if (error instanceof ApiError && error.code === 'CSRF_TOKEN_INVALID') return send(true)
+    throw error
+  }
 }
 
 /** A new key for one user action. */
@@ -71,8 +82,38 @@ export function newIdempotencyKey(): string {
   return crypto.randomUUID()
 }
 
+/*
+ * CSRF (backend SecurityConfig): the server sets a readable XSRF-TOKEN cookie, and every
+ * POST/PUT/PATCH/DELETE sends it back in the X-XSRF-TOKEN header. Any GET to the API sets the
+ * cookie, so when it is missing we make one small GET first.
+ */
+const CSRF_COOKIE = 'XSRF-TOKEN'
+const CSRF_HEADER = 'X-XSRF-TOKEN'
+
+function readCookie(name: string): string | undefined {
+  const entry = document.cookie.split('; ').find((c) => c.startsWith(`${name}=`))
+  return entry ? decodeURIComponent(entry.slice(name.length + 1)) : undefined
+}
+
+async function csrfToken(fresh: boolean): Promise<string | undefined> {
+  if (fresh) document.cookie = `${CSRF_COOKIE}=; Max-Age=0; path=/`
+  const current = readCookie(CSRF_COOKIE)
+  if (current) return current
+  try {
+    await fetch('/api/v1/system/info', { credentials: 'include' })
+  } catch {
+    return undefined // the send that follows reports the network problem
+  }
+  return readCookie(CSRF_COOKIE)
+}
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
-  const response = await fetch(path, { credentials: 'include', ...init })
+  let response: Response
+  try {
+    response = await fetch(path, { credentials: 'include', ...init })
+  } catch {
+    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the server. Check the internet connection.', [], null)
+  }
   if (response.status === 204) return undefined as T
 
   const requestId = response.headers.get('X-Request-Id')
@@ -86,7 +127,9 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   if (!response.ok || !envelope?.success) {
     throw new ApiError(
       response.status,
-      envelope?.code ?? (response.status >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST'),
+      // No envelope with a 5xx: the backend itself did not answer (e.g. not started; the dev
+      // proxy then replies 500 with an empty body).
+      envelope?.code ?? (response.status >= 500 ? 'SERVER_UNREACHABLE' : 'BAD_REQUEST'),
       envelope?.message ?? response.statusText,
       envelope?.errors ?? [],
       envelope?.meta?.requestId ?? requestId,

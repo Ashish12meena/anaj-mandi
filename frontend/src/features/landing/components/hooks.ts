@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Mail, MapPin, MessageCircle, Phone, type LucideIcon } from 'lucide-react'
-import { normaliseMobile } from '@/mocks/authStore'
+import { normaliseMobile } from '@/utils/mobile'
 import { siteContact } from '../siteContact'
 
 /** True once the element has scrolled into view (then stays true). */

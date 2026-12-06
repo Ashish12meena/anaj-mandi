@@ -8,7 +8,10 @@ import { Field } from '@/components/forms/field'
 import { AuthCard, SignUpSteps } from './AuthLayout'
 import { OtpStep } from './components/OtpStep'
 import { PasswordInput } from './components/PasswordInput'
-import { accountExists, isValidMobile, register } from '@/mocks/authStore'
+import { errorCode, errorText } from '@/services/api/errorText'
+import { isValidMobile } from '@/utils/mobile'
+import type { Language } from '@/i18n'
+import { auth } from './session'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -17,13 +20,18 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
  * Step 3 (create firm) follows on /create-firm.
  */
 export function RegisterPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [v, setV] = useState({ name: '', mobile: '', email: '', password: '' })
   const [submitted, setSubmitted] = useState(false)
   const [step, setStep] = useState<'details' | 'verify'>('details')
-  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }))
+  const [sending, setSending] = useState(false)
+  const [resendAfter, setResendAfter] = useState(30)
+  const [formError, setFormError] = useState<string>()
+  /** The server said this number already has an account (checked when the code is requested). */
+  const [existsFor, setExistsFor] = useState<string>()
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => { setFormError(undefined); setV((s) => ({ ...s, [k]: e.target.value })) }
 
-  const exists = isValidMobile(v.mobile) && accountExists(v.mobile)
+  const exists = existsFor !== undefined && existsFor === v.mobile
   const errors = {
     name: v.name.trim() === '' ? t('auth.errors.nameRequired') : undefined,
     mobile: v.mobile.trim() === '' ? t('auth.errors.mobileRequired')
@@ -34,23 +42,43 @@ export function RegisterPage() {
   }
   const shown = (k: keyof typeof errors) => (submitted ? errors[k] : undefined)
 
-  const sendCode = (e: FormEvent) => {
+  const sendCode = async (e: FormEvent) => {
     e.preventDefault()
     setSubmitted(true)
-    if (Object.values(errors).some(Boolean)) return
-    setStep('verify')
+    if (sending || Object.values(errors).some(Boolean)) return
+    setSending(true)
+    try {
+      const sent = await auth.startRegistration({
+        name: v.name.trim(), mobile: v.mobile, email: v.email.trim(), password: v.password,
+        language: (i18n.language.startsWith('hi') ? 'hi' : 'en') as Language,
+      })
+      setResendAfter(sent.resendAfterSeconds)
+      setStep('verify')
+    } catch (error) {
+      if (errorCode(error) === 'MOBILE_ALREADY_REGISTERED') setExistsFor(v.mobile)
+      else setFormError(errorText(t, error))
+    } finally {
+      setSending(false)
+    }
   }
 
   const verified = () => {
-    register({ name: v.name.trim(), mobile: v.mobile, email: v.email.trim(), password: v.password })
     toast.success(t('auth.register.verified'))
-    // GuestOnly now sends the new owner on to /create-firm.
+    // The user is now signed in; GuestOnly sends the new owner on to /create-firm.
   }
 
   if (step === 'verify') {
     return (
       <AuthCard step={<SignUpSteps current={2} />} title={t('auth.otp.title')}>
-        <OtpStep mobile={v.mobile} submitLabel={t('auth.otp.verify')} onVerified={verified} onChangeNumber={() => setStep('details')} />
+        <OtpStep
+          mobile={v.mobile}
+          purpose="register"
+          resendAfterSeconds={resendAfter}
+          submitLabel={t('auth.otp.verify')}
+          verify={(code) => auth.verifyRegistration(v.mobile, code)}
+          onVerified={verified}
+          onChangeNumber={() => setStep('details')}
+        />
       </AuthCard>
     )
   }
@@ -63,6 +91,7 @@ export function RegisterPage() {
       footer={<>{t('auth.register.haveAccount')} <Link to="/login" className="font-medium text-primary hover:underline">{t('auth.register.login')}</Link></>}
     >
       <form onSubmit={sendCode} noValidate className="grid gap-5">
+        {formError && <p role="alert" className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger">{formError}</p>}
         <Field label={t('auth.register.name')} error={shown('name')} required>
           <Input value={v.name} onChange={set('name')} autoComplete="name" autoFocus />
         </Field>
@@ -80,7 +109,7 @@ export function RegisterPage() {
         <Field label={t('auth.password')} helper={t('auth.passwordHelper')} error={shown('password')} required>
           <PasswordInput value={v.password} onChange={set('password')} autoComplete="new-password" />
         </Field>
-        <Button type="submit" className="w-full">{t('auth.register.submit')}</Button>
+        <Button type="submit" loading={sending} className="w-full">{t('auth.register.submit')}</Button>
       </form>
     </AuthCard>
   )

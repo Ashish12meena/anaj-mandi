@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Wheat } from 'lucide-react'
+import { Loader2, Wheat } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { LanguageMenu } from '@/components/navigation/LanguageMenu'
 import { AppLayout } from '@/app/layouts/AppLayout'
 import { LandingPage } from '@/features/landing/LandingPage'
-import { useSession } from '@/mocks/authStore'
+import { USE_BACKEND } from '@/app/config'
+import { useSession } from './session'
 import { cn } from '@/utils/cn'
 
 /** Page frame for log in, sign up, password reset and firm creation: brand, language, content. */
@@ -26,7 +27,7 @@ export function AuthLayout() {
           </span>
         </Link>
         <div className="ml-auto flex items-center gap-2">
-          <Badge tone="warning" className="hidden md:inline-flex">{t('shell.designPreview')}</Badge>
+          {!USE_BACKEND && <Badge tone="warning" className="hidden md:inline-flex">{t('shell.designPreview')}</Badge>}
           <LanguageMenu />
         </div>
       </header>
@@ -79,6 +80,17 @@ export function SignUpSteps({ current }: { current: 1 | 2 | 3 }) {
 
 type FromState = { from?: string } | null
 
+/** While the server says who is signed in (backend mode, first load only). */
+function Checking() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-canvas" role="status">
+      <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
+      <span className="sr-only">{t('common.loading')}</span>
+    </div>
+  )
+}
+
 /**
  * The main app: only when signed in, and only after a new account has created its firm.
  * A visitor who is not signed in sees the landing page at / and the log-in screen elsewhere.
@@ -86,6 +98,7 @@ type FromState = { from?: string } | null
 export function RequireAuth() {
   const session = useSession()
   const location = useLocation()
+  if (session === undefined) return <Checking />
   if (!session && location.pathname === '/') return <LandingPage />
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   if (session.isNew) return <Navigate to="/create-firm" replace />
@@ -96,6 +109,7 @@ export function RequireAuth() {
 export function GuestOnly() {
   const session = useSession()
   const location = useLocation()
+  if (session === undefined) return <Checking />
   if (session) {
     const from = (location.state as FromState)?.from
     return <Navigate to={session.isNew ? '/create-firm' : (from ?? '/')} replace />
@@ -106,6 +120,7 @@ export function GuestOnly() {
 /** Create firm: right after sign-up only. */
 export function NewAccountOnly() {
   const session = useSession()
+  if (session === undefined) return <Checking />
   if (!session) return <Navigate to="/login" replace />
   if (!session.isNew) return <Navigate to="/" replace />
   return <Outlet />
