@@ -89,7 +89,19 @@ public enum MandiErrorCode implements ErrorCode {
     LOCK_DATE_IN_FUTURE("LOCK_DATE_IN_FUTURE", 422, ErrorCategory.CLIENT, "The lock date cannot be later than today."),
     YEAR_NOT_ENDED("YEAR_NOT_ENDED", 409, ErrorCategory.BUSINESS,
             "This financial year has not ended yet. It can be closed from 1 April."),
-    YEAR_ALREADY_CLOSED("YEAR_ALREADY_CLOSED", 409, ErrorCategory.BUSINESS, "This financial year is already closed.");
+    YEAR_ALREADY_CLOSED("YEAR_ALREADY_CLOSED", 409, ErrorCategory.BUSINESS, "This financial year is already closed."),
+
+    // ---- cash/bank accounts and opening balances (PRD 13.2, 16) ------------------
+    MONEY_ACCOUNT_NOT_FOUND("MONEY_ACCOUNT_NOT_FOUND", 404, ErrorCategory.CLIENT, "Cash or bank account not found."),
+    MONEY_ACCOUNT_NAME_TAKEN("MONEY_ACCOUNT_NAME_TAKEN", 409, ErrorCategory.BUSINESS,
+            "This firm already has a cash or bank account with this name."),
+    OPENING_NOT_FOUND("OPENING_NOT_FOUND", 404, ErrorCategory.CLIENT, "Opening balance not found."),
+    OPENING_ALREADY_ENTERED("OPENING_ALREADY_ENTERED", 409, ErrorCategory.BUSINESS,
+            "An opening balance is already entered for this. Cancel it first to enter it again."),
+    OPENING_ALREADY_CANCELLED("OPENING_ALREADY_CANCELLED", 409, ErrorCategory.BUSINESS,
+            "This opening balance is already cancelled."),
+    STOCK_NOT_ENOUGH("STOCK_NOT_ENOUGH", 409, ErrorCategory.BUSINESS,
+            "Not enough stock in this godown. Some of it has already been sold or moved.");
 
     private final String code;
     private final int httpStatus;

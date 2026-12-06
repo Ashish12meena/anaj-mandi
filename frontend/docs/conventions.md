@@ -112,6 +112,13 @@ the backend.
   the firm settings, so the "Books locked up to" line and every date check that reads
   `useFirm().firm.lockDate` follow at once. In the demo the sample firm's lock date changes in this
   tab only, and the year cannot be closed because the sample "today" is inside it.
+- **Opening balances and cash/bank accounts are connected** (7 Dec 2026):
+  `features/settings/openingBalances.ts` and `features/cash-bank/moneyAccounts.ts` for Settings →
+  Opening Balances (add per section, cancel with a reason, add a bank account in the dialog). A
+  change refreshes the farmers, clients, godowns and lock status too. In the demo the entries and
+  accounts change in this tab only, and party balances and the stock screens do not move with them.
+  `CancelRecordDialog` takes an optional `onConfirm(reason)`: with it the dialog saves for real and
+  shows the server's error; without it the screen keeps the design-preview toast.
 - **Farmers and clients are connected** (6 and 7 Dec 2026): `features/farmers/farmers.ts` and
   `features/clients/clients.ts`, both made by `partyModule()` in `features/parties/parties.ts`, for
   the lists and the detail pages (add, edit, deactivate, reactivate, the duplicate-number warning).

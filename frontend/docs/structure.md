@@ -62,6 +62,7 @@ frontend/
     │   │                      PartyMoneyRegisterPage, RecordPartyMoneyPage, NegativeBalanceCheck
     │   ├── expenses/          ExpensesPage; components/NewExpenseDialog, PayExpenseDialog
     │   ├── cash-bank/         CashBankPage (account books); components/MoneyDialogs
+    │   │                      moneyAccounts.ts: useMoneyAccounts() and moneyAccountsApi, backend or demo
     │   ├── reports/           ReportsPage (landing), ReportPage (/reports/:key), ReportShell
     │   │                      (filters, summary, print, CSV export), reportRange.ts
     │   ├── financial-overview/ FinancialOverviewPage (position as of a date)
@@ -76,6 +77,10 @@ frontend/
     │   │                      and mandisApi, backend or demo;
     │   │                      users.ts: useFirmUsers() and usersApi, backend or demo (+ test);
     │   │                      lock.ts: useLockStatus() and lockApi, backend or demo (+ test)
+    │   │                      openingBalances.ts: useOpeningBalances(), openingBalancesApi,
+    │   │                      openingSummary(), the section → type map, backend or demo (+ test);
+    │   │                      AddOpeningDialog covers every section with the firm's real accounts,
+    │   │                      parties (add new in place), godowns, crops and expense categories
     │   ├── account/           AccountPage (/account, "My account" in the name menu): profile card,
     │   │                      personal details (name + optional contact), screen language, firms
     │   ├── admin/             Platform admin (/admin/*, PRD 4.8): own sign-in and frame.

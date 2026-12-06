@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import com.mandi.domain.entity.ledger.MoneyAccount;
 import com.mandi.infrastructure.persistence.jpa.ExpenseCategoryCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.ExpenseCategoryQueryRepository;
 import com.mandi.infrastructure.persistence.jpa.LedgerAccountCommandRepository;
+import com.mandi.infrastructure.persistence.jpa.LedgerQueryRepository;
 import com.mandi.infrastructure.persistence.jpa.MoneyAccountCommandRepository;
 
 @Component
@@ -23,13 +25,16 @@ class LedgerRepositoryAdapter implements LedgerRepositoryPort {
     private final ExpenseCategoryCommandRepository categories;
     private final MoneyAccountCommandRepository moneyAccounts;
     private final ExpenseCategoryQueryRepository categoryQuery;
+    private final LedgerQueryRepository ledgerQuery;
 
     LedgerRepositoryAdapter(LedgerAccountCommandRepository accounts, ExpenseCategoryCommandRepository categories,
-                            MoneyAccountCommandRepository moneyAccounts, ExpenseCategoryQueryRepository categoryQuery) {
+                            MoneyAccountCommandRepository moneyAccounts, ExpenseCategoryQueryRepository categoryQuery,
+                            LedgerQueryRepository ledgerQuery) {
         this.accounts = accounts;
         this.categories = categories;
         this.moneyAccounts = moneyAccounts;
         this.categoryQuery = categoryQuery;
+        this.ledgerQuery = ledgerQuery;
     }
 
     @Override
@@ -58,5 +63,35 @@ class LedgerRepositoryAdapter implements LedgerRepositoryPort {
     @Override
     public Optional<ExpenseCategory> findCategory(long firmId, UUID publicId) {
         return categoryQuery.findByFirmIdAndPublicId(firmId, publicId);
+    }
+
+    @Override
+    public Optional<LedgerAccount> findSystemAccount(long firmId, String systemKey) {
+        return ledgerQuery.findSystem(firmId, systemKey);
+    }
+
+    @Override
+    public List<LedgerAccount> findAccounts(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : ledgerQuery.findAll(firmId, ids);
+    }
+
+    @Override
+    public Optional<String> findMaxCode(long firmId, String prefix) {
+        return Optional.ofNullable(ledgerQuery.findMaxCode(firmId, prefix + "%"));
+    }
+
+    @Override
+    public List<MoneyAccount> findMoneyAccounts(long firmId) {
+        return ledgerQuery.findMoneyAccounts(firmId);
+    }
+
+    @Override
+    public Optional<MoneyAccount> findMoneyAccount(long firmId, UUID publicId) {
+        return ledgerQuery.findMoneyAccount(firmId, publicId);
+    }
+
+    @Override
+    public boolean moneyAccountNameTaken(long firmId, String name) {
+        return ledgerQuery.moneyAccountNameTaken(firmId, name);
     }
 }

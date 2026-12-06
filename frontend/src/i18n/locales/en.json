@@ -2014,8 +2014,6 @@
     "cancelTitle": "Cancel this opening balance?",
     "cancelBody": "It is removed from the go-live date and the balances change back. Enter the correct amount as a new entry.",
     "stockBlocked": "Stock already sold or moved",
-    "estimated": "Estimated",
-    "estimatedCheck": "Cost is an estimate (no bill)",
     "dated": "Dated on the go-live date, {{date}}.",
     "save": "Save",
     "bags": "Bags",
@@ -2029,6 +2027,36 @@
       "expenses": "Unpaid expenses",
       "net": "Starting net position",
       "effect": "This is the owner's starting share in the Financial Overview. From here on every figure comes from recorded entries."
+    },
+    "ownerOnly": "Only an owner can add or cancel opening balances.",
+    "cancelled": "Cancelled",
+    "cancelledToast": "Opening balance cancelled. The balances changed back.",
+    "saved": "Opening balance saved.",
+    "chooseAccount": "Choose a cash or bank book",
+    "newBankAccount": "+ New bank account",
+    "bank": {
+      "name": "Account name",
+      "nameHelper": "As you call it, e.g. \"PNB Current\".",
+      "bankName": "Bank",
+      "last4": "Last 4 digits of account no.",
+      "ifsc": "IFSC",
+      "inAccount": "Money in the account",
+      "overdrawn": "Overdrawn (owed to the bank)"
+    },
+    "chooseCategory": "Choose a category",
+    "chooseGodown": "Choose a godown",
+    "chooseCrop": "Choose a crop",
+    "bagsInvalid": "Enter whole bags, or leave it empty.",
+    "stockNoteHelper": "E.g. \"cost estimated, no bill\".",
+    "direction": {
+      "farmer": {
+        "owes": "Firm owes the farmer",
+        "advance": "Advance paid to the farmer"
+      },
+      "client": {
+        "owes": "Client owes the firm",
+        "advance": "Advance from the client"
+      }
     }
   },
   "openingBalances": {
@@ -2679,7 +2707,13 @@
     "DATE_LOCKED": "The books are locked up to the lock date. Use a later date, or an owner can unlock the books.",
     "LOCK_DATE_IN_FUTURE": "The lock date cannot be later than today.",
     "YEAR_NOT_ENDED": "This financial year has not ended yet. It can be closed from 1 April.",
-    "YEAR_ALREADY_CLOSED": "This financial year is already closed."
+    "YEAR_ALREADY_CLOSED": "This financial year is already closed.",
+    "MONEY_ACCOUNT_NOT_FOUND": "This cash or bank account was not found.",
+    "MONEY_ACCOUNT_NAME_TAKEN": "There is already a cash or bank account with this name.",
+    "OPENING_NOT_FOUND": "This opening balance was not found.",
+    "OPENING_ALREADY_ENTERED": "An opening balance is already entered for this. Cancel it first to enter it again.",
+    "OPENING_ALREADY_CANCELLED": "This opening balance is already cancelled.",
+    "STOCK_NOT_ENOUGH": "Not enough stock in this godown. Some of it has already been sold or moved."
   },
   "parties": {
     "form": {

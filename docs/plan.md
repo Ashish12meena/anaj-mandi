@@ -182,9 +182,20 @@ received) are shown but do not block. Every change is in the lock history and
 the audit log. Staff see the lock but cannot change it. One central check
 (`PeriodGuard`) is ready for every dated entry still to be built.
 
+**Built (7 Dec 2026):** opening balances, connected to Settings → Opening
+Balances: cash and bank accounts (an overdraft as a negative amount), what
+each farmer and client owed on the go-live date (or the advance), opening
+stock by godown and crop with its cost, and unpaid expenses. Each entry posts
+to the books against opening balance equity, so balances, stock and the
+financial overview start from it. A wrong entry is cancelled with a reason,
+which posts the reverse; it cannot be cancelled once the go-live date is
+locked, or once that stock has been sold. New bank accounts can be added from
+the same dialog. Owners only; staff see the entries.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
+Then lock date ✓ and opening balances ✓ (7 Dec 2026).
 
 **Next for this area**
 

@@ -14,7 +14,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.persistence.Entity;
 
+import com.mandi.application.port.out.JournalRepositoryPort;
+import com.mandi.application.port.out.StockRepositoryPort;
 import com.mandi.domain.entity.base.BaseEntity;
+import com.mandi.domain.entity.ledger.JournalEntry;
+import com.mandi.domain.entity.stock.StockBalance;
+import com.mandi.domain.entity.stock.StockMovement;
 import com.mandi.domain.policy.RuleDates;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -175,6 +180,19 @@ class LayerRulesTest {
     static final ArchRule only_period_guard_reads_the_lock_rule = noClasses()
             .that().doNotHaveFullyQualifiedName("com.mandi.application.service.period.PeriodGuard")
             .should().callMethod(RuleDates.class, "locked", LocalDate.class, LocalDate.class);
+
+    // 15. JournalPoster alone writes journal entries; StockLedger alone writes stock movements and balances
+    @ArchTest
+    static final ArchRule only_journal_poster_writes_the_journal = noClasses()
+            .that().doNotHaveFullyQualifiedName("com.mandi.application.service.ledger.JournalPoster")
+            .should().callMethod(JournalRepositoryPort.class, "saveEntry", JournalEntry.class);
+
+    @ArchTest
+    static final ArchRule only_stock_ledger_writes_stock = noClasses()
+            .that().doNotHaveFullyQualifiedName("com.mandi.application.service.stock.StockLedger")
+            .should().callMethod(StockRepositoryPort.class, "saveMovement", StockMovement.class)
+            .orShould().callMethod(StockRepositoryPort.class, "saveBalance", StockBalance.class)
+            .orShould().callMethod(StockRepositoryPort.class, "lockBalance", long.class, long.class, long.class);
 
     private static ArchCondition<JavaClass> haveExactlyOneMethod() {
         return new ArchCondition<>("have exactly one method") {

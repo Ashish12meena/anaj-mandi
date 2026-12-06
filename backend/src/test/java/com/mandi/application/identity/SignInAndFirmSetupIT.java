@@ -1421,6 +1421,127 @@ class SignInAndFirmSetupIT {
                 .isEqualTo(4);
     }
 
+    // ------------------------------------------------------------------ cash/bank accounts and opening balances
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ownerEntersOpeningBalancesThatPostToTheBooks() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Opening Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String goLive = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String fy = com.mandi.domain.policy.BusinessCalendar.financialYearOf(java.time.LocalDate.parse(goLive));
+
+        // Cash comes with the firm; the owner adds a bank account with its own ledger account
+        String cash = data(owner.get("/api/v1/money-accounts"), ".accounts[0].id");
+        MockHttpServletResponse bank = owner.post("/api/v1/money-accounts", body("name", " SBI  Khanna ", "type", "BANK",
+                "bankName", "State Bank of India", "accountNoLast4", "4521", "ifsc", "sbin0001234"));
+        assertThat(bank.getStatus()).isEqualTo(201);
+        assertThat((String) data(bank, ".name")).isEqualTo("SBI Khanna");
+        assertThat((String) data(bank, ".ifsc")).isEqualTo("SBIN0001234");
+        String bankId = data(bank, ".id");
+        assertThat(jdbc.queryForObject("""
+                SELECT l.code FROM money_accounts m JOIN ledger_accounts l ON l.id = m.ledger_account_id
+                WHERE m.public_id = ?::uuid""", String.class, bankId)).isEqualTo("1102");
+        assertThat(code(owner.post("/api/v1/money-accounts", body("name", "sbi khanna", "type", "BANK"))))
+                .isEqualTo("MONEY_ACCOUNT_NAME_TAKEN");
+        assertThat(code(owner.post("/api/v1/money-accounts", body("name", "HDFC", "type", "BANK", "ifsc", "HDFC123"))))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat((List<String>) data(owner.get("/api/v1/money-accounts"), ".accounts[*].name")).containsExactly("Cash", "SBI Khanna");
+
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Gurmeet Singh", "villageCity", "Ikolaha")), ".id");
+        String client = data(owner.post("/api/v1/clients", body("name", "Bharat Rice Mill")), ".id");
+        String godown = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+        String crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+        MockHttpServletResponse start = owner.get("/api/v1/opening-balances");
+        assertThat((Boolean) data(start, ".open")).isTrue();
+        assertThat((List<?>) data(start, ".entries")).isEmpty();
+        String category = data(start, ".expenseCategories[0].id");
+
+        // One of each, dated on the go-live date
+        MockHttpServletResponse cashIn = owner.post("/api/v1/opening-balances", body("type", "MONEY_ACCOUNT", "moneyAccountId", cash, "amount", "50000"));
+        assertThat(cashIn.getStatus()).isEqualTo(201);
+        assertThat((String) data(cashIn, ".asOfDate")).isEqualTo(goLive);
+        assertThat((String) data(cashIn, ".moneyAccount.name")).isEqualTo("Cash");
+        assertThat(code(owner.post("/api/v1/opening-balances", body("type", "MONEY_ACCOUNT", "moneyAccountId", cash, "amount", "1"))))
+                .isEqualTo("OPENING_ALREADY_ENTERED");
+        owner.post("/api/v1/opening-balances", body("type", "MONEY_ACCOUNT", "moneyAccountId", bankId, "amount", "-1200.50"));
+        owner.post("/api/v1/opening-balances", body("type", "FARMER", "partyId", farmer, "amount", "25000", "notes", "Wheat, March"));
+        String advance = data(owner.post("/api/v1/opening-balances", body("type", "FARMER", "partyId", farmer, "amount", "-3000")), ".id");
+        owner.post("/api/v1/opening-balances", body("type", "CLIENT", "partyId", client, "amount", "107800"));
+        MockHttpServletResponse stockIn = owner.post("/api/v1/opening-balances", body("type", "STOCK", "godownId", godown,
+                "cropId", crop, "quantityKg", "10000.5", "bagCount", "200", "costPerKg", "24.5"));
+        assertThat((String) data(stockIn, ".amount")).isEqualTo("245012.25");
+        String stockEntry = data(stockIn, ".id");
+        owner.post("/api/v1/opening-balances", body("type", "UNPAID_EXPENSE", "expenseCategoryId", category, "amount", "1500",
+                "payeeName", "Raju transport"));
+
+        // Refused: zero, paise beyond two places, a missing party, a client given as a farmer
+        assertThat(code(owner.post("/api/v1/opening-balances", body("type", "FARMER", "partyId", farmer, "amount", "0")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post("/api/v1/opening-balances", body("type", "FARMER", "partyId", farmer, "amount", "1.234")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post("/api/v1/opening-balances", body("type", "FARMER", "amount", "10")))).isEqualTo("VALIDATION_FAILED");
+        // Every bad field at once, so the dialog marks them all.
+        MockHttpServletResponse badStock = owner.post("/api/v1/opening-balances", body("type", "STOCK", "quantityKg", "0", "costPerKg", "1.23456"));
+        assertThat((List<String>) JsonPath.read(badStock.getContentAsString(), "$.errors[*].field"))
+                .containsExactly("godownId", "cropId", "quantityKg", "costPerKg");
+        assertThat(code(owner.post("/api/v1/opening-balances", body("type", "FARMER", "partyId", client, "amount", "10")))).isEqualTo("PARTY_NOT_FOUND");
+
+        // The books: balanced, everything against Opening balance equity, parties and stock right
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat(jdbc.queryForObject("""
+                SELECT sum(l.credit) - sum(l.debit) FROM journal_lines l JOIN ledger_accounts a ON a.id = l.ledger_account_id
+                WHERE l.firm_id = ? AND a.system_key = 'opening_balance_equity'""", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("378111.75");
+        assertThat(count("SELECT count(*) FROM journal_entries WHERE firm_id = ? AND (entry_date <> ?::date OR financial_year <> ?)",
+                firmId, goLive, fy)).isZero();
+        assertThat((String) data(owner.get("/api/v1/farmers/" + farmer), ".balance")).isEqualTo("22000.00");
+        assertThat((String) data(owner.get("/api/v1/clients/" + client), ".balance")).isEqualTo("107800.00");
+        assertThat(jdbc.queryForMap("SELECT quantity_kg, bag_count, total_value, avg_cost_per_kg FROM stock_balances WHERE firm_id = ?", firmId))
+                .satisfies(b -> {
+                    assertThat((java.math.BigDecimal) b.get("quantity_kg")).isEqualByComparingTo("10000.5");
+                    assertThat((Integer) b.get("bag_count")).isEqualTo(200);
+                    assertThat((java.math.BigDecimal) b.get("total_value")).isEqualByComparingTo("245012.25");
+                    assertThat((java.math.BigDecimal) b.get("avg_cost_per_kg")).isEqualByComparingTo("24.5");
+                });
+
+        // A wrong entry is cancelled with a reason: the mirror entry undoes it
+        assertThat(code(owner.post("/api/v1/opening-balances/" + advance + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
+        MockHttpServletResponse cancelled = owner.post("/api/v1/opening-balances/" + advance + "/cancel", body("reason", "Entered twice"));
+        assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
+        assertThat((String) data(owner.get("/api/v1/farmers/" + farmer), ".balance")).isEqualTo("25000.00");
+        assertThat(code(owner.post("/api/v1/opening-balances/" + advance + "/cancel", body("reason", "Again")))).isEqualTo("OPENING_ALREADY_CANCELLED");
+        assertThat(count("SELECT count(*) FROM journal_entries WHERE firm_id = ? AND reverses_entry_id IS NOT NULL", firmId)).isEqualTo(1);
+
+        // Stock already sold cannot be taken back out
+        jdbc.update("UPDATE stock_balances SET quantity_kg = 5000 WHERE firm_id = ?", firmId);
+        assertThat((List<Boolean>) data(owner.get("/api/v1/opening-balances"), ".entries[?(@.id == '" + stockEntry + "')].stockShort"))
+                .containsExactly(true);
+        assertThat(code(owner.post("/api/v1/opening-balances/" + stockEntry + "/cancel", body("reason", "Wrong crop")))).isEqualTo("STOCK_NOT_ENOUGH");
+        jdbc.update("UPDATE stock_balances SET quantity_kg = 10000.5 WHERE firm_id = ?", firmId);
+        assertThat((String) data(owner.post("/api/v1/opening-balances/" + stockEntry + "/cancel", body("reason", "Wrong crop")), ".status"))
+                .isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT quantity_kg FROM stock_balances WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat(count("SELECT count(*) FROM stock_movements WHERE firm_id = ? AND movement_type = 'reversal'", firmId)).isEqualTo(1);
+
+        // Locked on the go-live date: nothing more changes
+        putJson(owner, "/api/v1/lock", body("lockDate", goLive));
+        assertThat((Boolean) data(owner.get("/api/v1/opening-balances"), ".open")).isFalse();
+        assertThat(code(owner.post("/api/v1/opening-balances", body("type", "CLIENT", "partyId", client, "amount", "10")))).isEqualTo("DATE_LOCKED");
+        assertThat(code(owner.post("/api/v1/opening-balances/" + data(cashIn, ".id") + "/cancel", body("reason", "x")))).isEqualTo("DATE_LOCKED");
+
+        // After an unlock, a change dated in a closed year marks that year
+        putJson(owner, "/api/v1/lock", body("lockDate", null, "reason", "Forgot a client"));
+        jdbc.update("""
+                INSERT INTO financial_year_closures (firm_id, financial_year, closed_by)
+                SELECT ?, ?, id FROM users WHERE mobile = ?""", firmId, fy, "+91" + ownerMobile);
+        owner.post("/api/v1/opening-balances", body("type", "CLIENT", "partyId", client, "amount", "500"));
+        assertThat(count("SELECT count(*) FROM financial_year_closures WHERE firm_id = ? AND changed_after_close", firmId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'opening_balance_entry'", firmId)).isEqualTo(10);
+    }
+
     /** One party line (Farmer payable or Client receivable) on its own entry: enough for the balance (a real posting has its other side too). */
     private void postToParty(Long firmId, Long payableAccountId, Long partyId, String date, String debit, String credit) {
         Long entryId = jdbc.queryForObject("""

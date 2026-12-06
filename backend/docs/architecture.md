@@ -236,6 +236,27 @@ date falls in a closed year. Mandi rule dates and a newly added mandi's start da
 (`isLocked`, `firstOpenDate`), keeping their own `RULE_DATE_LOCKED` code. `LayerRulesTest` rule 14
 stops any other class from reading `RuleDates.locked`.
 
+**Cash and bank accounts** (7 Dec 2026, PRD 13.2; any member reads, owners add):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/money-accounts` | Cash first, then banks by name, deactivated ones too |
+| `POST /api/v1/money-accounts` `{name, type, bankName, accountNoLast4, ifsc}` | Name unique in the firm, case ignored (`MONEY_ACCOUNT_NAME_TAKEN`); last 4 digits and IFSC checked (`VALIDATION_FAILED`). Each account gets its own ledger account, the next free `11xx` code (Cash is 1101). 201 + `Location` |
+
+**Opening balances** (7 Dec 2026, PRD 16, Data Model 8.3; any member reads, owners add and cancel):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/opening-balances` | The caller's role, go-live date, lock date, whether the go-live date is still open, every entry (cancelled ones with the reason, `stockShort` when its stock has gone out) with names, and the expense categories. Accounts, godowns and crops come from their own endpoints |
+| `POST /api/v1/opening-balances` | One entry dated on the go-live date: `money_account` (a negative amount is an overdraft), `farmer` / `client` (negative = an advance), `stock` (godown, crop, kg to 3 places, cost per kg to 4, bags), `unpaid_expense` (positive). Every bad field at once (`VALIDATION_FAILED`). One active entry per money account and per godown + crop (`OPENING_ALREADY_ENTERED`); refused once the go-live date is locked (`DATE_LOCKED`) |
+| `POST /api/v1/opening-balances/{id}/cancel` `{reason}` | Reason required. Once (`OPENING_ALREADY_CANCELLED`), not on a locked date, not when the opening stock has already gone out (`STOCK_NOT_ENOUGH`). Posts the mirror journal entry, a reversal stock movement, releases any payment allocations against it |
+
+Each entry posts through `JournalPoster` against Opening balance equity: money Dr account / Cr equity,
+farmer Dr equity / Cr Farmer payable (party), client Dr Client receivable (party) / Cr equity, stock
+Dr Stock / Cr equity (and `StockLedger.stockIn`, which sets the weighted-average cost), unpaid
+expense Dr equity / Cr Expenses payable; a negative amount swaps the sides. Adding or cancelling
+calls `PeriodGuard.recordedChange`, so a change inside a closed year is flagged.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 
@@ -330,6 +351,12 @@ caller's transaction and never starts its own.
 
 A search for the door's name is a complete list of every way that table can change. Each door gets
 its own rule in `LayerRulesTest` when its class is written.
+
+Written so far: `PeriodGuard` (rule 14), `JournalPoster` and `StockLedger` (rule 15: only they call
+`JournalRepositoryPort.saveEntry` and `StockRepositoryPort.saveMovement` / `saveBalance` /
+`lockBalance`), and `AuditRecorder`. `JournalPoster` throws `IllegalArgumentException` on an
+unbalanced or malformed entry, a programming error rather than a user error; `reverse` posts the
+mirror entry on the original date. `StockLedger.reverse` refuses with `STOCK_NOT_ENOUGH`.
 
 Deliberately **not** doors: assignment of a purchase number to a draft (inside
 `DocumentNumberAllocator`), and rounding (a pure `domain.policy` function, so there is nothing to lock).
@@ -648,6 +675,8 @@ explicit SQL in adapters.
 | 11 | `@RestController`s live only in `api.v1..` (or a future `api.webhook..`) |
 | 12 | `@Configuration` classes live only in `infrastructure.config..` |
 | 13 | No `*Utils`, `*Util`, `*ServiceImpl`, `*Helper` |
+| 14 | Only `PeriodGuard` reads `RuleDates.locked` |
+| 15 | Only `JournalPoster` saves journal entries; only `StockLedger` saves stock movements and balances |
 
 Added with each door: "only `JournalPoster` inserts journal rows" and the like (§3.4).
 Checked: putting a Spring annotation on a `domain` class fails the build.
