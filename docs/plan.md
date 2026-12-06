@@ -173,6 +173,15 @@ balance either way), reactivate, and the same-number warning across farmers
 and clients. The client balance runs the other way: what the client owes the
 firm, or an advance from them.
 
+**Built (7 Dec 2026):** lock date and year close, connected to Settings →
+Financial Year / Lock Date: the owner locks the books up to a date (never
+after today), unlocks with a reason (an earlier date or no lock), and closes
+a financial year once it has ended, which locks up to 31 March. Each year's
+open items (drafts, pending deduction requests, purchases not fully
+received) are shown but do not block. Every change is in the lock history and
+the audit log. Staff see the lock but cannot change it. One central check
+(`PeriodGuard`) is ready for every dated entry still to be built.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.

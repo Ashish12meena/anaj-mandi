@@ -1346,6 +1346,81 @@ class SignInAndFirmSetupIT {
         assertThat((Boolean) data(postEmpty(owner, "/api/v1/clients/" + mill + "/reactivate"), ".isActive")).isTrue();
     }
 
+    // ------------------------------------------------------------------ lock date and year close
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ownerLocksUnlocksAndClosesAYear() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Lock Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        // Live since June 2025: one ended year (2025-26) and the current one
+        jdbc.update("UPDATE firms SET go_live_date = '2025-06-01' WHERE id = ?", firmId);
+        jdbc.update("INSERT INTO sales (firm_id, sale_date) VALUES (?, '2026-01-15')", firmId);
+
+        MockHttpServletResponse start = owner.get("/api/v1/lock");
+        assertThat(start.getStatus()).isEqualTo(200);
+        String today = data(start, ".today");
+        assertThat((Object) data(start, ".lockDate")).isNull();
+        assertThat((List<String>) data(start, ".years[*].financialYear")).containsExactly("2025-26", "2026-27");
+        assertThat((Boolean) data(start, ".years[0].ended")).isTrue();
+        assertThat((Boolean) data(start, ".years[1].ended")).isFalse();
+        assertThat((Integer) data(start, ".years[0].openItems.drafts")).isEqualTo(1);
+        assertThat((Integer) data(start, ".years[1].openItems.drafts")).isZero();
+
+        // Staff see the lock but cannot change it
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        jdbc.update("""
+                INSERT INTO firm_memberships (firm_id, user_id, role, status)
+                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmId, "+91" + staffMobile);
+        putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
+        assertThat((String) data(staff.get("/api/v1/lock"), ".myRole")).isEqualTo("STAFF");
+        assertThat(code(putJson(staff, "/api/v1/lock", body("lockDate", "2025-09-30")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post("/api/v1/lock/close-year", body("financialYear", "2025-26")))).isEqualTo("OWNER_ONLY");
+
+        // Never later than today
+        assertThat(code(putJson(owner, "/api/v1/lock", body("lockDate", plusDays(today, 1))))).isEqualTo("LOCK_DATE_IN_FUTURE");
+        MockHttpServletResponse locked = putJson(owner, "/api/v1/lock", body("lockDate", "2025-09-30"));
+        assertThat((String) data(locked, ".lockDate")).isEqualTo("2025-09-30");
+        assertThat((String) data(locked, ".history[0].type")).isEqualTo("LOCK");
+        assertThat((Object) data(locked, ".history[0].oldLockDate")).isNull();
+        assertThat((String) data(locked, ".history[0].user")).isNotBlank();
+        assertThat((String) data(owner.get("/api/v1/firm-settings"), ".lockDate")).isEqualTo("2025-09-30");
+        // The same date again changes nothing
+        assertThat((List<?>) data(putJson(owner, "/api/v1/lock", body("lockDate", "2025-09-30")), ".history")).hasSize(1);
+
+        // Moving it earlier is an unlock: a reason is required
+        assertThat(code(putJson(owner, "/api/v1/lock", body("lockDate", "2025-06-30")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(putJson(owner, "/api/v1/lock", body("lockDate", "2025-06-30", "reason", "  ")))).isEqualTo("VALIDATION_FAILED");
+        MockHttpServletResponse unlocked = putJson(owner, "/api/v1/lock", body("lockDate", "2025-06-30", "reason", "Fix  July bills"));
+        assertThat((String) data(unlocked, ".history[0].type")).isEqualTo("UNLOCK");
+        assertThat((String) data(unlocked, ".history[0].reason")).isEqualTo("Fix July bills");
+        assertThat((String) data(unlocked, ".history[0].oldLockDate")).isEqualTo("2025-09-30");
+
+        // A year closes only after it ends, once, and only a year of this firm
+        assertThat(code(owner.post("/api/v1/lock/close-year", body("financialYear", "2026-27")))).isEqualTo("YEAR_NOT_ENDED");
+        assertThat(code(owner.post("/api/v1/lock/close-year", body("financialYear", "2024-25")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post("/api/v1/lock/close-year", body("financialYear", "2025")))).isEqualTo("VALIDATION_FAILED");
+        MockHttpServletResponse closed = owner.post("/api/v1/lock/close-year", body("financialYear", "2025-26"));
+        assertThat(closed.getStatus()).isEqualTo(200);
+        assertThat((String) data(closed, ".lockDate")).isEqualTo("2026-03-31");
+        assertThat((Boolean) data(closed, ".years[0].closed")).isTrue();
+        assertThat((String) data(closed, ".years[0].closedBy")).isNotBlank();
+        assertThat((String) data(closed, ".history[0].type")).isEqualTo("YEAR_CLOSE");
+        assertThat((String) data(closed, ".history[0].financialYear")).isEqualTo("2025-26");
+        assertThat(code(owner.post("/api/v1/lock/close-year", body("financialYear", "2025-26")))).isEqualTo("YEAR_ALREADY_CLOSED");
+
+        // Removing the lock is an unlock too; the year stays closed
+        MockHttpServletResponse open = putJson(owner, "/api/v1/lock", body("lockDate", null, "reason", "CA asked for a correction"));
+        assertThat((Object) data(open, ".lockDate")).isNull();
+        assertThat((Boolean) data(open, ".years[0].closed")).isTrue();
+        assertThat((List<String>) data(open, ".history[*].type")).containsExactly("UNLOCK", "YEAR_CLOSE", "UNLOCK", "LOCK");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND action IN ('lock', 'unlock', 'year_close')", firmId))
+                .isEqualTo(4);
+    }
+
     /** One party line (Farmer payable or Client receivable) on its own entry: enough for the balance (a real posting has its other side too). */
     private void postToParty(Long firmId, Long payableAccountId, Long partyId, String date, String debit, String credit) {
         Long entryId = jdbc.queryForObject("""

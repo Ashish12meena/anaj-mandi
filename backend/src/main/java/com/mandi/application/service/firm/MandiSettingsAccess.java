@@ -25,6 +25,7 @@ import com.mandi.application.port.out.FirmRepositoryPort;
 import com.mandi.application.port.out.FirmSettingsRepositoryPort;
 import com.mandi.application.port.out.LedgerRepositoryPort;
 import com.mandi.application.port.out.MandiRepositoryPort;
+import com.mandi.application.service.period.PeriodGuard;
 import com.mandi.common.error.ApiException;
 import com.mandi.common.error.FieldErrorCode;
 import com.mandi.common.error.FieldViolation;
@@ -40,7 +41,6 @@ import com.mandi.domain.entity.settings.RoundingRule;
 import com.mandi.domain.entity.settings.WeightDeductionRule;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.policy.BusinessCalendar;
-import com.mandi.domain.policy.RuleDates;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
@@ -59,10 +59,11 @@ public class MandiSettingsAccess {
     private final LedgerRepositoryPort ledger;
     private final AppProperties properties;
     private final Clock clock;
+    private final PeriodGuard periods;
 
     MandiSettingsAccess(FirmAccess access, FirmRepositoryPort firms, MandiRepositoryPort mandis,
                         FirmSettingsRepositoryPort settings, CropRepositoryPort crops, LedgerRepositoryPort ledger,
-                        AppProperties properties, Clock clock) {
+                        AppProperties properties, Clock clock, PeriodGuard periods) {
         this.access = access;
         this.firms = firms;
         this.mandis = mandis;
@@ -71,6 +72,7 @@ public class MandiSettingsAccess {
         this.ledger = ledger;
         this.properties = properties;
         this.clock = clock;
+        this.periods = periods;
     }
 
     public LocalDate today() {
@@ -95,7 +97,7 @@ public class MandiSettingsAccess {
         if (date == null) {
             throw ApiException.invalid(List.of(new FieldViolation(field, FieldErrorCode.REQUIRED, "Choose the date.")));
         }
-        if (RuleDates.locked(firm(firmId).getLockDate(), date)) {
+        if (periods.isLocked(firmId, date)) {
             throw ApiException.of(MandiErrorCode.RULE_DATE_LOCKED);
         }
         return date;

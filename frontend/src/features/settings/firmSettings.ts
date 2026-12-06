@@ -177,6 +177,14 @@ function demoSettings(firmId: string): FirmSettings {
   }
 }
 
+/** The lock screen changed the lock date (demo): the sample firm and any saved settings follow it. */
+export function demoSetLockDate(firmId: string, lockDate: string | null) {
+  const firm = demoFirms.find((f) => f.id === firmId)
+  if (firm) firm.lockDate = lockDate
+  const saved = demoStore.get(firmId)
+  if (saved) demoStore.set(firmId, { ...saved, lockDate })
+}
+
 const demo: Source = {
   get: async (firmId) => demoSettings(firmId),
   updateProfile: async (firmId, p) => {

@@ -81,7 +81,15 @@ public enum MandiErrorCode implements ErrorCode {
     // ---- farmers and clients (PRD 7) ----------------------------------------
     PARTY_NOT_FOUND("PARTY_NOT_FOUND", 404, ErrorCategory.CLIENT, "Not found. It may belong to another firm."),
     PARTY_HAS_BALANCE("PARTY_HAS_BALANCE", 409, ErrorCategory.BUSINESS,
-            "This record still has a balance. Settle it before deactivating.");
+            "This record still has a balance. Settle it before deactivating."),
+
+    // ---- lock date and financial year (PRD 20.4) ------------------------------
+    DATE_LOCKED("DATE_LOCKED", 409, ErrorCategory.BUSINESS,
+            "The books are locked up to the lock date. Use a later date, or an owner can unlock the books."),
+    LOCK_DATE_IN_FUTURE("LOCK_DATE_IN_FUTURE", 422, ErrorCategory.CLIENT, "The lock date cannot be later than today."),
+    YEAR_NOT_ENDED("YEAR_NOT_ENDED", 409, ErrorCategory.BUSINESS,
+            "This financial year has not ended yet. It can be closed from 1 April."),
+    YEAR_ALREADY_CLOSED("YEAR_ALREADY_CLOSED", 409, ErrorCategory.BUSINESS, "This financial year is already closed.");
 
     private final String code;
     private final int httpStatus;

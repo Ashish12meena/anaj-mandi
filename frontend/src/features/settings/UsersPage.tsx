@@ -14,7 +14,7 @@ import { useFirm } from '@/app/providers/FirmProvider'
 import type { Role } from '@/features/auth/session'
 import { ApiError } from '@/services/api/client'
 import { errorCode, errorText } from '@/services/api/errorText'
-import { formatDate } from '@/utils/format'
+import { formatDateTime } from '@/utils/format'
 import { displayMobile, isValidMobile } from '@/utils/mobile'
 import { permissions } from '@/mocks/settings'
 import { useFirmUsers, usersApi, type Member } from './users'
@@ -67,7 +67,7 @@ export function UsersPage() {
                     ? <Badge tone="primary"><ShieldCheck className="size-3" aria-hidden="true" />{t('shell.roles.owner')}</Badge>
                     : <Badge tone="neutral">{t('shell.roles.staff')}</Badge>}</Td>
                   <Td><Badge tone={m.status === 'active' ? 'success' : m.status === 'invited' ? 'warning' : 'neutral'}>{t(`users.status.${m.status}`)}</Badge></Td>
-                  <Td className="whitespace-nowrap">{m.lastActiveAt ? lastActive(m.lastActiveAt) : t('users.neverSignedIn')}</Td>
+                  <Td className="whitespace-nowrap">{m.lastActiveAt ? formatDateTime(m.lastActiveAt) : t('users.neverSignedIn')}</Td>
                   <Td className="whitespace-nowrap text-right">
                     {!m.you && m.status !== 'deactivated' && (
                       <span className="inline-flex gap-1">
@@ -107,13 +107,6 @@ export function UsersPage() {
       <ChangeDialog firmId={firm.id} changing={changing} onClose={() => setChanging(null)} />
     </div>
   )
-}
-
-/** "29 Nov 2026 15:22", in India time. */
-function lastActive(iso: string): string {
-  const at = new Date(iso)
-  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
-  return `${formatDate(at.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))} ${time}`
 }
 
 function Yes() {

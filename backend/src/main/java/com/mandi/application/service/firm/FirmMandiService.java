@@ -26,10 +26,10 @@ import com.mandi.application.port.in.dto.FirmMandiResult;
 import com.mandi.application.port.in.dto.FirmMandisQuery;
 import com.mandi.application.port.in.dto.SupportedMandiResult;
 import com.mandi.application.port.in.dto.UpdateFirmMandiOptionsCommand;
-import com.mandi.application.port.out.FirmRepositoryPort;
 import com.mandi.application.port.out.FirmSettingsRepositoryPort;
 import com.mandi.application.port.out.MandiRepositoryPort;
 import com.mandi.application.service.audit.AuditRecorder;
+import com.mandi.application.service.period.PeriodGuard;
 import com.mandi.common.error.ApiException;
 import com.mandi.common.error.FieldErrorCode;
 import com.mandi.common.error.FieldViolation;
@@ -56,7 +56,7 @@ class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, Se
 
     private final FirmSettingsRepositoryPort settings;
     private final MandiRepositoryPort mandis;
-    private final FirmRepositoryPort firms;
+    private final PeriodGuard periods;
     private final FirmAccess access;
     private final MandiSettingsAccess mandiAccess;
     private final StandardSettingsCopy standardCopy;
@@ -64,12 +64,12 @@ class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, Se
     private final AppProperties properties;
     private final Clock clock;
 
-    FirmMandiService(FirmSettingsRepositoryPort settings, MandiRepositoryPort mandis, FirmRepositoryPort firms,
+    FirmMandiService(FirmSettingsRepositoryPort settings, MandiRepositoryPort mandis, PeriodGuard periods,
                      FirmAccess access, MandiSettingsAccess mandiAccess, StandardSettingsCopy standardCopy,
                      AuditRecorder audit, AppProperties properties, Clock clock) {
         this.settings = settings;
         this.mandis = mandis;
-        this.firms = firms;
+        this.periods = periods;
         this.access = access;
         this.mandiAccess = mandiAccess;
         this.standardCopy = standardCopy;
@@ -110,11 +110,7 @@ class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, Se
             throw ApiException.of(MandiErrorCode.MANDI_ALREADY_ADDED);
         }
         // From today, or the day after the lock date if the books are locked up to today.
-        LocalDate from = mandiAccess.today();
-        LocalDate lockDate = firms.findFirm(firmId).map(f -> f.getLockDate()).orElse(null);
-        if (lockDate != null && !from.isAfter(lockDate)) {
-            from = lockDate.plusDays(1);
-        }
+        LocalDate from = periods.firstOpenDate(firmId, mandiAccess.today());
         FirmMandi firmMandi = standardCopy.addMandi(firmId, actor, mandi, from, false);
         mandiAccess.settingsChanged(firmId);
 

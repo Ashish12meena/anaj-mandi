@@ -107,6 +107,11 @@ the backend.
 - **Users and first sign-in are connected** (6 Dec 2026): `features/settings/users.ts` and
   `/first-login` (`FirstLoginPage`). In the demo, a number added on Settings → Users can do its
   first sign-in in the same browser with code `123456`.
+- **The lock date is connected** (7 Dec 2026): `features/settings/lock.ts` for Settings → Financial
+  Year / Lock Date (lock, unlock with a reason, close an ended year, history). A change refreshes
+  the firm settings, so the "Books locked up to" line and every date check that reads
+  `useFirm().firm.lockDate` follow at once. In the demo the sample firm's lock date changes in this
+  tab only, and the year cannot be closed because the sample "today" is inside it.
 - **Farmers and clients are connected** (6 and 7 Dec 2026): `features/farmers/farmers.ts` and
   `features/clients/clients.ts`, both made by `partyModule()` in `features/parties/parties.ts`, for
   the lists and the detail pages (add, edit, deactivate, reactivate, the duplicate-number warning).

@@ -1916,7 +1916,7 @@
     "notSet": "not set",
     "meaning": "Nothing dated on or before the lock date can be added, changed or cancelled — by anyone, including owners. Viewing, printing and reports still work.",
     "newDate": "New lock date",
-    "newDateHelper": "Cannot be in the future. An earlier date unlocks and needs a reason.",
+    "newDateHelper": "Cannot be in the future. An earlier date, or no date, unlocks and needs a reason.",
     "reason": "Reason",
     "reasonRequired": "Give a reason for unlocking.",
     "dateRequired": "Choose a date.",
@@ -1947,7 +1947,28 @@
       "user": "By",
       "change": "Change"
     },
-    "changed": "{{from}} → {{to}}"
+    "changed": "{{from}} → {{to}}",
+    "ownerOnly": "Only an owner can lock, unlock or close a year.",
+    "removeWarning": "Every entry up to {{to}} will be open for changes again. Lock again after the correction.",
+    "confirmRemoveBody": "Nothing will be locked. This is recorded in the audit log with your reason.",
+    "confirmCloseTitle": "Close financial year {{fy}}?",
+    "confirmCloseBody": "The books lock up to {{date}}, unless a later lock date is already set. This is recorded in the audit log.",
+    "allClosed": "Every ended year is closed.",
+    "closedYears": "Closed years",
+    "closed": "Closed",
+    "closedOn": "{{fy}} closed on {{date}} by {{user}}",
+    "changedAfterClose": "Changed after closing",
+    "noHistory": "No lock changes yet.",
+    "done": {
+      "locked": "Books locked up to {{date}}.",
+      "removed": "The books are no longer locked.",
+      "closed": "{{fy}} closed. Books locked up to {{date}}."
+    },
+    "types": {
+      "lock": "Locked",
+      "unlock": "Unlocked",
+      "year_close": "Closed {{fy}}"
+    }
   },
   "opening": {
     "title": "Opening Balances",
@@ -2654,7 +2675,11 @@
     "MEMBER_IS_YOU": "You cannot change your own access. Ask another owner.",
     "LAST_OWNER": "A firm needs at least one active owner. Make someone else an owner first.",
     "PARTY_NOT_FOUND": "This farmer or client does not exist in this firm.",
-    "PARTY_HAS_BALANCE": "There is still a balance with this farmer or client. Settle it to zero before deactivating."
+    "PARTY_HAS_BALANCE": "There is still a balance with this farmer or client. Settle it to zero before deactivating.",
+    "DATE_LOCKED": "The books are locked up to the lock date. Use a later date, or an owner can unlock the books.",
+    "LOCK_DATE_IN_FUTURE": "The lock date cannot be later than today.",
+    "YEAR_NOT_ENDED": "This financial year has not ended yet. It can be closed from 1 April.",
+    "YEAR_ALREADY_CLOSED": "This financial year is already closed."
   },
   "parties": {
     "form": {

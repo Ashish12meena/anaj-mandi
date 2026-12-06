@@ -220,6 +220,22 @@ debits minus credits for a client (Client receivable: what they owe the firm); n
 either way. Last activity is the latest entry date. It is zero until purchases, payments and opening balances post, and right from then on with no
 change here. Changes are audited as `party`.
 
+**Lock date and year close** (7 Dec 2026, PRD 20.4, Data Model 9; any member reads, owners change):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/lock` | `today`, `goLiveDate`, `lockDate`, every financial year from the go-live year to the current one (`ended`, `closed`, who and when, `changedAfterClose`, `openItems`: drafts, pending deduction requests, purchases not fully received, by date in that year), and the history, newest first, with names |
+| `PUT /api/v1/lock` `{lockDate, reason}` | A later date locks; an earlier date or `null` unlocks and needs a `reason` (`VALIDATION_FAILED`). Never after today (`LOCK_DATE_IN_FUTURE`); the same date again changes nothing |
+| `POST /api/v1/lock/close-year` `{financialYear}` | Only a year of this firm (`VALIDATION_FAILED`), once it has ended (`YEAR_NOT_ENDED`), once (`YEAR_ALREADY_CLOSED`). Locks up to 31 March unless a later lock is set. Open items never block |
+
+`LockService` locks the firm row first, then writes a `lock_events` row (`lock`, `unlock`,
+`year_close`) and an audit entry (`firm` for a lock or unlock, `financial_year_closure` for a close).
+`PeriodGuard` (§3.4) is the one check every later dated write calls: `requireOpen(firmId, date)`
+refuses with `DATE_LOCKED`, and `recordedChange(firmId, date)` sets `changed_after_close` when the
+date falls in a closed year. Mandi rule dates and a newly added mandi's start date use it too
+(`isLocked`, `firstOpenDate`), keeping their own `RULE_DATE_LOCKED` code. `LayerRulesTest` rule 14
+stops any other class from reading `RuleDates.locked`.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 

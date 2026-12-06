@@ -74,7 +74,8 @@ frontend/
     │   │                      crops.ts: useCrops() and its actions (+ test);
     │   │                      mandis.ts: useFirmMandis(), useMandiRules(), useStandardUpdate()
     │   │                      and mandisApi, backend or demo;
-    │   │                      users.ts: useFirmUsers() and usersApi, backend or demo (+ test)
+    │   │                      users.ts: useFirmUsers() and usersApi, backend or demo (+ test);
+    │   │                      lock.ts: useLockStatus() and lockApi, backend or demo (+ test)
     │   ├── account/           AccountPage (/account, "My account" in the name menu): profile card,
     │   │                      personal details (name + optional contact), screen language, firms
     │   ├── admin/             Platform admin (/admin/*, PRD 4.8): own sign-in and frame.

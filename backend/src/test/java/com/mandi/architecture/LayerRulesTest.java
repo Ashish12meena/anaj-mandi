@@ -6,6 +6,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 
+import java.time.LocalDate;
+
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.persistence.Entity;
 
 import com.mandi.domain.entity.base.BaseEntity;
+import com.mandi.domain.policy.RuleDates;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -166,6 +169,12 @@ class LayerRulesTest {
 
     // Single doors (docs/architecture.md 3.4) get their rule here when each class is written:
     // JournalPoster, StockLedger, PeriodGuard, DocumentNumberAllocator, AuditRecorder.
+
+    // 14. PeriodGuard alone decides whether a business date is locked (Data Model 9.1)
+    @ArchTest
+    static final ArchRule only_period_guard_reads_the_lock_rule = noClasses()
+            .that().doNotHaveFullyQualifiedName("com.mandi.application.service.period.PeriodGuard")
+            .should().callMethod(RuleDates.class, "locked", LocalDate.class, LocalDate.class);
 
     private static ArchCondition<JavaClass> haveExactlyOneMethod() {
         return new ArchCondition<>("have exactly one method") {

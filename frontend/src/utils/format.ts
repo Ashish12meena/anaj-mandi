@@ -43,6 +43,13 @@ export function formatDate(isoDate: string): string {
   return `${day}-${month}-${year}`
 }
 
+/** An instant from the API -> "29-11-2026 15:22", in India time (where the business is). */
+export function formatDateTime(iso: string): string {
+  const at = new Date(iso)
+  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+  return `${formatDate(at.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))} ${time}`
+}
+
 /** 1234567 -> 12,34,567 : last 3 digits, then groups of 2. */
 function groupIndian(digits: string): string {
   if (digits.length <= 3) return digits
