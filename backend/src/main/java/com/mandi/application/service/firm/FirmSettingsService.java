@@ -27,6 +27,7 @@ import com.mandi.application.port.in.dto.UpdateFirmProfileCommand;
 import com.mandi.application.port.out.FirmMandiView;
 import com.mandi.application.port.out.FirmRepositoryPort;
 import com.mandi.application.port.out.FirmSettingsRepositoryPort;
+import com.mandi.application.port.out.GodownRepositoryPort;
 import com.mandi.application.port.out.PurchaseRepositoryPort;
 import com.mandi.application.service.audit.AuditRecorder;
 import com.mandi.common.error.ApiException;
@@ -56,16 +57,21 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
     private static final String ENTITY = "firm";
 
     private final FirmRepositoryPort firms;
+    private final GodownRepositoryPort godownStore;
     private final FirmSettingsRepositoryPort settings;
     private final PurchaseRepositoryPort purchases;
+    private final FirmAccess access;
     private final AuditRecorder audit;
     private final AppProperties properties;
     private final Clock clock;
 
-    FirmSettingsService(FirmRepositoryPort firms, FirmSettingsRepositoryPort settings, PurchaseRepositoryPort purchases,
-                        AuditRecorder audit, AppProperties properties, Clock clock) {
+    FirmSettingsService(FirmRepositoryPort firms, GodownRepositoryPort godownStore, FirmSettingsRepositoryPort settings,
+                        PurchaseRepositoryPort purchases, FirmAccess access, AuditRecorder audit,
+                        AppProperties properties, Clock clock) {
         this.firms = firms;
+        this.godownStore = godownStore;
         this.settings = settings;
+        this.access = access;
         this.purchases = purchases;
         this.audit = audit;
         this.properties = properties;
@@ -75,14 +81,14 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
     @Override
     @Transactional(readOnly = true)
     public FirmSettingsResult get(FirmSettingsQuery query) {
-        MembershipRole role = roleOf(query.firmId(), query.actorUserId());
+        MembershipRole role = access.roleOf(query.firmId(), query.actorUserId());
         return read(query.firmId(), role);
     }
 
     @Override
     @Transactional
     public FirmSettingsResult update(UpdateFirmProfileCommand command) {
-        requireOwner(command.firmId(), command.actorUserId());
+        access.requireOwner(command.firmId(), command.actorUserId());
         String mobile = validate(command);
         Firm firm = loadFirm(command.firmId());
 
@@ -108,7 +114,7 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
     public FirmSettingsResult update(UpdateFirmPreferencesCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        requireOwner(firmId, actor);
+        access.requireOwner(firmId, actor);
         Firm firm = loadFirm(firmId);
         Instant now = clock.instant();
         Map<String, Object> before = new LinkedHashMap<>();
@@ -132,7 +138,7 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
             firm.setDefaultBillLanguage(Objects.requireNonNull(command.defaultBillLanguage(), "defaultBillLanguage"));
         }
 
-        List<Godown> godowns = firms.findActiveGodowns(firmId);
+        List<Godown> godowns = godownStore.findActive(firmId);
         Godown godown = godowns.stream().filter(g -> g.getPublicId().equals(command.defaultGodownId())).findFirst()
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.GODOWN_NOT_FOUND));
         Godown currentGodown = godowns.stream().filter(Godown::isDefault).findFirst().orElse(null);
@@ -159,7 +165,7 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
 
         // The bulk updates below flush the firm first and detach everything; read() loads afresh.
         if (godown != currentGodown) {
-            firms.makeDefaultGodown(firmId, godown.getId(), actor, now);
+            godownStore.makeDefault(firmId, godown.getId(), actor, now);
         }
         if (mandiChanges) {
             settings.makeDefaultFirmMandi(firmId, mandi.firmMandiId(), actor, now);
@@ -175,7 +181,7 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
         String financialYear = BusinessCalendar.financialYearOf(today);
 
-        List<GodownOptionResult> godowns = firms.findActiveGodowns(firmId).stream()
+        List<GodownOptionResult> godowns = godownStore.findActive(firmId).stream()
                 .map(g -> new GodownOptionResult(g.getPublicId(), g.getName(), g.isDefault()))
                 .toList();
         List<FirmMandiOptionResult> mandis = settings.findActiveFirmMandis(firmId).stream()
@@ -196,20 +202,6 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
                 firm.getPincode(), firm.getBusinessInfo(), firm.getStockReceiptMode(), firm.getDefaultBillLanguage(),
                 firm.getGoLiveDate(), firm.getFyStartMonth(), firm.getLockDate(), role, godowns, mandis,
                 financialYear, numbering);
-    }
-
-    /** The reader's role; a firm the user is not an active member of does not exist for them. */
-    private MembershipRole roleOf(Long firmId, Long userId) {
-        if (firmId == null) {
-            throw ApiException.of(MandiErrorCode.NO_ACTIVE_FIRM);
-        }
-        return firms.findActiveRole(firmId, userId).orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
-    }
-
-    private void requireOwner(Long firmId, Long userId) {
-        if (roleOf(firmId, userId) != MembershipRole.OWNER) {
-            throw ApiException.of(MandiErrorCode.OWNER_ONLY);
-        }
     }
 
     private Firm loadFirm(Long firmId) {

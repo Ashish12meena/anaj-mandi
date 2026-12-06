@@ -1010,10 +1010,22 @@
     "address": "Address",
     "nameRequired": "Enter a name.",
     "add": "Add godown",
-    "added": "{{name}} added. Design preview: not stored.",
+    "added": "{{name}} added.",
     "deactivateTitle": "Deactivate {{name}}?",
     "deactivateBody": "It will no longer be offered for new entries. Its history stays.",
-    "deactivateConfirm": "Deactivate"
+    "deactivateConfirm": "Deactivate",
+    "updated": "{{name}} saved.",
+    "edit": "Edit",
+    "editTitle": "Edit godown",
+    "save": "Save",
+    "makeDefault": "Make default",
+    "madeDefault": "{{name}} is now the default godown.",
+    "deactivated": "{{name}} deactivated.",
+    "reactivate": "Reactivate",
+    "reactivated": "{{name}} is active again.",
+    "inactiveTitle": "Deactivated godowns",
+    "inactiveNote": "Not offered for new entries. Their past records stay. Reactivate one to use it, or its name, again.",
+    "retry": "Try again"
   },
   "money": {
     "fields": {
@@ -2461,6 +2473,10 @@
     "NO_ACTIVE_FIRM": "Open or create a firm first.",
     "OWNER_ONLY": "Only an owner of this firm can do this.",
     "GODOWN_NOT_FOUND": "This godown is not available. Choose another.",
-    "STOCK_RECEIPT_MODE_IN_USE": "Some purchases are still waiting for their stock to be received. Receive them before changing this setting."
+    "STOCK_RECEIPT_MODE_IN_USE": "Some purchases are still waiting for their stock to be received. Receive them before changing this setting.",
+    "GODOWN_NAME_TAKEN": "This firm already has a godown with this name.",
+    "GODOWN_IS_DEFAULT": "This is the default godown. Make another godown the default first.",
+    "GODOWN_HAS_STOCK": "This godown still holds stock. Move or sell it first.",
+    "GODOWN_INACTIVE": "This godown is deactivated. Reactivate it first."
   }
 }

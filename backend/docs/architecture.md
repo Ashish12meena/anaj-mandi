@@ -141,6 +141,18 @@ A change records one `audit_log` row with only the fields that changed; saving t
 records nothing. A user removed from the firm gets `FIRM_NOT_FOUND` even if their session still
 names it.
 
+**Godowns** (6 Dec 2026, PRD 11.1; active firm of the session; list for any member, changes owner only):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/godowns` | All godowns, active first (the default first), with the stock each holds (crop, kg, bags, value) |
+| `POST /api/v1/godowns`, `PUT /api/v1/godowns/{id}` | Add; rename or change the address. Names are unique in the firm ignoring case, deactivated godowns included (`GODOWN_NAME_TAKEN`) |
+| `PUT /api/v1/godowns/{id}/default` | Make an active godown the default (`GODOWN_INACTIVE` otherwise) |
+| `POST /api/v1/godowns/{id}/deactivate`, `/reactivate` | Not the default (`GODOWN_IS_DEFAULT`), not while it holds stock (`GODOWN_HAS_STOCK`). Deactivating locks the godown row, so a stock movement into it waits and then sees it inactive. Nothing is ever deleted |
+
+`application.service.firm.FirmAccess` is the one place that answers "is this user an active member
+of this firm, and are they the owner"; every firm-scoped use case calls it first.
+
 ---
 
 ## 3. Decisions worth defending

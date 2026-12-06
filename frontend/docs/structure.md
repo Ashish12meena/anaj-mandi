@@ -46,7 +46,8 @@ frontend/
     │   ├── farmers/           FarmersPage, FarmerDetailPage (tabs, statement);
     │   │                      components/FarmerPicker, AddFarmerDialog
     │   ├── clients/           ClientsPage, ClientDetailPage; components/ClientPicker
-    │   ├── stock/             StockPage, StockMovementsPage, GodownsPage;
+    │   ├── stock/             StockPage, StockMovementsPage, GodownsPage; godowns.ts: useGodowns()
+    │   │                      and its actions, backend or demo;
     │   │                      components/TransferDialog, AdjustmentDialog
     │   ├── payments/          Farmer payments + client receipts, one implementation:
     │   │                      partyMoney.ts (config per kind), allocation.ts (+ tests, PRD 12.3),

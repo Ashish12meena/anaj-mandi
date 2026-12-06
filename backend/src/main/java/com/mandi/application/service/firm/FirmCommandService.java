@@ -20,6 +20,7 @@ import com.mandi.application.port.in.dto.FirmCreatedResult;
 import com.mandi.application.port.in.dto.SwitchFirmCommand;
 import com.mandi.application.port.out.FirmRepositoryPort;
 import com.mandi.application.port.out.FirmSettingsRepositoryPort;
+import com.mandi.application.port.out.GodownRepositoryPort;
 import com.mandi.application.port.out.LedgerRepositoryPort;
 import com.mandi.application.port.out.MandiRepositoryPort;
 import com.mandi.application.port.out.UserFirmView;
@@ -63,6 +64,7 @@ import com.mandi.infrastructure.config.properties.AppProperties;
 class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
 
     private final FirmRepositoryPort firms;
+    private final GodownRepositoryPort godowns;
     private final LedgerRepositoryPort ledger;
     private final MandiRepositoryPort mandis;
     private final FirmSettingsRepositoryPort settings;
@@ -70,9 +72,11 @@ class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
     private final AppProperties properties;
     private final Clock clock;
 
-    FirmCommandService(FirmRepositoryPort firms, LedgerRepositoryPort ledger, MandiRepositoryPort mandis,
-                       FirmSettingsRepositoryPort settings, AuditRecorder audit, AppProperties properties, Clock clock) {
+    FirmCommandService(FirmRepositoryPort firms, GodownRepositoryPort godowns, LedgerRepositoryPort ledger,
+                       MandiRepositoryPort mandis, FirmSettingsRepositoryPort settings, AuditRecorder audit,
+                       AppProperties properties, Clock clock) {
         this.firms = firms;
+        this.godowns = godowns;
         this.ledger = ledger;
         this.mandis = mandis;
         this.settings = settings;
@@ -149,7 +153,7 @@ class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
         godown.setName(FirmStarterSet.MAIN_GODOWN_NAME);
         godown.setDefault(true);
         godown.setCreatedBy(actor);
-        firms.saveGodown(godown);
+        godowns.save(godown);
 
         copyMandi(firmId, actor, mandi, today, categories);
 

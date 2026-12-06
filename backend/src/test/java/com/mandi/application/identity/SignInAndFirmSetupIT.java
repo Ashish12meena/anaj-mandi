@@ -611,6 +611,121 @@ class SignInAndFirmSetupIT {
         assertThat(code(gone)).isEqualTo("FIRM_NOT_FOUND");
     }
 
+    // ------------------------------------------------------------------ godowns
+
+    private MockHttpServletResponse postEmpty(Browser browser, String path) throws Exception {
+        return browser.send(post(path));
+    }
+
+    @Test
+    void ownerManagesGodowns() throws Exception {
+        String mobile = newMobile();
+        Browser owner = registered(mobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Godown Firm", "mobile", mobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+
+        MockHttpServletResponse start = owner.get("/api/v1/godowns");
+        assertThat(start.getStatus()).isEqualTo(200);
+        assertThat((String) data(start, ".myRole")).isEqualTo("OWNER");
+        assertThat((List<String>) data(start, ".godowns[*].name")).containsExactly("Main godown");
+        String main = data(start, ".godowns[0].id");
+
+        MockHttpServletResponse added = owner.post("/api/v1/godowns", body("name", "  Back   godown ", "address", "GT Road"));
+        assertThat(added.getStatus()).isEqualTo(201);
+        assertThat((String) data(added, ".name")).isEqualTo("Back godown");
+        assertThat((String) data(added, ".stockValue")).isEqualTo("0");
+        String back = data(added, ".id");
+
+        MockHttpServletResponse duplicate = owner.post("/api/v1/godowns", body("name", "BACK GODOWN"));
+        assertThat(duplicate.getStatus()).isEqualTo(409);
+        assertThat(code(duplicate)).isEqualTo("GODOWN_NAME_TAKEN");
+        assertThat(owner.post("/api/v1/godowns", body("name", "   ")).getStatus()).isEqualTo(422);
+
+        MockHttpServletResponse renamed = putJson(owner, "/api/v1/godowns/" + back, body("name", "Highway godown", "address", ""));
+        assertThat(renamed.getStatus()).isEqualTo(200);
+        assertThat((String) data(renamed, ".name")).isEqualTo("Highway godown");
+        assertThat((Object) data(renamed, ".address")).isNull();
+        // A different case of its own name is fine
+        assertThat(putJson(owner, "/api/v1/godowns/" + back, body("name", "HIGHWAY godown")).getStatus()).isEqualTo(200);
+        assertThat(putJson(owner, "/api/v1/godowns/" + back, body("name", "Highway godown")).getStatus()).isEqualTo(200);
+
+        MockHttpServletResponse madeDefault = owner.send(put("/api/v1/godowns/" + back + "/default"));
+        assertThat(madeDefault.getStatus()).isEqualTo(200);
+        assertThat((Boolean) data(madeDefault, ".isDefault")).isTrue();
+        assertThat((List<String>) data(owner.get("/api/v1/godowns"), ".godowns[*].name")).containsExactly("Highway godown", "Main godown");
+        assertThat(count("SELECT count(*) FROM godowns WHERE firm_id = ? AND is_default", firmId)).isEqualTo(1);
+        assertThat((String) data(owner.get("/api/v1/firm-settings"), ".godowns[0].id")).isEqualTo(back);
+
+        MockHttpServletResponse isDefault = postEmpty(owner, "/api/v1/godowns/" + back + "/deactivate");
+        assertThat(isDefault.getStatus()).isEqualTo(409);
+        assertThat(code(isDefault)).isEqualTo("GODOWN_IS_DEFAULT");
+
+        MockHttpServletResponse deactivated = postEmpty(owner, "/api/v1/godowns/" + main + "/deactivate");
+        assertThat(deactivated.getStatus()).isEqualTo(200);
+        assertThat((Boolean) data(deactivated, ".isActive")).isFalse();
+        assertThat((List<String>) data(owner.get("/api/v1/firm-settings"), ".godowns[*].name")).containsExactly("Highway godown");
+        MockHttpServletResponse inactiveDefault = owner.send(put("/api/v1/godowns/" + main + "/default"));
+        assertThat(code(inactiveDefault)).isEqualTo("GODOWN_INACTIVE");
+        // Its name stays taken while it is deactivated
+        assertThat(code(owner.post("/api/v1/godowns", body("name", "main godown")))).isEqualTo("GODOWN_NAME_TAKEN");
+
+        assertThat((Boolean) data(postEmpty(owner, "/api/v1/godowns/" + main + "/reactivate"), ".isActive")).isTrue();
+        owner.send(put("/api/v1/godowns/" + main + "/default"));
+
+        // Stock in the Highway godown: shown on the list, and it blocks deactivation
+        Long highwayId = jdbc.queryForObject("SELECT id FROM godowns WHERE public_id = ?::uuid", Long.class, back);
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE firm_id IS NULL ORDER BY id LIMIT 1", Long.class);
+        jdbc.update("""
+                INSERT INTO stock_balances (firm_id, godown_id, crop_id, quantity_kg, bag_count, total_value, avg_cost_per_kg)
+                VALUES (?, ?, ?, 4000, 80, 100000, 25)""", firmId, highwayId, cropId);
+        MockHttpServletResponse withStock = owner.get("/api/v1/godowns");
+        assertThat((String) data(withStock, ".godowns[1].stock[0].quantityKg")).isEqualTo("4000.000");
+        assertThat((String) data(withStock, ".godowns[1].stockValue")).isEqualTo("100000.00");
+        MockHttpServletResponse hasStock = postEmpty(owner, "/api/v1/godowns/" + back + "/deactivate");
+        assertThat(code(hasStock)).isEqualTo("GODOWN_HAS_STOCK");
+
+        assertThat(code(postEmpty(owner, "/api/v1/godowns/" + UUID.randomUUID() + "/deactivate"))).isEqualTo("GODOWN_NOT_FOUND");
+        assertThat(owner.get("/api/v1/godowns/not-a-uuid").getStatus()).isIn(400, 404, 405);
+        assertThat(putJson(owner, "/api/v1/godowns/not-a-uuid", body("name", "X")).getStatus()).isEqualTo(400);
+        // create, rename x3 (two real changes + back), default x2, deactivate, reactivate
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'godown'", firmId)).isGreaterThanOrEqualTo(7);
+    }
+
+    @Test
+    void anotherFirmsGodownIsNotFound() throws Exception {
+        String mobile = newMobile();
+        Browser owner = registered(mobile, "mandi@123");
+        owner.post("/api/v1/firms", body("name", "Own Firm", "mobile", mobile));
+        String mine = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+
+        String otherMobile = newMobile();
+        Browser other = registered(otherMobile, "mandi@123");
+        other.post("/api/v1/firms", body("name", "Other Firm", "mobile", otherMobile));
+        MockHttpServletResponse refused = putJson(other, "/api/v1/godowns/" + mine, body("name", "Mine now"));
+        assertThat(refused.getStatus()).isEqualTo(404);
+        assertThat(code(refused)).isEqualTo("GODOWN_NOT_FOUND");
+    }
+
+    @Test
+    void staffSeeGodownsButCannotChangeThem() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Staff Godowns", "mobile", ownerMobile)), ".id");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        jdbc.update("""
+                INSERT INTO firm_memberships (firm_id, user_id, role, status)
+                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
+
+        MockHttpServletResponse list = staff.get("/api/v1/godowns");
+        assertThat(list.getStatus()).isEqualTo(200);
+        assertThat((String) data(list, ".myRole")).isEqualTo("STAFF");
+        MockHttpServletResponse refused = staff.post("/api/v1/godowns", body("name", "Staff godown"));
+        assertThat(refused.getStatus()).isEqualTo(403);
+        assertThat(code(refused)).isEqualTo("OWNER_ONLY");
+    }
+
     private int count(String sql, Object... args) {
         Integer n = jdbc.queryForObject(sql, Integer.class, args);
         return n == null ? 0 : n;

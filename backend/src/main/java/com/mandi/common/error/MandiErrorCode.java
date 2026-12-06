@@ -43,6 +43,10 @@ public enum MandiErrorCode implements ErrorCode {
     NO_ACTIVE_FIRM("NO_ACTIVE_FIRM", 409, ErrorCategory.CLIENT, "Open or create a firm first."),
     OWNER_ONLY("OWNER_ONLY", 403, ErrorCategory.CLIENT, "Only an owner of this firm can do this."),
     GODOWN_NOT_FOUND("GODOWN_NOT_FOUND", 404, ErrorCategory.CLIENT, "Godown not found."),
+    GODOWN_NAME_TAKEN("GODOWN_NAME_TAKEN", 409, ErrorCategory.BUSINESS, "This firm already has a godown with this name."),
+    GODOWN_IS_DEFAULT("GODOWN_IS_DEFAULT", 409, ErrorCategory.BUSINESS, "This is the default godown. Make another godown the default first."),
+    GODOWN_HAS_STOCK("GODOWN_HAS_STOCK", 409, ErrorCategory.BUSINESS, "This godown still holds stock. Move or sell it first."),
+    GODOWN_INACTIVE("GODOWN_INACTIVE", 409, ErrorCategory.BUSINESS, "This godown is deactivated. Reactivate it first."),
     STOCK_RECEIPT_MODE_IN_USE("STOCK_RECEIPT_MODE_IN_USE", 409, ErrorCategory.BUSINESS,
             "Some purchases are still waiting for their stock to be received. Receive them before changing this setting.");
 

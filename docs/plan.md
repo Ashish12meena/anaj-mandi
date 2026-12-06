@@ -132,8 +132,13 @@ screen: profile, stock receipt mode, default godown and mandi, bill
 language, next document numbers. Owner changes, staff read. The active
 firm's address, lock date and bill language now come from the server.
 
+**Built (6 Dec 2026):** godowns, connected to the Godowns screen: add,
+edit, make default, deactivate (not the default, not with stock),
+reactivate. The godown pickers on purchase, sale and stock screens still use
+sample godowns until those modules are built.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
-godowns, crops, mandis and charges, users), then farmers, then clients.
+godowns ✓, crops, mandis and charges, users), then farmers, then clients.
 
 **Next for this area**
 
