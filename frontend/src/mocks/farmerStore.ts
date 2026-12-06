@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type Decimal from 'decimal.js'
-import { farmers as initial, TODAY, type FarmerBase } from './data'
+import { farmers as initial, TODAY, type FarmerBase, type PartyExtra } from './data'
 import { farmerBalance, farmerLastActivity } from './transactions'
 
 /**
@@ -9,9 +9,8 @@ import { farmerBalance, farmerLastActivity } from './transactions'
  * The Farmers screens reach it through `features/farmers/farmers.ts` (demo mode); the purchase,
  * payment and report screens read it directly until those modules are connected.
  */
-export type FarmerExtra = { email?: string; address?: string; district?: string; state?: string; notes?: string }
-export type Farmer = FarmerBase & FarmerExtra & { balance: Decimal; lastActivity: string; isActive?: boolean }
-type Editable = Pick<FarmerBase, 'name' | 'village' | 'mobile'> & FarmerExtra
+export type Farmer = FarmerBase & PartyExtra & { balance: Decimal; lastActivity: string; isActive?: boolean }
+type Editable = Pick<FarmerBase, 'name' | 'village' | 'mobile'> & PartyExtra
 
 const withBalance = (f: FarmerBase): Farmer => ({ ...f, balance: farmerBalance(f.id), lastActivity: farmerLastActivity(f.id) })
 

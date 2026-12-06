@@ -5,7 +5,7 @@ import { PartyPicker } from '@/features/parties/PartyPicker'
 import { OPENING_REF, partyMoney } from '@/features/payments/partyMoney'
 import { AddPartyDialog } from '@/features/parties/AddPartyDialog'
 
-/** Searchable client / mill selector with "Add new client" (guideline 5.3). */
+/** Searchable client / mill selector with "Add new client" (guideline 5.3). Deactivated clients are not offered (PRD 7.5). */
 export const ClientPicker = forwardRef<HTMLButtonElement, {
   value?: string
   onChange: (clientId: string, via?: { billId: string }) => void
@@ -24,7 +24,7 @@ export const ClientPicker = forwardRef<HTMLButtonElement, {
       ref={ref}
       {...props}
       openBills={openBills}
-      parties={useClients()}
+      parties={useClients().filter((c) => c.isActive !== false)}
       title={t('clients.choose')}
       balanceWords={{ positive: t('clients.owes'), negative: t('clients.advance'), settled: t('clients.settled') }}
       placeholder={t('newSale.fields.clientSearch')}

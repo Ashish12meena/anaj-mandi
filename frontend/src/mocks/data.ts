@@ -25,6 +25,8 @@ export type Firm = {
 }
 export type Named = { id: string; name_en: string; name_hi?: string | null }
 export type FarmerBase = { id: string; name: string; village: string; mobile: string }
+/** Contact details a farmer or client may also have (PRD 7.1); the sample records leave them empty. */
+export type PartyExtra = { email?: string; address?: string; district?: string; state?: string; notes?: string }
 
 export type DocumentStatus = 'draft' | 'confirmed' | 'cancelled'
 export type PaymentStatus = 'unpaid' | 'partially_paid' | 'paid'

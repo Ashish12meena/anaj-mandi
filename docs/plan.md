@@ -167,8 +167,15 @@ cannot be deactivated. The balance and last activity come from the books, so
 they show once purchases and payments are built; until then the purchase and
 payment screens keep their sample farmers.
 
+**Built (7 Dec 2026):** clients and mills, connected to the Clients list and
+the client page, the same way as farmers: add, edit, deactivate (not with a
+balance either way), reactivate, and the same-number warning across farmers
+and clients. The client balance runs the other way: what the client owes the
+firm, or an advance from them.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
-godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then clients.
+godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
+clients ✓.
 
 **Next for this area**
 

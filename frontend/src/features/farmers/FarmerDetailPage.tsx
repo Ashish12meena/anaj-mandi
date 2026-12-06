@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, HandCoins, Loader2, MapPin, MinusCircle, Pencil, Phone, Tractor } from 'lucide-react'
+import { ArrowLeft, HandCoins, MinusCircle, Pencil, Tractor } from 'lucide-react'
 import Decimal from 'decimal.js'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
-import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
+import { Panel } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
 import { Dialog } from '@/components/ui/dialog'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
@@ -17,16 +17,16 @@ import { PaymentStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
-import { errorCode, errorText } from '@/services/api/errorText'
 import { formatDate, formatQtl, formatRupees } from '@/utils/format'
-import { displayMobile } from '@/utils/mobile'
 import { cn } from '@/utils/cn'
 import { crops } from '@/mocks/data'
 import { accountName, deductionRequests, farmerLedger, farmerPayments, purchases } from '@/mocks/transactions'
 import { BalanceBanner } from '@/features/parties/PartyBalance'
 import { PartyStatement } from '@/features/parties/PartyStatement'
 import { farmersApi, useFarmer, type Farmer } from './farmers'
-import { FarmerFormDialog } from './components/FarmerFormDialog'
+import { PartyFormDialog } from '@/features/parties/PartyFormDialog'
+import { PartyStatusDialog } from '@/features/parties/PartyStatusDialog'
+import { PartyContactPanel, PartyDeactivatedNote, PartyHeaderContext, PartyQueryState } from '@/features/parties/PartyDetailParts'
 
 const TABS = ['overview', 'ledger', 'purchases', 'payments', 'deductions'] as const
 type Tab = (typeof TABS)[number]
@@ -42,34 +42,11 @@ export function FarmerDetailPage() {
   const { t } = useTranslation()
   const { firm } = useFirm()
   const query = useFarmer(firm.id, id)
-
-  if (query.isPending) {
-    return (
-      <div className="flex justify-center py-16" role="status">
-        <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" /><span className="sr-only">{t('common.loading')}</span>
-      </div>
-    )
-  }
-  if (query.isError) {
-    const missing = ['PARTY_NOT_FOUND', 'BAD_REQUEST'].includes(errorCode(query.error) ?? '')
-    return (
-      <div className="space-y-6">
-        <PageHeader title={t('nav.farmers')} />
-        <Panel>
-          {missing ? (
-            <EmptyState icon={Tractor} message={t('farmerDetail.notFound')}
-              action={<Link to="/farmers" className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} />
-          ) : (
-            <div className="space-y-3 px-5 py-6">
-              <p className="text-sm text-danger" role="alert">{errorText(t, query.error)}</p>
-              <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>{t('mandis.retry')}</Button>
-            </div>
-          )}
-        </Panel>
-      </div>
-    )
-  }
-  return <FarmerDetail farmer={query.data} />
+  return (
+    <PartyQueryState query={query} title={t('nav.farmers')} notFound={t('farmerDetail.notFound')} backTo="/farmers" icon={Tractor}>
+      {(farmer) => <FarmerDetail farmer={farmer} />}
+    </PartyQueryState>
+  )
 }
 
 function FarmerDetail({ farmer }: { farmer: Farmer }) {
@@ -95,24 +72,18 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
       <div className="no-print">
         <PageHeader
           title={farmer.name}
-          context={
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-secondary">
-              {!farmer.isActive && <Badge tone="neutral">{t('farmers.deactivatedBadge')}</Badge>}
-              {farmer.village && <span className="inline-flex items-center gap-1.5"><MapPin className="size-4" aria-hidden="true" />{farmer.village}</span>}
-              {farmer.mobile && <span className="tabular inline-flex items-center gap-1.5"><Phone className="size-4" aria-hidden="true" />{displayMobile(farmer.mobile)}</span>}
-            </span>
-          }
+          context={<PartyHeaderContext party={farmer} />}
           actions={
             <>
               <Link to="/farmers" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.farmers')}</Link>
-              <Button variant="secondary" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />{t('farmerDetail.edit')}</Button>
+              <Button variant="secondary" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />{t('parties.edit')}</Button>
               {farmer.isActive ? (
                 <>
                   <Button variant="secondary" onClick={() => setRequesting(true)}><MinusCircle aria-hidden="true" />{t('farmerDetail.requestDeduction')}</Button>
                   <Link to={`/farmer-payments/new?farmer=${farmer.id}`} className={buttonVariants()}><HandCoins aria-hidden="true" />{t('farmerDetail.recordPayment')}</Link>
                 </>
               ) : (
-                <Button onClick={() => setChangingStatus(true)}>{t('farmerDetail.reactivate')}</Button>
+                <Button onClick={() => setChangingStatus(true)}>{t('parties.reactivate')}</Button>
               )}
             </>
           }
@@ -120,7 +91,7 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
       </div>
 
       {!farmer.isActive && (
-        <p role="status" className="rounded-lg border border-line bg-surface-muted px-5 py-3 text-sm text-ink-secondary">{t('farmerDetail.deactivatedNote')}</p>
+        <PartyDeactivatedNote text={t('farmerDetail.deactivatedNote')} />
       )}
 
       <BalanceBanner balance={farmer.balance} words={{ positive: t('farmerDetail.owes', { name: farmer.name }), negative: t('farmerDetail.advance', { name: farmer.name }), settled: t('farmerDetail.settled') }} />
@@ -138,22 +109,7 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
             <Stat label={t('farmerDetail.stats.pending')} value={String(deductions.filter((d) => d.status === 'pending').length)}
               tone={deductions.some((d) => d.status === 'pending') ? 'warning' : undefined} />
           </div>
-          <Panel>
-            <PanelHeader title={t('farmerDetail.contact')}
-              actions={farmer.isActive && (
-                <Button size="sm" variant="ghost" onClick={() => setChangingStatus(true)}>{t('farmerDetail.deactivate')}</Button>
-              )} />
-            <PanelBody className="grid gap-3 text-sm sm:grid-cols-3">
-              <Detail label={t('farmers.name')} value={farmer.name} />
-              <Detail label={t('farmers.village')} value={farmer.village} />
-              <Detail label={t('farmers.mobile')} value={farmer.mobile && displayMobile(farmer.mobile)} />
-              <Detail label={t('farmers.form.district')} value={farmer.district} />
-              <Detail label={t('farmers.form.state')} value={farmer.state} />
-              <Detail label={t('farmers.form.email')} value={farmer.email} />
-              <Detail label={t('farmers.form.address')} value={farmer.address} className="sm:col-span-3" />
-              {farmer.notes && <Detail label={t('farmers.form.notes')} value={farmer.notes} className="whitespace-pre-line sm:col-span-3" />}
-            </PanelBody>
-          </Panel>
+          <PartyContactPanel party={farmer} villageLabel={t('farmers.form.village')} onDeactivate={() => setChangingStatus(true)} />
         </TabsContent>
 
         <TabsContent value="ledger">
@@ -293,66 +249,9 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
 
       <RequestDeductionDialog open={requesting} onOpenChange={setRequesting}
         purchaseOptions={confirmed.map((p) => ({ id: p.id, label: `${p.billNo} · ${formatDate(p.date)}` }))} />
-      <FarmerFormDialog firmId={firm.id} open={editing} onOpenChange={setEditing} farmer={farmer} />
-      <StatusDialog firmId={firm.id} farmer={farmer} open={changingStatus} onOpenChange={setChangingStatus} />
+      <PartyFormDialog kind="farmer" api={farmersApi} firmId={firm.id} open={editing} onOpenChange={setEditing} party={farmer} />
+      <PartyStatusDialog kind="farmer" api={farmersApi} firmId={firm.id} party={farmer} open={changingStatus} onOpenChange={setChangingStatus} />
     </div>
-  )
-}
-
-function Detail({ label, value, className }: { label: string; value: string; className?: string }) {
-  return <span className={className}><span className="block text-xs text-ink-secondary">{label}</span>{value || '–'}</span>
-}
-
-/**
- * Deactivate (PRD 7.5: hidden from the farmer pickers, history kept) or reactivate, after a
- * confirmation. Refused while the farmer has a balance either way (PARTY_HAS_BALANCE).
- */
-function StatusDialog({ firmId, farmer, open, onOpenChange }: { firmId: string; farmer: Farmer; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useTranslation()
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string>()
-  const action = farmer.isActive ? 'deactivate' : 'reactivate'
-  const close = () => { setError(undefined); onOpenChange(false) }
-  // Known before asking: a balance either way blocks deactivation.
-  const blocked = farmer.isActive && !farmer.balance.isZero()
-
-  const confirm = async () => {
-    if (saving) return
-    setSaving(true)
-    setError(undefined)
-    try {
-      await (farmer.isActive ? farmersApi.deactivate(firmId, farmer.id) : farmersApi.reactivate(firmId, farmer.id))
-      toast.success(t(`farmerDetail.done.${action}`, { name: farmer.name }))
-      close()
-    } catch (e) {
-      setError(errorText(t, e))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && close()}
-      title={t(`farmerDetail.confirm.${action}.title`, { name: farmer.name })}
-      description={blocked
-        ? t('farmerDetail.confirm.deactivate.blocked', {
-          name: farmer.name,
-          balance: formatRupees(farmer.balance.abs()),
-          way: farmer.balance.gt(0) ? t('farmers.owes') : t('farmers.advance'),
-        })
-        : t(`farmerDetail.confirm.${action}.body`, { name: farmer.name })}
-      footer={
-        <>
-          <Button variant="secondary" onClick={close}>{blocked ? t('common.close') : t('common.cancel')}</Button>
-          {!blocked && (
-            <Button variant={action === 'deactivate' ? 'destructive' : 'primary'} loading={saving} onClick={() => void confirm()}>
-              {t(`farmerDetail.${action}`)}
-            </Button>
-          )}
-        </>
-      }>
-      {error && <p className="text-sm text-danger" role="alert">{error}</p>}
-    </Dialog>
   )
 }
 

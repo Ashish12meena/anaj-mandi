@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Factory, HandCoins, MapPin, Phone, Plus } from 'lucide-react'
+import { ArrowLeft, Factory, HandCoins, Pencil, Plus } from 'lucide-react'
 import Decimal from 'decimal.js'
-import { buttonVariants } from '@/components/ui/button'
-import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Panel } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -18,9 +18,12 @@ import { cn } from '@/utils/cn'
 import { crops } from '@/mocks/data'
 import { accountName } from '@/mocks/transactions'
 import { clientLedger, clientReceipts, sales } from '@/mocks/stock'
-import { findClientById, useClients } from '@/mocks/clientStore'
 import { BalanceBanner } from '@/features/parties/PartyBalance'
 import { PartyStatement } from '@/features/parties/PartyStatement'
+import { PartyFormDialog } from '@/features/parties/PartyFormDialog'
+import { PartyStatusDialog } from '@/features/parties/PartyStatusDialog'
+import { PartyContactPanel, PartyDeactivatedNote, PartyHeaderContext, PartyQueryState } from '@/features/parties/PartyDetailParts'
+import { clientsApi, useClient, type Client } from './clients'
 
 const TABS = ['overview', 'ledger', 'sales', 'receipts'] as const
 type Tab = (typeof TABS)[number]
@@ -28,25 +31,29 @@ type Tab = (typeof TABS)[number]
 /**
  * Client / mill detail - guideline 8.7. Balance from the ledger (PRD 14.6): sales add to what
  * the client owes, receipts reduce it; a receipt with no sale to settle is a client advance.
+ * Owner and staff edit the details and deactivate / reactivate (PRD 4.6, 7.5). The sale and
+ * receipt tabs read the sample records until those modules are connected.
  */
 export function ClientDetailPage() {
   const { id = '' } = useParams()
+  const { t } = useTranslation()
+  const { firm } = useFirm()
+  const query = useClient(firm.id, id)
+  return (
+    <PartyQueryState query={query} title={t('nav.clients')} notFound={t('clientDetail.notFound')} backTo="/clients" icon={Factory}>
+      {(client) => <ClientDetail client={client} />}
+    </PartyQueryState>
+  )
+}
+
+function ClientDetail({ client }: { client: Client }) {
   const { t, i18n } = useTranslation()
   const { firm } = useFirm()
-  useClients()                               // re-render when the design-preview list changes
-  const client = findClientById(id)
   const [params, setParams] = useSearchParams()
   const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'overview'
+  const [editing, setEditing] = useState(false)
+  const [changingStatus, setChangingStatus] = useState(false)
 
-  if (!client) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title={t('nav.clients')} />
-        <Panel><EmptyState icon={Factory} message={t('clientDetail.notFound')}
-          action={<Link to="/clients" className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} /></Panel>
-      </div>
-    )
-  }
 
   const own = sales.filter((s) => s.clientId === client.id && s.status !== 'draft')
   const confirmed = own.filter((s) => s.status === 'confirmed')
@@ -59,21 +66,25 @@ export function ClientDetailPage() {
       <div className="no-print">
         <PageHeader
           title={client.name}
-          context={
-            <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-secondary">
-              <span className="inline-flex items-center gap-1.5"><MapPin className="size-4" aria-hidden="true" />{client.village}</span>
-              {client.mobile && <span className="inline-flex items-center gap-1.5"><Phone className="size-4" aria-hidden="true" />{client.mobile}</span>}
-            </span>
-          }
+          context={<PartyHeaderContext party={client} />}
           actions={
             <>
               <Link to="/clients" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.clients')}</Link>
-              <Link to={`/sales/new?client=${client.id}`} className={buttonVariants({ variant: 'secondary' })}><Plus aria-hidden="true" />{t('sales.new')}</Link>
-              <Link to={`/client-receipts/new?client=${client.id}`} className={buttonVariants()}><HandCoins aria-hidden="true" />{t('clientDetail.recordReceipt')}</Link>
+              <Button variant="secondary" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />{t('parties.edit')}</Button>
+              {client.isActive ? (
+                <>
+                  <Link to={`/sales/new?client=${client.id}`} className={buttonVariants({ variant: 'secondary' })}><Plus aria-hidden="true" />{t('sales.new')}</Link>
+                  <Link to={`/client-receipts/new?client=${client.id}`} className={buttonVariants()}><HandCoins aria-hidden="true" />{t('clientDetail.recordReceipt')}</Link>
+                </>
+              ) : (
+                <Button onClick={() => setChangingStatus(true)}>{t('parties.reactivate')}</Button>
+              )}
             </>
           }
         />
       </div>
+
+      {!client.isActive && <PartyDeactivatedNote text={t('clientDetail.deactivatedNote')} />}
 
       <BalanceBanner balance={client.balance} words={{ positive: t('clientDetail.owes', { name: client.name }), negative: t('clientDetail.advance', { name: client.name }), settled: t('clientDetail.settled') }} />
 
@@ -89,14 +100,7 @@ export function ClientDetailPage() {
             <Stat label={t('clientDetail.stats.received')} value={formatRupees(sum(receipts.map((r) => r.amount)))} />
             <Stat label={t('clientDetail.stats.margin')} value={formatRupees(sum(confirmed.map((s) => s.margin)))} />
           </div>
-          <Panel>
-            <PanelHeader title={t('farmerDetail.contact')} />
-            <PanelBody className="grid gap-3 text-sm sm:grid-cols-3">
-              <span><span className="block text-xs text-ink-secondary">{t('clients.columns.client')}</span>{client.name}</span>
-              <span><span className="block text-xs text-ink-secondary">{t('clients.columns.place')}</span>{client.village || '–'}</span>
-              <span><span className="block text-xs text-ink-secondary">{t('clients.columns.mobile')}</span>{client.mobile || '–'}</span>
-            </PanelBody>
-          </Panel>
+          <PartyContactPanel party={client} villageLabel={t('clients.form.village')} onDeactivate={() => setChangingStatus(true)} />
         </TabsContent>
 
         <TabsContent value="ledger">
@@ -187,6 +191,9 @@ export function ClientDetailPage() {
           </Panel>
         </TabsContent>
       </Tabs>
+
+      <PartyFormDialog kind="client" api={clientsApi} firmId={firm.id} open={editing} onOpenChange={setEditing} party={client} />
+      <PartyStatusDialog kind="client" api={clientsApi} firmId={firm.id} party={client} open={changingStatus} onOpenChange={setChangingStatus} />
     </div>
   )
 }

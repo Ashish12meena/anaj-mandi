@@ -519,29 +519,11 @@
       "noMatch": "No farmer matches these filters."
     },
     "empty": "No farmers yet. Add the first farmer this firm buys from.",
-    "deactivatedBadge": "Deactivated",
     "form": {
       "addBody": "Only the name is required. The village and mobile number help find the farmer later.",
-      "editTitle": "Edit {{name}}",
-      "save": "Save changes",
-      "added": "{{name}} added.",
-      "saved": "Changes to {{name}} saved.",
       "villageHelper": "Helps tell farmers with the same name apart.",
-      "mobileInvalid": "Enter a 10-digit mobile number, or leave it empty.",
-      "emailInvalid": "Enter a valid email address, or leave it empty.",
-      "sameMobile": "This number is already saved for:",
-      "sameMobileAllowed": "Families often share a phone, so you can still save.",
-      "partyType": {
-        "farmer": "Farmer",
-        "client": "Client"
-      },
-      "district": "District",
-      "state": "State",
-      "address": "Address",
-      "email": "Email",
-      "emailHelper": "For your records only; nothing is sent.",
-      "notes": "Notes",
-      "notesHelper": "Anything useful to remember, e.g. how they like to be paid."
+      "notesHelper": "Anything useful to remember, e.g. how they like to be paid.",
+      "village": "Village / city"
     }
   },
   "planned": {
@@ -653,7 +635,6 @@
       "payments": "Payments",
       "deductions": "Additional deductions"
     },
-    "contact": "Contact",
     "owes": "The firm owes {{name}}",
     "advance": "{{name}} holds an advance",
     "settled": "Settled: nothing owed either way",
@@ -722,24 +703,10 @@
     "noPurchases": "No purchases yet.",
     "notFound": "This farmer does not exist in this firm.",
     "reasonRequired": "Enter the reason for the deduction.",
-    "edit": "Edit details",
-    "deactivate": "Deactivate",
-    "reactivate": "Reactivate",
     "deactivatedNote": "Deactivated: not offered when choosing a farmer for a purchase or payment. The history stays. Reactivate to deal with this farmer again.",
-    "done": {
-      "deactivate": "{{name}} deactivated.",
-      "reactivate": "{{name}} is active again."
-    },
     "confirm": {
-      "deactivate": {
-        "title": "Deactivate {{name}}?",
-        "body": "{{name}} will no longer be offered when choosing a farmer for a purchase or payment. Their bills, payments and statement stay, and you can reactivate them at any time.",
-        "blocked": "{{name}} cannot be deactivated yet: {{way}} {{balance}}. Settle the balance to zero first."
-      },
-      "reactivate": {
-        "title": "Reactivate {{name}}?",
-        "body": "{{name}} will be offered again when choosing a farmer."
-      }
+      "deactivate": "{{name}} will no longer be offered when choosing a farmer for a purchase or payment. Their bills, payments and statement stay, and you can reactivate them at any time.",
+      "reactivate": "{{name}} will be offered again when choosing a farmer."
     }
   },
   "calculator": {
@@ -929,7 +896,26 @@
     "noResults": "No client matches this search.",
     "newTitle": "Add client",
     "add": "Add client",
-    "choose": "Choose client / mill"
+    "choose": "Choose client / mill",
+    "empty": "No clients yet. Add the mills and buyers this firm sells to.",
+    "nameRequired": "Enter the client's name.",
+    "form": {
+      "addBody": "Only the name is required. The town and mobile number help find the client later.",
+      "village": "Town / city",
+      "villageHelper": "Where the mill or buyer is.",
+      "notesHelper": "Anything useful to remember, e.g. their payment terms."
+    },
+    "filters": {
+      "quick": "Show clients",
+      "noMatch": "No client matches this filter.",
+      "show": {
+        "all": "All",
+        "owes": "Owes the firm",
+        "advance": "Advance received",
+        "settled": "Settled",
+        "deactivated": "Deactivated"
+      }
+    }
   },
   "clientDetail": {
     "tabs": {
@@ -967,7 +953,12 @@
     "advanceNote": "Advance (not applied to a sale)",
     "noSales": "No sales yet.",
     "noReceipts": "No receipts yet.",
-    "notFound": "This client does not exist in this firm."
+    "notFound": "This client does not exist in this firm.",
+    "deactivatedNote": "Deactivated: not offered when choosing a client for a sale or receipt. The history stays. Reactivate to deal with this client again.",
+    "confirm": {
+      "deactivate": "{{name}} will no longer be offered when choosing a client for a sale or receipt. Their bills, receipts and statement stay, and you can reactivate them at any time.",
+      "reactivate": "{{name}} will be offered again when choosing a client."
+    }
   },
   "stock": {
     "title": "Stock",
@@ -2664,5 +2655,44 @@
     "LAST_OWNER": "A firm needs at least one active owner. Make someone else an owner first.",
     "PARTY_NOT_FOUND": "This farmer or client does not exist in this firm.",
     "PARTY_HAS_BALANCE": "There is still a balance with this farmer or client. Settle it to zero before deactivating."
+  },
+  "parties": {
+    "form": {
+      "editTitle": "Edit {{name}}",
+      "save": "Save changes",
+      "added": "{{name}} added.",
+      "saved": "Changes to {{name}} saved.",
+      "mobileInvalid": "Enter a 10-digit mobile number, or leave it empty.",
+      "emailInvalid": "Enter a valid email address, or leave it empty.",
+      "sameMobile": "This number is already saved for:",
+      "sameMobileAllowed": "Families often share a phone, so you can still save.",
+      "district": "District",
+      "state": "State",
+      "address": "Address",
+      "email": "Email",
+      "emailHelper": "For your records only; nothing is sent.",
+      "notes": "Notes",
+      "name": "Name",
+      "mobile": "Mobile",
+      "mobileHelper": "For contact only; no messages are sent."
+    },
+    "deactivated": "Deactivated",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "edit": "Edit details",
+    "contact": "Contact",
+    "type": {
+      "farmer": "Farmer",
+      "client": "Client"
+    },
+    "done": {
+      "deactivate": "{{name}} deactivated.",
+      "reactivate": "{{name}} is active again."
+    },
+    "confirm": {
+      "deactivateTitle": "Deactivate {{name}}?",
+      "reactivateTitle": "Reactivate {{name}}?",
+      "blocked": "{{name}} cannot be deactivated yet: {{way}} {{balance}}. Settle the balance to zero first."
+    }
   }
 }

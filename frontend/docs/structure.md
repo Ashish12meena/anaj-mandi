@@ -41,14 +41,19 @@ frontend/
     │   ├── sales/             SalesPage (register), NewSalePage, SaleDetailPage (client bill)
     │   │   ├── calculation/   saleCalculation.ts (+ tests) - preview per PRD 14.4
     │   │   └── components/    SaleCalculationPanel, SaleBill, CancelSaleDialog
-    │   ├── parties/           Shared by farmers and clients: PartyPicker, AddPartyDialog,
-    │   │                      PartyBalance (balance in words), PartyStatement
+    │   ├── parties/           Shared by farmers and clients: parties.ts (partyModule(): hooks and
+    │   │                      actions per kind, backend or demo; useSameMobile()),
+    │   │                      PartyFormDialog (add / edit), PartyStatusDialog (deactivate /
+    │   │                      reactivate), PartyDetailParts (loading / not found, header,
+    │   │                      contact panel), PartyPicker, AddPartyDialog (quick add inside the
+    │   │                      sample purchase and sale screens), PartyBalance (balance in words),
+    │   │                      PartyStatement
     │   ├── farmers/           FarmersPage, FarmerDetailPage (tabs, statement, edit, deactivate);
-    │   │                      farmers.ts: useFarmers(), useFarmer(), useSameMobile() and
-    │   │                      farmersApi, backend or demo (+ test);
-    │   │                      components/FarmerFormDialog (add / edit), FarmerPicker,
-    │   │                      AddFarmerDialog (quick add inside the sample purchase screens)
-    │   ├── clients/           ClientsPage, ClientDetailPage; components/ClientPicker
+    │   │                      farmers.ts: useFarmers(), useFarmer(), farmersApi (+ test);
+    │   │                      components/FarmerPicker, AddFarmerDialog
+    │   ├── clients/           ClientsPage, ClientDetailPage (edit, deactivate);
+    │   │                      clients.ts: useClients(), useClient(), clientsApi (+ test);
+    │   │                      components/ClientPicker
     │   ├── stock/             StockPage, StockMovementsPage, GodownsPage; godowns.ts: useGodowns()
     │   │                      and its actions, backend or demo;
     │   │                      components/TransferDialog, AdjustmentDialog

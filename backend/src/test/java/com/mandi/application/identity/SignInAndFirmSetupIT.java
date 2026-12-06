@@ -1258,7 +1258,7 @@ class SignInAndFirmSetupIT {
         Long partyId = jdbc.queryForObject("SELECT id FROM parties WHERE public_id = ?::uuid", Long.class, gurpreet);
         Long payable = jdbc.queryForObject("SELECT id FROM ledger_accounts WHERE firm_id = ? AND system_key = 'farmer_payable'",
                 Long.class, firmId);
-        postToFarmer(firmId, payable, partyId, "2026-11-20", "0", "12000");
+        postToParty(firmId, payable, partyId, "2026-11-20", "0", "12000");
         MockHttpServletResponse owed = owner.get("/api/v1/farmers/" + gurpreet);
         assertThat((String) data(owed, ".balance")).isEqualTo("12000.00");
         assertThat((String) data(owed, ".lastActivityOn")).isEqualTo("2026-11-20");
@@ -1267,7 +1267,7 @@ class SignInAndFirmSetupIT {
         assertThat(hasBalance.getStatus()).isEqualTo(409);
         assertThat(code(hasBalance)).isEqualTo("PARTY_HAS_BALANCE");
 
-        postToFarmer(firmId, payable, partyId, "2026-11-25", "12000", "0");
+        postToParty(firmId, payable, partyId, "2026-11-25", "12000", "0");
         MockHttpServletResponse deactivated = postEmpty(staff, "/api/v1/farmers/" + gurpreet + "/deactivate");
         assertThat(deactivated.getStatus()).isEqualTo(200);
         assertThat((Boolean) data(deactivated, ".isActive")).isFalse();
@@ -1295,8 +1295,59 @@ class SignInAndFirmSetupIT {
         assertThat(count("SELECT count(*) FROM parties WHERE firm_id = ? AND created_by IS NOT NULL", firmId)).isEqualTo(2);
     }
 
-    /** One Farmer payable line on its own entry: enough for the balance (a real posting has its other side too). */
-    private void postToFarmer(Long firmId, Long payableAccountId, Long partyId, String date, String debit, String credit) {
+    @Test
+    void clientsAreKeptLikeFarmersWithTheBalanceTheOtherWay() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Client Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+
+        MockHttpServletResponse added = owner.post("/api/v1/clients", body("name", " Bharat  Rice Mill ", "mobile", "94630 70815",
+                "villageCity", "Samrala", "email", "accounts@bharatrice.example"));
+        assertThat(added.getStatus()).isEqualTo(201);
+        assertThat(added.getHeader("Location")).startsWith("/api/v1/clients/");
+        assertThat((String) data(added, ".type")).isEqualTo("CLIENT");
+        assertThat((String) data(added, ".name")).isEqualTo("Bharat Rice Mill");
+        assertThat((String) data(added, ".email")).isEqualTo("accounts@bharatrice.example");
+        String mill = data(added, ".id");
+        MockHttpServletResponse farmer = owner.post("/api/v1/farmers", body("name", "Balwant Singh", "mobile", "9463070815"));
+        String farmerId = data(farmer, ".id");
+
+        // Each list holds its own type; a farmer's id is not a client, and the other way round
+        assertThat((List<String>) data(owner.get("/api/v1/clients"), ".parties[*].name")).containsExactly("Bharat Rice Mill");
+        assertThat((List<String>) data(owner.get("/api/v1/farmers"), ".parties[*].name")).containsExactly("Balwant Singh");
+        assertThat(code(owner.get("/api/v1/clients/" + farmerId))).isEqualTo("PARTY_NOT_FOUND");
+        assertThat(code(postEmpty(owner, "/api/v1/farmers/" + mill + "/deactivate"))).isEqualTo("PARTY_NOT_FOUND");
+        // The number check spans both
+        assertThat((List<String>) data(owner.get("/api/v1/parties/same-mobile?mobile=9463070815&except=" + mill), ".parties[*].type"))
+                .containsExactly("FARMER");
+        assertThat(code(owner.post("/api/v1/clients", body("name", "X", "email", "nope")))).isEqualTo("VALIDATION_FAILED");
+
+        MockHttpServletResponse edited = putJson(owner, "/api/v1/clients/" + mill, body("name", "Bharat Rice Mill", "villageCity", "Samrala",
+                "district", "Ludhiana", "notes", "Pays in 15 days"));
+        assertThat((String) data(edited, ".notes")).isEqualTo("Pays in 15 days");
+        assertThat((Object) data(edited, ".mobile")).isNull();
+
+        // A sale on credit: the client owes the firm (a debit on Client receivable is a positive balance)
+        Long partyId = jdbc.queryForObject("SELECT id FROM parties WHERE public_id = ?::uuid", Long.class, mill);
+        Long receivable = jdbc.queryForObject("SELECT id FROM ledger_accounts WHERE firm_id = ? AND system_key = 'client_receivable'",
+                Long.class, firmId);
+        postToParty(firmId, receivable, partyId, "2026-11-22", "107800", "0");
+        assertThat((String) data(owner.get("/api/v1/clients/" + mill), ".balance")).isEqualTo("107800.00");
+        assertThat(code(postEmpty(owner, "/api/v1/clients/" + mill + "/deactivate"))).isEqualTo("PARTY_HAS_BALANCE");
+        // It pays more than it owed: an advance from the client, still a balance
+        postToParty(firmId, receivable, partyId, "2026-11-28", "0", "110000");
+        MockHttpServletResponse advance = owner.get("/api/v1/clients");
+        assertThat((String) data(advance, ".parties[0].balance")).isEqualTo("-2200.00");
+        assertThat((String) data(advance, ".parties[0].lastActivityOn")).isEqualTo("2026-11-28");
+        assertThat(code(postEmpty(owner, "/api/v1/clients/" + mill + "/deactivate"))).isEqualTo("PARTY_HAS_BALANCE");
+        postToParty(firmId, receivable, partyId, "2026-11-29", "2200", "0");
+        assertThat((Boolean) data(postEmpty(owner, "/api/v1/clients/" + mill + "/deactivate"), ".isActive")).isFalse();
+        assertThat((Boolean) data(postEmpty(owner, "/api/v1/clients/" + mill + "/reactivate"), ".isActive")).isTrue();
+    }
+
+    /** One party line (Farmer payable or Client receivable) on its own entry: enough for the balance (a real posting has its other side too). */
+    private void postToParty(Long firmId, Long payableAccountId, Long partyId, String date, String debit, String credit) {
         Long entryId = jdbc.queryForObject("""
                 INSERT INTO journal_entries (firm_id, entry_date, financial_year, source_type, source_id)
                 VALUES (?, ?::date, '2026-27', 'purchase', 1) RETURNING id""", Long.class, firmId, date);

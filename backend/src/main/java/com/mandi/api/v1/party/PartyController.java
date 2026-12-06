@@ -21,10 +21,10 @@ import com.mandi.common.response.ApiEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Questions about farmers and clients together. */
+/** Questions about farmers and clients together (PRD 7.3). */
 @RestController
 @RequestMapping("/api/v1/parties")
-@Tag(name = "Farmers")
+@Tag(name = "Farmers and clients")
 public class PartyController {
 
     private final FindSameMobileUseCase sameMobile;

@@ -19,8 +19,8 @@ import { cn } from '@/utils/cn'
 import { BalanceCell } from '@/features/parties/PartyBalance'
 import { partyMoney } from '@/features/payments/partyMoney'
 import { TODAY } from '@/mocks/data'
-import { useFarmers, type Farmer } from './farmers'
-import { FarmerFormDialog } from './components/FarmerFormDialog'
+import { PartyFormDialog } from '@/features/parties/PartyFormDialog'
+import { farmersApi, useFarmers, type Farmer } from './farmers'
 
 const SHOWS = ['all', 'owed', 'advance', 'settled', 'active', 'deactivated'] as const
 const PERIODS = ['today', 'week', 'month', 'quarter'] as const
@@ -217,7 +217,7 @@ export function FarmersPage() {
         )}
       </Panel>
 
-      <FarmerFormDialog firmId={firm.id} open={adding} onOpenChange={setAdding} />
+      <PartyFormDialog kind="farmer" api={farmersApi} firmId={firm.id} open={adding} onOpenChange={setAdding} />
     </div>
   )
 }
@@ -228,7 +228,7 @@ function FarmerRow({ farmer, oldestUnpaid }: { farmer: Farmer; oldestUnpaid: str
     <Tr className={farmer.isActive ? undefined : '[&_td]:text-ink-secondary'}>
       <Td primary className="font-medium">
         <Link to={`/farmers/${farmer.id}`} className="text-primary hover:underline">{farmer.name}</Link>
-        {!farmer.isActive && <Badge tone="neutral" className="ml-2">{t('farmers.deactivatedBadge')}</Badge>}
+        {!farmer.isActive && <Badge tone="neutral" className="ml-2">{t('parties.deactivated')}</Badge>}
       </Td>
       <Td primary>{farmer.village || '–'}</Td>
       <Td className="tabular whitespace-nowrap">{farmer.mobile ? shortMobile(farmer.mobile) : '–'}</Td>
