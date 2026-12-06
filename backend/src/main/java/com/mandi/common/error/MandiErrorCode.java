@@ -47,6 +47,10 @@ public enum MandiErrorCode implements ErrorCode {
     GODOWN_IS_DEFAULT("GODOWN_IS_DEFAULT", 409, ErrorCategory.BUSINESS, "This is the default godown. Make another godown the default first."),
     GODOWN_HAS_STOCK("GODOWN_HAS_STOCK", 409, ErrorCategory.BUSINESS, "This godown still holds stock. Move or sell it first."),
     GODOWN_INACTIVE("GODOWN_INACTIVE", 409, ErrorCategory.BUSINESS, "This godown is deactivated. Reactivate it first."),
+    CROP_NOT_FOUND("CROP_NOT_FOUND", 404, ErrorCategory.CLIENT, "Crop not found."),
+    CROP_NAME_TAKEN("CROP_NAME_TAKEN", 409, ErrorCategory.BUSINESS, "A crop with this name already exists."),
+    CROP_IS_SYSTEM("CROP_IS_SYSTEM", 409, ErrorCategory.BUSINESS, "System crops are managed by the platform. You can set your bag weight for them."),
+    CROP_HAS_STOCK("CROP_HAS_STOCK", 409, ErrorCategory.BUSINESS, "This crop is still in stock. Sell or adjust it first."),
     STOCK_RECEIPT_MODE_IN_USE("STOCK_RECEIPT_MODE_IN_USE", 409, ErrorCategory.BUSINESS,
             "Some purchases are still waiting for their stock to be received. Receive them before changing this setting.");
 

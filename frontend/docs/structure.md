@@ -60,7 +60,8 @@ frontend/
     │   ├── settings/          FirmSettingsPage, MandiChargesPage, CropsPage, UsersPage,
     │   │                      OpeningBalancesPage, LockDatePage, AuditLogPage;
     │   │                      components/ChargeRuleDialog, AddOpeningDialog; rateText.ts;
-│   │                      firmSettings.ts: useFirmSettings() and saving, backend or demo
+    │   │                      firmSettings.ts: useFirmSettings() and saving, backend or demo;
+    │   │                      crops.ts: useCrops() and its actions (+ test)
     │   ├── account/           AccountPage (/account, "My account" in the name menu): profile card,
     │   │                      personal details (name + optional contact), screen language, firms
     │   ├── admin/             Platform admin (/admin/*, PRD 4.8): own sign-in and frame.

@@ -1681,7 +1681,19 @@
     "noHindi": "Not set: English used on Hindi bills",
     "nameRequired": "Enter a name.",
     "nameHiHelper": "Optional. Used on Hindi bills.",
-    "varietyNote": "Variety (e.g. HD-2967) is typed on each purchase; it is not a separate crop."
+    "varietyNote": "Variety (e.g. HD-2967) is typed on each purchase; it is not a separate crop.",
+    "edit": "Edit",
+    "editTitle": "Edit crop",
+    "save": "Save",
+    "retry": "Try again",
+    "added": "{{name}} added.",
+    "saved": "{{name}} saved.",
+    "deactivated": "{{name}} deactivated.",
+    "reactivated": "{{name}} is active again.",
+    "bagInvalid": "Enter a weight above 0 and up to 1000 kg, e.g. 50 or 37.5.",
+    "bagHelper": "Used when the mandi has no bag weight for this crop. Leave empty for none.",
+    "systemNote": "System crops are kept by the platform; you can set your own bag weight for them.",
+    "systemEditBody": "A system crop: its names are fixed. You can set this firm’s bag weight."
   },
   "users": {
     "title": "Users & Permissions",
@@ -2477,6 +2489,10 @@
     "GODOWN_NAME_TAKEN": "This firm already has a godown with this name.",
     "GODOWN_IS_DEFAULT": "This is the default godown. Make another godown the default first.",
     "GODOWN_HAS_STOCK": "This godown still holds stock. Move or sell it first.",
-    "GODOWN_INACTIVE": "This godown is deactivated. Reactivate it first."
+    "GODOWN_INACTIVE": "This godown is deactivated. Reactivate it first.",
+    "CROP_NOT_FOUND": "Crop not found.",
+    "CROP_NAME_TAKEN": "A crop with this name already exists.",
+    "CROP_IS_SYSTEM": "System crops are kept by the platform. You can set your bag weight for them.",
+    "CROP_HAS_STOCK": "This crop is still in stock. Sell or adjust it first."
   }
 }

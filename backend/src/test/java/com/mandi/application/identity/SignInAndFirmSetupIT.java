@@ -726,6 +726,99 @@ class SignInAndFirmSetupIT {
         assertThat(code(refused)).isEqualTo("OWNER_ONLY");
     }
 
+    // ------------------------------------------------------------------ crops
+
+    private static String json(Object... keyValues) {
+        return body(keyValues);
+    }
+
+    @Test
+    void ownerManagesCropsAndBagWeights() throws Exception {
+        String mobile = newMobile();
+        Browser owner = registered(mobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Crop Firm", "mobile", mobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+
+        MockHttpServletResponse start = owner.get("/api/v1/crops");
+        assertThat(start.getStatus()).isEqualTo(200);
+        List<Boolean> systemFlags = data(start, ".crops[*].isSystem");
+        assertThat(systemFlags).isNotEmpty().containsOnly(true);
+        String systemId = data(start, ".crops[0].id");
+        String systemName = data(start, ".crops[0].nameEn");
+
+        MockHttpServletResponse added = owner.post("/api/v1/crops", json("nameEn", " Guar ", "nameHi", "", "bagWeightKg", "40"));
+        assertThat(added.getStatus()).isEqualTo(201);
+        assertThat((String) data(added, ".nameEn")).isEqualTo("Guar");
+        assertThat((Object) data(added, ".nameHi")).isNull();
+        assertThat((Boolean) data(added, ".isSystem")).isFalse();
+        assertThat(new java.math.BigDecimal((String) data(added, ".bagWeightKg"))).isEqualByComparingTo("40");
+        String guar = data(added, ".id");
+
+        assertThat(code(owner.post("/api/v1/crops", json("nameEn", "GUAR")))).isEqualTo("CROP_NAME_TAKEN");
+        assertThat(code(owner.post("/api/v1/crops", json("nameEn", systemName.toLowerCase())))).isEqualTo("CROP_NAME_TAKEN");
+        assertThat(owner.post("/api/v1/crops", json("nameEn", "Bajra", "bagWeightKg", "0")).getStatus()).isEqualTo(422);
+        assertThat(owner.post("/api/v1/crops", json("nameEn", "Bajra", "bagWeightKg", "12.3456")).getStatus()).isEqualTo(422);
+        assertThat(owner.post("/api/v1/crops", json("nameEn", "Bajra", "bagWeightKg", "lots")).getStatus()).isEqualTo(400);
+
+        MockHttpServletResponse renamed = putJson(owner, "/api/v1/crops/" + guar, json("nameEn", "Guar seed", "nameHi", "ग्वार"));
+        assertThat(renamed.getStatus()).isEqualTo(200);
+        assertThat((String) data(renamed, ".nameHi")).isEqualTo("ग्वार");
+
+        // System crop: the firm sets its bag weight, but cannot rename or deactivate it
+        java.sql.Timestamp before = jdbc.queryForObject("SELECT settings_changed_at FROM firms WHERE id = ?", java.sql.Timestamp.class, firmId);
+        clock.advance(Duration.ofSeconds(5));
+        MockHttpServletResponse weighed = putJson(owner, "/api/v1/crops/" + systemId + "/bag-weight", json("bagWeightKg", "37.5"));
+        assertThat(weighed.getStatus()).isEqualTo(200);
+        assertThat(new java.math.BigDecimal((String) data(weighed, ".bagWeightKg"))).isEqualByComparingTo("37.5");
+        java.sql.Timestamp after = jdbc.queryForObject("SELECT settings_changed_at FROM firms WHERE id = ?", java.sql.Timestamp.class, firmId);
+        assertThat(after).isAfter(before);
+        assertThat(code(putJson(owner, "/api/v1/crops/" + systemId, json("nameEn", "Mine")))).isEqualTo("CROP_IS_SYSTEM");
+        assertThat(code(owner.send(post("/api/v1/crops/" + systemId + "/deactivate")))).isEqualTo("CROP_IS_SYSTEM");
+        MockHttpServletResponse cleared = putJson(owner, "/api/v1/crops/" + systemId + "/bag-weight", json("bagWeightKg", null));
+        assertThat((Object) data(cleared, ".bagWeightKg")).isNull();
+        assertThat(count("SELECT count(*) FROM firm_crop_defaults WHERE firm_id = ?", firmId)).isEqualTo(1);   // Guar's
+
+        // In stock: cannot be deactivated
+        Long guarId = jdbc.queryForObject("SELECT id FROM crops WHERE public_id = ?::uuid", Long.class, guar);
+        Long godownId = jdbc.queryForObject("SELECT id FROM godowns WHERE firm_id = ? AND is_default", Long.class, firmId);
+        jdbc.update("INSERT INTO stock_balances (firm_id, godown_id, crop_id, quantity_kg, total_value) VALUES (?, ?, ?, 500, 12000)",
+                firmId, godownId, guarId);
+        assertThat(code(owner.send(post("/api/v1/crops/" + guar + "/deactivate")))).isEqualTo("CROP_HAS_STOCK");
+        jdbc.update("UPDATE stock_balances SET quantity_kg = 0, total_value = 0 WHERE firm_id = ? AND crop_id = ?", firmId, guarId);
+
+        MockHttpServletResponse off = owner.send(post("/api/v1/crops/" + guar + "/deactivate"));
+        assertThat((Boolean) data(off, ".isActive")).isFalse();
+        List<String> names = data(owner.get("/api/v1/crops"), ".crops[*].nameEn");
+        assertThat(names.getLast()).isEqualTo("Guar seed");
+        assertThat((Boolean) data(owner.send(post("/api/v1/crops/" + guar + "/reactivate")), ".isActive")).isTrue();
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'crop'", firmId)).isEqualTo(6);
+
+        // Another firm never sees this firm's crop
+        String otherMobile = newMobile();
+        Browser other = registered(otherMobile, "mandi@123");
+        other.post("/api/v1/firms", body("name", "Other Crop Firm", "mobile", otherMobile));
+        assertThat((List<String>) data(other.get("/api/v1/crops"), ".crops[*].nameEn")).doesNotContain("Guar seed");
+        assertThat(code(putJson(other, "/api/v1/crops/" + guar + "/bag-weight", json("bagWeightKg", "10")))).isEqualTo("CROP_NOT_FOUND");
+        // ...and can use the same name for its own
+        assertThat(other.post("/api/v1/crops", json("nameEn", "Guar seed")).getStatus()).isEqualTo(201);
+    }
+
+    @Test
+    void staffSeeCropsButCannotChangeThem() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Staff Crops", "mobile", ownerMobile)), ".id");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        jdbc.update("""
+                INSERT INTO firm_memberships (firm_id, user_id, role, status)
+                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
+
+        assertThat((String) data(staff.get("/api/v1/crops"), ".myRole")).isEqualTo("STAFF");
+        assertThat(code(staff.post("/api/v1/crops", json("nameEn", "Staff crop")))).isEqualTo("OWNER_ONLY");
+    }
+
     private int count(String sql, Object... args) {
         Integer n = jdbc.queryForObject(sql, Integer.class, args);
         return n == null ? 0 : n;

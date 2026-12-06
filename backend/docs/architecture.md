@@ -150,6 +150,18 @@ names it.
 | `PUT /api/v1/godowns/{id}/default` | Make an active godown the default (`GODOWN_INACTIVE` otherwise) |
 | `POST /api/v1/godowns/{id}/deactivate`, `/reactivate` | Not the default (`GODOWN_IS_DEFAULT`), not while it holds stock (`GODOWN_HAS_STOCK`). Deactivating locks the godown row, so a stock movement into it waits and then sees it inactive. Nothing is ever deleted |
 
+**Crops** (6 Dec 2026, PRD 6 and 5.7; list for any member, changes owner only):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/crops` | Active system crops and the firm's own crops (active first), each with the firm's default bag weight |
+| `POST /api/v1/crops`, `PUT /api/v1/crops/{id}` | Add a firm crop (names, optional bag weight); rename one. English names are unique across the active system crops and the firm's crops, ignoring case (`CROP_NAME_TAKEN`) |
+| `PUT /api/v1/crops/{id}/bag-weight` | Set or clear (`null`) the firm's bag weight for any crop, system crops included: above 0, at most 1000 kg, 3 decimals. Bumps `firms.settings_changed_at` |
+| `POST /api/v1/crops/{id}/deactivate`, `/reactivate` | Firm crops only (`CROP_IS_SYSTEM` for system crops, also on rename); not while any godown holds it (`CROP_HAS_STOCK`) |
+
+A firm cannot hide a system crop: `crops.is_active` on a system row is the platform's switch.
+Hiding one per firm would need a new table; not asked for so far.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 

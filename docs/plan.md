@@ -137,8 +137,14 @@ edit, make default, deactivate (not the default, not with stock),
 reactivate. The godown pickers on purchase, sale and stock screens still use
 sample godowns until those modules are built.
 
+**Built (6 Dec 2026):** crops, connected to the Crops screen: system crops
+(names fixed, always active) and the firm's own crops (add, rename,
+deactivate, reactivate), and the firm's bag weight for any crop. A firm
+cannot hide a system crop (the schema has no per-firm switch); say if that
+is needed.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
-godowns ✓, crops, mandis and charges, users), then farmers, then clients.
+godowns ✓, crops ✓, mandis and charges, users), then farmers, then clients.
 
 **Next for this area**
 
