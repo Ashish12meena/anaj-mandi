@@ -107,6 +107,12 @@ the backend.
 - **Users and first sign-in are connected** (6 Dec 2026): `features/settings/users.ts` and
   `/first-login` (`FirstLoginPage`). In the demo, a number added on Settings → Users can do its
   first sign-in in the same browser with code `123456`.
+- **Farmers are connected** (6 Dec 2026): `features/farmers/farmers.ts` for the Farmers list and the
+  farmer page (add, edit, deactivate, reactivate, the duplicate-number warning). The demo source is
+  `mocks/farmerStore`, which the purchase, payment and report screens still read directly, so in
+  the demo a farmer added on the Farmers page appears in their pickers. Under `npm run dev` those
+  screens, and the purchase, payment and deduction tabs of a farmer, show sample data until their
+  modules are connected; a real farmer's balance is zero until then.
 - **Godowns, crops, mandis and charges are connected** (6 Dec 2026) in the same way. Rule writes on
   the Mandis & Charges screen return the mandi's whole rule set, which replaces the cached one;
   list changes (add a mandi, default, options) refetch the mandi list and the firm settings.

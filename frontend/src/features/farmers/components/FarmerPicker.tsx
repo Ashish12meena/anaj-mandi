@@ -5,7 +5,7 @@ import { PartyPicker } from '@/features/parties/PartyPicker'
 import { OPENING_REF, partyMoney } from '@/features/payments/partyMoney'
 import { AddFarmerDialog } from './AddFarmerDialog'
 
-/** Searchable farmer selector with "Add new farmer" (guideline 5.3). */
+/** Searchable farmer selector with "Add new farmer" (guideline 5.3). Deactivated farmers are not offered (PRD 7.5). */
 export const FarmerPicker = forwardRef<HTMLButtonElement, {
   value?: string
   onChange: (farmerId: string, via?: { billId: string }) => void
@@ -24,7 +24,7 @@ export const FarmerPicker = forwardRef<HTMLButtonElement, {
       ref={ref}
       {...props}
       openBills={openBills}
-      parties={useFarmers()}
+      parties={useFarmers().filter((f) => f.isActive !== false)}
       title={t('farmers.choose')}
       balanceWords={{ positive: t('farmers.owes'), negative: t('farmers.advance'), settled: t('farmers.settled') }}
       placeholder={t('newPurchase.fields.farmerSearch')}

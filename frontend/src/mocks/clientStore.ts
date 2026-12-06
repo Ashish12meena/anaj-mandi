@@ -21,6 +21,8 @@ export function useClients(): Client[] {
 
 export const findClientById = (id: string) => clients.find((c) => c.id === id)
 
+export const allClients = (): Client[] => clients
+
 export function addClient(input: Pick<FarmerBase, 'name' | 'village' | 'mobile'>): Client {
   const client: Client = { ...input, id: `new-${Date.now()}`, balance: new Decimal(0), lastActivity: TODAY }
   clients = [client, ...clients]

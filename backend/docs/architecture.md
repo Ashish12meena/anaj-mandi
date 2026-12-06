@@ -202,6 +202,22 @@ owners cannot remove each other at the same moment. Verifying the number, throug
 through registration, turns every `invited` membership of that user into `active`. Changes are
 audited as `firm_membership`.
 
+**Farmers** (6 Dec 2026, PRD 7.1, 7.3-7.5; owner and staff alike):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/farmers` | Every farmer, active or not, by name, with `balance` and `lastActivityOn` |
+| `GET /api/v1/farmers/{id}` | One farmer (`PARTY_NOT_FOUND` for another firm's farmer or a client's id) |
+| `POST /api/v1/farmers`, `PUT /api/v1/farmers/{id}` | Add; change the details. Only the name is required; spaces are tidied; the mobile is stored as `+91XXXXXXXXXX` (`VALIDATION_FAILED` on `mobile` / `email` when not valid). Names and numbers need not be unique |
+| `POST /api/v1/farmers/{id}/deactivate`, `/reactivate` | Hidden from pickers, history kept. Refused while the balance is not zero (`PARTY_HAS_BALANCE`), so money owed either way never drops out of view. Deactivating locks the party row |
+| `GET /api/v1/parties/same-mobile?mobile=&except=` | Farmers and clients already using the number, for the warning before saving (PRD 7.3: a warning, never a block) |
+
+`PartyService` serves both party types; clients get their own controller with the clients module.
+The balance is read from the journal: credits minus debits on the lines carrying the party (Farmer
+payable for a farmer; for a client the sign is turned round), and last activity is the latest entry
+date. It is zero until purchases, payments and opening balances post, and right from then on with no
+change here. Changes are audited as `party`.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 

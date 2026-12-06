@@ -158,8 +158,17 @@ time from "Added by a firm? First sign-in" on the log in page: a code to
 their number, then their own password; the owner never sees it. Nobody
 changes their own access, and a firm always keeps an active owner.
 
+**Built (6 Dec 2026):** farmers, connected to the Farmers list and the farmer
+page: owner and staff add a farmer (only the name is required), edit the
+details (village, mobile, email, address, district, state, notes), and
+deactivate or reactivate. A mobile number already saved for another farmer or
+client shows a warning, never a block. A farmer with a balance either way
+cannot be deactivated. The balance and last activity come from the books, so
+they show once purchases and payments are built; until then the purchase and
+payment screens keep their sample farmers.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
-godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers, then clients.
+godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then clients.
 
 **Next for this area**
 

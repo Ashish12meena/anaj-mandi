@@ -76,7 +76,12 @@ public enum MandiErrorCode implements ErrorCode {
     MEMBER_ALREADY_ADDED("MEMBER_ALREADY_ADDED", 409, ErrorCategory.BUSINESS,
             "This person is already in the firm. If their access is deactivated, reactivate it."),
     MEMBER_IS_YOU("MEMBER_IS_YOU", 409, ErrorCategory.BUSINESS, "You cannot change your own access. Ask another owner."),
-    LAST_OWNER("LAST_OWNER", 409, ErrorCategory.BUSINESS, "A firm needs at least one active owner.");
+    LAST_OWNER("LAST_OWNER", 409, ErrorCategory.BUSINESS, "A firm needs at least one active owner."),
+
+    // ---- farmers and clients (PRD 7) ----------------------------------------
+    PARTY_NOT_FOUND("PARTY_NOT_FOUND", 404, ErrorCategory.CLIENT, "Not found. It may belong to another firm."),
+    PARTY_HAS_BALANCE("PARTY_HAS_BALANCE", 409, ErrorCategory.BUSINESS,
+            "This record still has a balance. Settle it before deactivating.");
 
     private final String code;
     private final int httpStatus;

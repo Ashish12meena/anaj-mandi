@@ -15,3 +15,9 @@ export function displayMobile(value: string): string {
   const m = normaliseMobile(value)
   return m.length === 10 ? `+91 ${m.slice(0, 5)} ${m.slice(5)}` : value
 }
+
+/** "9876543210" → "98765 43210": the compact form for tables and forms ('' stays ''). */
+export function shortMobile(value: string): string {
+  const m = normaliseMobile(value)
+  return m.length === 10 ? `${m.slice(0, 5)} ${m.slice(5)}` : value
+}

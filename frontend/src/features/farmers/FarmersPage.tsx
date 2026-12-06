@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Info, Plus, Search, Tractor } from 'lucide-react'
+import { Info, Loader2, Plus, Search, Tractor } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
@@ -10,15 +11,18 @@ import { Field } from '@/components/forms/field'
 import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
+import { useFirm } from '@/app/providers/FirmProvider'
+import { errorText } from '@/services/api/errorText'
 import { formatDate } from '@/utils/format'
+import { shortMobile } from '@/utils/mobile'
 import { cn } from '@/utils/cn'
 import { BalanceCell } from '@/features/parties/PartyBalance'
 import { partyMoney } from '@/features/payments/partyMoney'
 import { TODAY } from '@/mocks/data'
-import { useFarmers, type Farmer } from '@/mocks/farmerStore'
-import { AddFarmerDialog } from './components/AddFarmerDialog'
+import { useFarmers, type Farmer } from './farmers'
+import { FarmerFormDialog } from './components/FarmerFormDialog'
 
-const SHOWS = ['all', 'owed', 'advance', 'settled', 'active'] as const
+const SHOWS = ['all', 'owed', 'advance', 'settled', 'active', 'deactivated'] as const
 const PERIODS = ['today', 'week', 'month', 'quarter'] as const
 const SORTS = ['owed', 'waiting', 'recent', 'name'] as const
 const FILTER_KEYS = ['show', 'active', 'min', 'village', 'sort'] as const
@@ -32,18 +36,23 @@ const minusDays = (iso: string, days: number) => new Date(Date.parse(iso) - days
 const PERIOD_FROM: Record<Period, string> = {
   today: TODAY, week: minusDays(TODAY, 6), month: `${TODAY.slice(0, 7)}-01`, quarter: minusDays(TODAY, 89),
 }
+const activeSince = (f: Farmer, from: string) => f.lastActivity !== null && f.lastActivity >= from
 
 /**
  * Guideline 8.5 + owner review (1 Dec 2026): search by name / village / mobile, quick buttons (owed money, advance,
- * settled, active this month) with counts, last-activity period, "owed more than ₹", village, and sort.
- * - Typing in search always looks through ALL farmers (filters pause), so a farmer with an old unpaid bill is
- *   never hidden from a search.
+ * settled, active this month, deactivated) with counts, last-activity period, "owed more than ₹", village, and sort.
+ * - The quick buttons other than "Deactivated" show active farmers only (PRD 7.5: deactivated ones are hidden
+ *   from lists, history kept).
+ * - Typing in search always looks through ALL farmers, deactivated ones too (filters pause), so a farmer with an
+ *   old unpaid bill is never hidden from a search.
  * - The filters are kept in the address (shareable, Back works) and remembered on this device.
  * The balance column always says which way it runs: the firm owes the farmer, or the farmer holds an advance (PRD 12.1).
  */
 export function FarmersPage() {
   const { t } = useTranslation()
-  const farmers = useFarmers()
+  const { firm } = useFirm()
+  const list = useFarmers(firm.id)
+  const farmers = useMemo(() => list.data ?? [], [list.data])
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
@@ -85,32 +94,35 @@ export function FarmersPage() {
   })), [farmers])
 
   const matchesShow = (f: Farmer, s: Show) =>
-    s === 'all' ? true
-      : s === 'owed' ? f.balance.gt(0)
-        : s === 'advance' ? f.balance.lt(0)
-          : s === 'settled' ? f.balance.isZero()
-            : f.lastActivity >= PERIOD_FROM.month
+    s === 'deactivated' ? !f.isActive
+      : !f.isActive ? false
+        : s === 'all' ? true
+          : s === 'owed' ? f.balance.gt(0)
+            : s === 'advance' ? f.balance.lt(0)
+              : s === 'settled' ? f.balance.isZero()
+                : activeSince(f, PERIOD_FROM.month)
   const counts = Object.fromEntries(SHOWS.map((s) => [s, farmers.filter((f) => matchesShow(f, s)).length])) as Record<Show, number>
-  const villages = [...new Set(farmers.map((f) => f.village).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const villages = [...new Set(farmers.filter((f) => f.isActive).map((f) => f.village).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 
   const q = query.trim().toLowerCase().replace(/\s/g, '')
   const filtersOn = show !== 'all' || Boolean(period) || min > 0 || Boolean(village)
   const activeCount = (period ? 1 : 0) + (min > 0 ? 1 : 0) + (village ? 1 : 0) + (sort !== 'owed' ? 1 : 0)
 
   const rows = useMemo(() => {
-    const list = q
+    const found = q
       ? farmers.filter((f) => [f.name, f.village, f.mobile].some((v) => v.toLowerCase().replace(/\s/g, '').includes(q)))
       : farmers.filter((f) => matchesShow(f, show)
-        && (!period || f.lastActivity >= PERIOD_FROM[period])
+        && (!period || activeSince(f, PERIOD_FROM[period]))
         && (!min || f.balance.gte(min))
         && (!village || f.village === village))
     const by: Record<string, (a: Farmer, b: Farmer) => number> = {
       owed: (a, b) => b.balance.comparedTo(a.balance),
       waiting: (a, b) => (oldestUnpaid.get(a.id) || '9999').localeCompare(oldestUnpaid.get(b.id) || '9999'),
-      recent: (a, b) => b.lastActivity.localeCompare(a.lastActivity),
+      recent: (a, b) => (b.lastActivity ?? '').localeCompare(a.lastActivity ?? ''),
       name: (a, b) => a.name.localeCompare(b.name),
     }
-    return [...list].sort((a, b) => by[sort](a, b) || a.name.localeCompare(b.name))
+    // Deactivated farmers found by a search go last.
+    return [...found].sort((a, b) => Number(b.isActive) - Number(a.isActive) || by[sort](a, b) || a.name.localeCompare(b.name))
   }, [farmers, q, show, period, min, village, sort, oldestUnpaid]) // eslint-disable-line react-hooks/exhaustive-deps -- matchesShow is pure
 
   return (
@@ -124,7 +136,7 @@ export function FarmersPage() {
       <Panel>
         {/* Quick buttons with counts: one tap, always visible (scroll sideways on narrow phones). */}
         <div className="flex gap-2 overflow-x-auto border-b border-line px-4 pt-4 pb-3" role="group" aria-label={t('farmers.filters.quick')}>
-          {SHOWS.map((s) => (
+          {SHOWS.filter((s) => s !== 'deactivated' || counts.deactivated > 0 || show === 'deactivated').map((s) => (
             <button key={s} type="button" aria-pressed={show === s} onClick={() => set('show', s === 'all' ? '' : s)}
               className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm max-md:h-10',
                 show === s ? 'border-primary bg-primary-subtle font-medium text-primary' : 'border-line bg-surface text-ink hover:bg-surface-muted')}>
@@ -171,7 +183,19 @@ export function FarmersPage() {
           </p>
         )}
 
-        {rows.length === 0 ? (
+        {list.isPending ? (
+          <div className="flex justify-center py-16" role="status">
+            <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" /><span className="sr-only">{t('common.loading')}</span>
+          </div>
+        ) : list.isError ? (
+          <div className="space-y-3 px-5 py-6">
+            <p className="text-sm text-danger" role="alert">{errorText(t, list.error)}</p>
+            <Button variant="secondary" size="sm" onClick={() => void list.refetch()}>{t('mandis.retry')}</Button>
+          </div>
+        ) : farmers.length === 0 ? (
+          <EmptyState icon={Tractor} message={t('farmers.empty')}
+            action={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('farmers.new')}</Button>} />
+        ) : rows.length === 0 ? (
           <EmptyState icon={Tractor} message={q ? t('farmers.noResults') : t('farmers.filters.noMatch')}
             action={<Button variant="secondary" onClick={() => { setQuery(''); clear() }}>{t('common.clearFilters')}</Button>} />
         ) : (
@@ -193,7 +217,7 @@ export function FarmersPage() {
         )}
       </Panel>
 
-      <AddFarmerDialog open={adding} onOpenChange={setAdding} />
+      <FarmerFormDialog firmId={firm.id} open={adding} onOpenChange={setAdding} />
     </div>
   )
 }
@@ -201,13 +225,16 @@ export function FarmersPage() {
 function FarmerRow({ farmer, oldestUnpaid }: { farmer: Farmer; oldestUnpaid: string }) {
   const { t } = useTranslation()
   return (
-    <Tr>
-      <Td primary className="font-medium"><Link to={`/farmers/${farmer.id}`} className="text-primary hover:underline">{farmer.name}</Link></Td>
-      <Td primary>{farmer.village}</Td>
-      <Td className="tabular whitespace-nowrap">{farmer.mobile}</Td>
+    <Tr className={farmer.isActive ? undefined : '[&_td]:text-ink-secondary'}>
+      <Td primary className="font-medium">
+        <Link to={`/farmers/${farmer.id}`} className="text-primary hover:underline">{farmer.name}</Link>
+        {!farmer.isActive && <Badge tone="neutral" className="ml-2">{t('farmers.deactivatedBadge')}</Badge>}
+      </Td>
+      <Td primary>{farmer.village || '–'}</Td>
+      <Td className="tabular whitespace-nowrap">{farmer.mobile ? shortMobile(farmer.mobile) : '–'}</Td>
       <Td numeric><BalanceCell value={farmer.balance} words={{ positive: t('farmers.owes'), negative: t('farmers.advance'), settled: t('farmers.settled') }} /></Td>
       <Td className="whitespace-nowrap">{oldestUnpaid ? formatDate(oldestUnpaid) : '–'}</Td>
-      <Td className="whitespace-nowrap">{formatDate(farmer.lastActivity)}</Td>
+      <Td className="whitespace-nowrap">{farmer.lastActivity ? formatDate(farmer.lastActivity) : '–'}</Td>
     </Tr>
   )
 }

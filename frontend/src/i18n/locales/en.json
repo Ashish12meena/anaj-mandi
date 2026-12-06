@@ -494,7 +494,8 @@
         "owed": "Owed money",
         "advance": "Advance given",
         "settled": "Settled",
-        "active": "Active this month"
+        "active": "Active this month",
+        "deactivated": "Deactivated"
       },
       "search": "Search",
       "activity": "Last activity",
@@ -516,6 +517,31 @@
       },
       "searchAll": "Search looks through all farmers. Clear the search to use the filters again.",
       "noMatch": "No farmer matches these filters."
+    },
+    "empty": "No farmers yet. Add the first farmer this firm buys from.",
+    "deactivatedBadge": "Deactivated",
+    "form": {
+      "addBody": "Only the name is required. The village and mobile number help find the farmer later.",
+      "editTitle": "Edit {{name}}",
+      "save": "Save changes",
+      "added": "{{name}} added.",
+      "saved": "Changes to {{name}} saved.",
+      "villageHelper": "Helps tell farmers with the same name apart.",
+      "mobileInvalid": "Enter a 10-digit mobile number, or leave it empty.",
+      "emailInvalid": "Enter a valid email address, or leave it empty.",
+      "sameMobile": "This number is already saved for:",
+      "sameMobileAllowed": "Families often share a phone, so you can still save.",
+      "partyType": {
+        "farmer": "Farmer",
+        "client": "Client"
+      },
+      "district": "District",
+      "state": "State",
+      "address": "Address",
+      "email": "Email",
+      "emailHelper": "For your records only; nothing is sent.",
+      "notes": "Notes",
+      "notesHelper": "Anything useful to remember, e.g. how they like to be paid."
     }
   },
   "planned": {
@@ -695,7 +721,26 @@
     "noPayments": "No payments yet.",
     "noPurchases": "No purchases yet.",
     "notFound": "This farmer does not exist in this firm.",
-    "reasonRequired": "Enter the reason for the deduction."
+    "reasonRequired": "Enter the reason for the deduction.",
+    "edit": "Edit details",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate",
+    "deactivatedNote": "Deactivated: not offered when choosing a farmer for a purchase or payment. The history stays. Reactivate to deal with this farmer again.",
+    "done": {
+      "deactivate": "{{name}} deactivated.",
+      "reactivate": "{{name}} is active again."
+    },
+    "confirm": {
+      "deactivate": {
+        "title": "Deactivate {{name}}?",
+        "body": "{{name}} will no longer be offered when choosing a farmer for a purchase or payment. Their bills, payments and statement stay, and you can reactivate them at any time.",
+        "blocked": "{{name}} cannot be deactivated yet: {{way}} {{balance}}. Settle the balance to zero first."
+      },
+      "reactivate": {
+        "title": "Reactivate {{name}}?",
+        "body": "{{name}} will be offered again when choosing a farmer."
+      }
+    }
   },
   "calculator": {
     "title": "Purchase Calculator",
@@ -2616,6 +2661,8 @@
     "MEMBER_NOT_FOUND": "This person is not in the firm any more. Reload the page.",
     "MEMBER_ALREADY_ADDED": "This person is already in the firm. If their access is deactivated, reactivate it.",
     "MEMBER_IS_YOU": "You cannot change your own access. Ask another owner.",
-    "LAST_OWNER": "A firm needs at least one active owner. Make someone else an owner first."
+    "LAST_OWNER": "A firm needs at least one active owner. Make someone else an owner first.",
+    "PARTY_NOT_FOUND": "This farmer or client does not exist in this firm.",
+    "PARTY_HAS_BALANCE": "There is still a balance with this farmer or client. Settle it to zero before deactivating."
   }
 }

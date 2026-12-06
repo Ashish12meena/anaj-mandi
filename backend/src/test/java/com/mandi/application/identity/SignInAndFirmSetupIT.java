@@ -1194,6 +1194,117 @@ class SignInAndFirmSetupIT {
         jdbc.update("UPDATE firms SET lock_date = NULL WHERE id = ?", firmId);
     }
 
+    // ------------------------------------------------------------------ farmers
+
+    @Test
+    void staffAndOwnerKeepFarmers() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Farmer Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        jdbc.update("""
+                INSERT INTO firm_memberships (firm_id, user_id, role, status)
+                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmId, "+91" + staffMobile);
+        putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
+
+        // Staff add a farmer: names and places tidied, the number stored like user numbers
+        MockHttpServletResponse added = staff.post("/api/v1/farmers", body("name", "  Gurpreet   Singh ",
+                "mobile", "+91 98140-11223", "villageCity", " Ikolaha ", "email", "", "notes", "Pays in cash"));
+        assertThat(added.getStatus()).isEqualTo(201);
+        assertThat((String) data(added, ".type")).isEqualTo("FARMER");
+        assertThat((String) data(added, ".name")).isEqualTo("Gurpreet Singh");
+        assertThat((String) data(added, ".mobile")).isEqualTo("+919814011223");
+        assertThat((String) data(added, ".villageCity")).isEqualTo("Ikolaha");
+        assertThat((Object) data(added, ".email")).isNull();
+        assertThat((String) data(added, ".balance")).isEqualTo("0.00");
+        assertThat((Object) data(added, ".lastActivityOn")).isNull();
+        assertThat((Boolean) data(added, ".isActive")).isTrue();
+        String gurpreet = data(added, ".id");
+
+        MockHttpServletResponse invalid = owner.post("/api/v1/farmers", body("name", " ", "mobile", "12345", "email", "not-an-email"));
+        assertThat(invalid.getStatus()).isEqualTo(422);
+        assertThat((List<String>) JsonPath.read(invalid.getContentAsString(), "$.errors[*].field")).contains("name");
+        MockHttpServletResponse badDetails = owner.post("/api/v1/farmers", body("name", "X", "mobile", "12345", "email", "not-an-email"));
+        assertThat((List<String>) JsonPath.read(badDetails.getContentAsString(), "$.errors[*].field")).containsExactlyInAnyOrder("mobile", "email");
+
+        // Families share a phone: a second farmer with the same number is allowed, and found by the check
+        MockHttpServletResponse kuldeep = owner.post("/api/v1/farmers", body("name", "Kuldeep Kumar", "mobile", "098140 11223",
+                "villageCity", "Bhadla"));
+        assertThat(kuldeep.getStatus()).isEqualTo(201);
+        String kuldeepId = data(kuldeep, ".id");
+        jdbc.update("INSERT INTO parties (firm_id, party_type, name, mobile) VALUES (?, 'client', 'Bharat Rice Mill', '+919814011223')", firmId);
+        MockHttpServletResponse same = owner.get("/api/v1/parties/same-mobile?mobile=98140 11223");   // MockMvc encodes the space
+        assertThat((List<String>) data(same, ".parties[*].name")).containsExactly("Bharat Rice Mill", "Gurpreet Singh", "Kuldeep Kumar");
+        assertThat((List<String>) data(same, ".parties[*].type")).containsExactly("CLIENT", "FARMER", "FARMER");
+        MockHttpServletResponse others = staff.get("/api/v1/parties/same-mobile?mobile=9814011223&except=" + gurpreet);
+        assertThat((List<String>) data(others, ".parties[*].name")).containsExactly("Bharat Rice Mill", "Kuldeep Kumar");
+        assertThat((List<?>) data(owner.get("/api/v1/parties/same-mobile?mobile=123"), ".parties")).isEmpty();
+
+        // The list holds farmers only, by name
+        MockHttpServletResponse list = staff.get("/api/v1/farmers");
+        assertThat(list.getStatus()).isEqualTo(200);
+        assertThat((List<String>) data(list, ".parties[*].name")).containsExactly("Gurpreet Singh", "Kuldeep Kumar");
+
+        MockHttpServletResponse edited = putJson(staff, "/api/v1/farmers/" + kuldeepId, body("name", "Kuldeep Kumar",
+                "mobile", "", "villageCity", "Bhadla", "district", "Ludhiana", "state", "Punjab", "address", "Near the gurdwara"));
+        assertThat(edited.getStatus()).isEqualTo(200);
+        assertThat((Object) data(edited, ".mobile")).isNull();
+        assertThat((String) data(edited, ".district")).isEqualTo("Ludhiana");
+        assertThat((String) data(owner.get("/api/v1/farmers/" + kuldeepId), ".address")).isEqualTo("Near the gurdwara");
+
+        // A purchase owes Gurpreet 12,000: shown, and it blocks deactivation until a payment settles it
+        Long partyId = jdbc.queryForObject("SELECT id FROM parties WHERE public_id = ?::uuid", Long.class, gurpreet);
+        Long payable = jdbc.queryForObject("SELECT id FROM ledger_accounts WHERE firm_id = ? AND system_key = 'farmer_payable'",
+                Long.class, firmId);
+        postToFarmer(firmId, payable, partyId, "2026-11-20", "0", "12000");
+        MockHttpServletResponse owed = owner.get("/api/v1/farmers/" + gurpreet);
+        assertThat((String) data(owed, ".balance")).isEqualTo("12000.00");
+        assertThat((String) data(owed, ".lastActivityOn")).isEqualTo("2026-11-20");
+        assertThat((String) data(owner.get("/api/v1/farmers"), ".parties[0].balance")).isEqualTo("12000.00");
+        MockHttpServletResponse hasBalance = postEmpty(staff, "/api/v1/farmers/" + gurpreet + "/deactivate");
+        assertThat(hasBalance.getStatus()).isEqualTo(409);
+        assertThat(code(hasBalance)).isEqualTo("PARTY_HAS_BALANCE");
+
+        postToFarmer(firmId, payable, partyId, "2026-11-25", "12000", "0");
+        MockHttpServletResponse deactivated = postEmpty(staff, "/api/v1/farmers/" + gurpreet + "/deactivate");
+        assertThat(deactivated.getStatus()).isEqualTo(200);
+        assertThat((Boolean) data(deactivated, ".isActive")).isFalse();
+        assertThat((String) data(deactivated, ".balance")).isEqualTo("0.00");
+        assertThat((String) data(deactivated, ".lastActivityOn")).isEqualTo("2026-11-25");
+        // Still listed (the screen hides it from pickers), and it comes back
+        assertThat((List<Boolean>) data(owner.get("/api/v1/farmers"), ".parties[*].isActive")).containsExactly(false, true);
+        assertThat((Boolean) data(postEmpty(owner, "/api/v1/farmers/" + gurpreet + "/reactivate"), ".isActive")).isTrue();
+
+        // A client's id is not a farmer; another firm's farmer does not exist for this firm
+        String clientId = jdbc.queryForObject("SELECT public_id::text FROM parties WHERE firm_id = ? AND party_type = 'client'",
+                String.class, firmId);
+        assertThat(code(owner.get("/api/v1/farmers/" + clientId))).isEqualTo("PARTY_NOT_FOUND");
+        String otherMobile = newMobile();
+        Browser other = registered(otherMobile, "mandi@123");
+        other.post("/api/v1/firms", body("name", "Other Farmer Firm", "mobile", otherMobile));
+        MockHttpServletResponse refused = putJson(other, "/api/v1/farmers/" + gurpreet, body("name", "Mine now"));
+        assertThat(refused.getStatus()).isEqualTo(404);
+        assertThat(code(refused)).isEqualTo("PARTY_NOT_FOUND");
+        assertThat((List<?>) data(other.get("/api/v1/farmers"), ".parties")).isEmpty();
+        assertThat(owner.get("/api/v1/farmers/not-a-uuid").getStatus()).isEqualTo(400);
+
+        // create x2, edit, deactivate, reactivate (the refused calls write nothing)
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'party'", firmId)).isEqualTo(5);
+        assertThat(count("SELECT count(*) FROM parties WHERE firm_id = ? AND created_by IS NOT NULL", firmId)).isEqualTo(2);
+    }
+
+    /** One Farmer payable line on its own entry: enough for the balance (a real posting has its other side too). */
+    private void postToFarmer(Long firmId, Long payableAccountId, Long partyId, String date, String debit, String credit) {
+        Long entryId = jdbc.queryForObject("""
+                INSERT INTO journal_entries (firm_id, entry_date, financial_year, source_type, source_id)
+                VALUES (?, ?::date, '2026-27', 'purchase', 1) RETURNING id""", Long.class, firmId, date);
+        jdbc.update("""
+                INSERT INTO journal_lines (firm_id, journal_entry_id, ledger_account_id, party_id, debit, credit)
+                VALUES (?, ?, ?, ?, ?::numeric, ?::numeric)""", firmId, entryId, payableAccountId, partyId, debit, credit);
+    }
+
     private int count(String sql, Object... args) {
         Integer n = jdbc.queryForObject(sql, Integer.class, args);
         return n == null ? 0 : n;

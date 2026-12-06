@@ -43,8 +43,11 @@ frontend/
     │   │   └── components/    SaleCalculationPanel, SaleBill, CancelSaleDialog
     │   ├── parties/           Shared by farmers and clients: PartyPicker, AddPartyDialog,
     │   │                      PartyBalance (balance in words), PartyStatement
-    │   ├── farmers/           FarmersPage, FarmerDetailPage (tabs, statement);
-    │   │                      components/FarmerPicker, AddFarmerDialog
+    │   ├── farmers/           FarmersPage, FarmerDetailPage (tabs, statement, edit, deactivate);
+    │   │                      farmers.ts: useFarmers(), useFarmer(), useSameMobile() and
+    │   │                      farmersApi, backend or demo (+ test);
+    │   │                      components/FarmerFormDialog (add / edit), FarmerPicker,
+    │   │                      AddFarmerDialog (quick add inside the sample purchase screens)
     │   ├── clients/           ClientsPage, ClientDetailPage; components/ClientPicker
     │   ├── stock/             StockPage, StockMovementsPage, GodownsPage; godowns.ts: useGodowns()
     │   │                      and its actions, backend or demo;
