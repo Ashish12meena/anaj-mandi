@@ -60,10 +60,27 @@ page where any user, owner or staff, can look after their own account.
 list. Each mandi's page also has **Publish to firms**, which sends the
 "updated standard charges" notice.
 
+Being built for real in three steps (8 Dec 2026):
+
+1. **Admin sign-in and system crops: done.** `/api/v1/admin/auth/login`,
+   `/logout`, `/api/v1/admin/me`, `/api/v1/admin/crops`; the admin login
+   and System crops screens use them.
+2. Supported mandis and the app default mandi.
+3. Standard settings and **Publish to firms**.
+
+**Decided (8 Dec 2026)**
+
+- ~~How do admins really sign in?~~ Mobile + password, the same account as
+  the app: an admin is a registered user with an active `platform_admins`
+  row, checked on every admin call. The admin session is separate: it opens
+  only `/api/v1/admin/**`, and a firm session never opens it. A second step
+  (OTP) can be added later.
+- ~~How is the first admin created?~~ Set `ADMIN_BOOTSTRAP_MOBILE` to a
+  registered user's mobile number and restart: while no admin exists, that
+  user becomes the first one (audited). After that the setting does nothing.
+
 **Open questions**
 
-- How do admins really sign in: mobile + password like firm users, email,
-  or with a second step (OTP)? The preview uses mobile + password.
 - ~~Where do admin changes show up in the audit log?~~ In the schema since
   6 Dec 2026: `audit_log` rows with no firm (`firm_id` null) are the
   platform-level log, seen only by admins. Actions `admin_change` and
@@ -248,6 +265,7 @@ Then purchases (8 Dec 2026, first part ✓).
   the firm switcher (`npm run dev`; `npm run dev:demo` keeps the sample
   data), and for firm settings.
 - Real SMS provider (MSG91) before go-live.
-- Admin sign-in (open question above).
+- ~~Admin sign-in~~ done 8 Dec 2026, with system crops (Platform admin
+  area, step 1). Next: supported mandis, then standard settings and publish.
 - ~~A development seed for mandis and crops~~ done: `sql/dev/seed_dev.sql`
   (backend/docs/setup.md step 3a).

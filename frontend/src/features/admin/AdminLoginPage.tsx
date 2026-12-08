@@ -7,12 +7,16 @@ import { Input } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
 import { AuthCard } from '@/features/auth/AuthLayout'
 import { PasswordInput } from '@/features/auth/components/PasswordInput'
-import { ADMIN_DEMO_MOBILE, ADMIN_DEMO_PASSWORD, adminLogIn } from '@/mocks/authStore'
+import { USE_BACKEND } from '@/app/config'
+import { ADMIN_DEMO_MOBILE, ADMIN_DEMO_PASSWORD } from '@/mocks/authStore'
+import { errorText } from '@/services/api/errorText'
 import { displayMobile, isValidMobile } from '@/utils/mobile'
+import { adminAuth } from './adminSession'
 
 /**
  * Platform admin sign-in: separate from firm users' log in (a firm account never opens the admin
- * area). Design preview: one demo admin account, shown on the card.
+ * area). Backend: the administrator's own mobile number and password. Demo: one sample admin
+ * account, shown on the card.
  */
 export function AdminLoginPage() {
   const { t } = useTranslation()
@@ -32,11 +36,10 @@ export function AdminLoginPage() {
     setSubmitted(true)
     if (mobile.trim() === '' || !isValidMobile(mobile) || password === '') return
     setChecking(true)
-    setTimeout(() => {
-      setChecking(false)
-      if (adminLogIn(mobile, password)) toast.success(t('admin.login.welcome'))
-      else setFormError(t('admin.login.wrong'))
-    }, 400)
+    adminAuth.logIn(mobile, password)
+      .then(() => toast.success(t('admin.login.welcome')))
+      .catch((error: unknown) => setFormError(errorText(t, error)))
+      .finally(() => setChecking(false))
   }
 
   return (
@@ -44,7 +47,7 @@ export function AdminLoginPage() {
       title={<span className="flex items-center gap-2"><ShieldCheck className="size-6 text-primary" aria-hidden="true" />{t('admin.login.title')}</span>}
       description={t('admin.login.description')}
     >
-      <div className="mb-6 rounded-lg border border-line bg-surface-muted p-4">
+      {!USE_BACKEND && <div className="mb-6 rounded-lg border border-line bg-surface-muted p-4">
         <p className="text-sm font-medium text-ink">{t('admin.login.demoTitle')}</p>
         <dl className="tabular mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
           <dt className="text-ink-secondary">{t('auth.mobile')}</dt><dd className="font-medium text-ink">{displayMobile(ADMIN_DEMO_MOBILE)}</dd>
@@ -54,7 +57,7 @@ export function AdminLoginPage() {
           onClick={() => { setMobile(displayMobile(ADMIN_DEMO_MOBILE).replace('+91 ', '')); setPassword(ADMIN_DEMO_PASSWORD); setFormError(undefined) }}>
           {t('auth.demo.fill')}
         </Button>
-      </div>
+      </div>}
 
       <form onSubmit={submit} noValidate className="grid gap-5">
         {formError && (

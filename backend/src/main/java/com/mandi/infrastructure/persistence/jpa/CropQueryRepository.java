@@ -15,6 +15,17 @@ import com.mandi.domain.entity.settings.FirmCropDefault;
 /** Reads from {@code crops}, {@code firm_crop_defaults} and {@code stock_balances}. */
 public interface CropQueryRepository extends Repository<Crop, Long> {
 
+    @Query("select c from Crop c where c.firmId is null order by c.isActive desc, lower(c.nameEn), c.id")
+    List<Crop> findSystemCrops();
+
+    @Query("select c from Crop c where c.firmId is null and c.publicId = :publicId")
+    Optional<Crop> findSystem(@Param("publicId") UUID publicId);
+
+    @Query("""
+            select count(c) > 0 from Crop c
+            where c.firmId is null and lower(c.nameEn) = lower(:name) and (:exceptId is null or c.id <> :exceptId)""")
+    boolean systemNameTaken(@Param("name") String name, @Param("exceptId") Long exceptId);
+
     @Query("""
             select new com.mandi.application.port.out.CropView(c.id, c.publicId, c.firmId, c.nameEn, c.nameHi, c.isActive,
                    d.bagWeightKg)

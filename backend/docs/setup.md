@@ -67,6 +67,14 @@ settings: **Khanna** (the app default), Rajpura and Karnal, the same as the desi
 Running it a second time stops at the first duplicate and changes nothing. Never run it on
 staging or production.
 
+### 3b. The first platform administrator
+
+On a server, keep mandis and crops in the admin area (`/admin`) instead of the seed. An
+administrator is a registered user with a `platform_admins` row. To make the first one: register
+the number in the app, set `ADMIN_BOOTSTRAP_MOBILE` to it (environment or `backend/.env`) and
+restart. While no administrator exists, that user becomes one (the log says so); after that the
+setting does nothing.
+
 ## 4. Run the backend
 
 ```powershell

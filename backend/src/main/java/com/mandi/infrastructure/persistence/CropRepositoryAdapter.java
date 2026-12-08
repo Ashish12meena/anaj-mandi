@@ -23,6 +23,7 @@ import com.mandi.infrastructure.persistence.jpa.FirmCropDefaultCommandRepository
 class CropRepositoryAdapter implements CropRepositoryPort {
 
     private static final String NAME_INDEX = "crops_firm_name_uq";
+    private static final String SYSTEM_NAME_INDEX = "crops_system_name_uq";
 
     private final CropCommandRepository crops;
     private final FirmCropDefaultCommandRepository bagWeights;
@@ -46,6 +47,36 @@ class CropRepositoryAdapter implements CropRepositoryPort {
             }
             throw e;
         }
+    }
+
+    @Override
+    public Crop saveSystem(Crop crop) {
+        if (crop.getFirmId() != null) {
+            throw new IllegalArgumentException("saveSystem saves system crops only (firm_id null)");
+        }
+        try {
+            return crops.saveAndFlush(crop);
+        } catch (DataIntegrityViolationException e) {
+            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains(SYSTEM_NAME_INDEX)) {
+                throw ApiException.of(MandiErrorCode.CROP_NAME_TAKEN, e);
+            }
+            throw e;
+        }
+    }
+
+    @Override
+    public List<Crop> findSystemCrops() {
+        return query.findSystemCrops();
+    }
+
+    @Override
+    public Optional<Crop> findSystem(UUID cropPublicId) {
+        return query.findSystem(Objects.requireNonNull(cropPublicId, "cropPublicId"));
+    }
+
+    @Override
+    public boolean systemNameTaken(String nameEn, Long exceptCropId) {
+        return query.systemNameTaken(nameEn, exceptCropId);
     }
 
     @Override

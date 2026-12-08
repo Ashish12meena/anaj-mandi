@@ -136,6 +136,11 @@ app:
     # with a fixed code and a real SMS provider.
     # Going live with real SMS: set sms.provider (e.g. msg91) and leave fixed-code empty.
     fixed-code: ${OTP_FIXED_CODE:}
+  # Platform admin area (PRD 4.8). The first administrator: the registered user with this
+  # mobile number becomes administrator at start-up while no administrator exists yet
+  # (infrastructure.config.AdminBootstrap). Empty = off.
+  admin:
+    bootstrap-mobile: ${ADMIN_BOOTSTRAP_MOBILE:}
 
 logging:
   pattern:

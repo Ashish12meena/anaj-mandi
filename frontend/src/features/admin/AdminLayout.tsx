@@ -1,12 +1,12 @@
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { LogOut, MapPinned, ShieldCheck, Sprout, Wheat } from 'lucide-react'
+import { Loader2, LogOut, MapPinned, ShieldCheck, Sprout, Wheat } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { LanguageMenu } from '@/components/navigation/LanguageMenu'
-import { adminLogOut, useAdminSession } from '@/mocks/authStore'
 import { cn } from '@/utils/cn'
+import { adminAuth, useAdminSession } from './adminSession'
 
 const LINKS = [
   { key: 'mandis', to: '/admin/mandis', icon: MapPinned },
@@ -23,8 +23,8 @@ export function AdminLayout() {
   const navigate = useNavigate()
   const admin = useAdminSession()
 
-  const signOut = () => {
-    adminLogOut()
+  const signOut = async () => {
+    await adminAuth.logOut().catch(() => undefined) // signed out on this device either way
     navigate('/admin/login', { replace: true })
     toast(t('auth.signedOut'))
   }
@@ -78,6 +78,7 @@ function AdminLink({ name, to, icon: Icon }: { name: string; to: string; icon: t
 export function RequireAdmin() {
   const admin = useAdminSession()
   const location = useLocation()
+  if (admin === undefined) return <Checking />
   if (!admin) return <Navigate to="/admin/login" replace state={{ from: location.pathname + location.search }} />
   return <AdminLayout />
 }
@@ -86,6 +87,18 @@ export function RequireAdmin() {
 export function AdminGuestOnly() {
   const admin = useAdminSession()
   const location = useLocation()
+  if (admin === undefined) return <Checking />
   if (admin) return <Navigate to={(location.state as { from?: string } | null)?.from ?? '/admin/mandis'} replace />
   return <Outlet />
+}
+
+/** Backend mode: asking the server who is signed in. */
+function Checking() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-canvas" role="status">
+      <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" />
+      <span className="sr-only">{t('common.loading')}</span>
+    </div>
+  )
 }

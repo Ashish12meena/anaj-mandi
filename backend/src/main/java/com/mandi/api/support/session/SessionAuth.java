@@ -34,6 +34,10 @@ import com.mandi.common.error.MandiErrorCode;
 @Component
 public class SessionAuth {
 
+    /** Authorities, matched by SecurityConfig ({@code hasRole("USER")} / {@code hasRole("ADMIN")}). */
+    private static final String ROLE_USER = "ROLE_USER";
+    private static final String ROLE_ADMIN = "ROLE_ADMIN";
+
     private static final String ACTIVE_FIRM = "mandi.activeFirmId";
     private static final String RESET_TICKET = "mandi.passwordResetTicket";
 
@@ -55,19 +59,31 @@ public class SessionAuth {
      * known before login is worthless), then the user and active firm are stored.
      */
     public void signIn(long userId, Long activeFirmId, HttpServletRequest request, HttpServletResponse response) {
+        newSession(userId, ROLE_USER, request, response);
+        setActiveFirm(request, activeFirmId);
+    }
+
+    /**
+     * Logs a platform administrator in (PRD 4.8): a session of its own, with no firm. It opens
+     * only {@code /api/v1/admin/**}; firm endpoints refuse it, and a firm session never opens
+     * the admin endpoints (SecurityConfig).
+     */
+    public void signInAdmin(long userId, HttpServletRequest request, HttpServletResponse response) {
+        newSession(userId, ROLE_ADMIN, request, response);
+    }
+
+    private void newSession(long userId, String role, HttpServletRequest request, HttpServletResponse response) {
         HttpSession previous = request.getSession(false);
         if (previous != null) {
             previous.invalidate();
         }
-        HttpSession session = request.getSession(true);
+        request.getSession(true);
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
-                String.valueOf(userId), null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
+                String.valueOf(userId), null, List.of(new SimpleGrantedAuthority(role)));
         SecurityContext context = holder.createEmptyContext();
         context.setAuthentication(authentication);
         holder.setContext(context);
         contexts.saveContext(context, request, response);
-        setActiveFirm(request, activeFirmId);
-        session.removeAttribute(RESET_TICKET);
     }
 
     public void signOut(HttpServletRequest request) {

@@ -7,11 +7,12 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.mandi.infrastructure.config.properties.AdminProperties;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /** Application-wide wiring. */
 @Configuration
-@EnableConfigurationProperties(AppProperties.class)
+@EnableConfigurationProperties({AppProperties.class, AdminProperties.class})
 public class AppConfig {
 
     /**

@@ -26,6 +26,9 @@ import com.mandi.common.error.MandiErrorCode;
  *       session (Spring Session, PostgreSQL); the browser holds only the http-only cookie.</li>
  *   <li><b>Open</b> without login: {@code /api/v1/auth/**} (register, login, forgotten password),
  *       {@code /api/v1/system/**}, health and the API description. Everything else needs login.</li>
+ *   <li><b>Two kinds of session</b>: a firm user's (role USER) opens the firm API; a platform
+ *       administrator's (role ADMIN, from {@code POST /api/v1/admin/auth/login}) opens only
+ *       {@code /api/v1/admin/**}.</li>
  *   <li><b>CSRF</b>: the single-page-app setup. The token is in the readable {@code XSRF-TOKEN}
  *       cookie and every POST/PUT/PATCH/DELETE sends it back in the {@code X-XSRF-TOKEN} header.</li>
  *   <li><b>Errors</b> go through {@code GlobalExceptionHandler}, so a missing login is the usual
@@ -43,6 +46,16 @@ public class SecurityConfig {
             "/error",
     };
 
+    /** Admin log in and log out: open, like the firm users' {@code /api/v1/auth/**}. */
+    static final String[] ADMIN_OPEN_PATHS = {"/api/v1/admin/auth/**"};
+
+    /**
+     * The platform admin area (PRD 4.8): only an admin session (role ADMIN, from the admin log
+     * in). Everything else needs a firm user's session (role USER), so neither session opens
+     * the other side: the wrong one gets 403 FORBIDDEN, no session gets 401 UNAUTHORIZED.
+     */
+    static final String[] ADMIN_PATHS = {"/api/v1/admin/**"};
+
     /** Where the logged-in user is kept between requests: the (Spring Session) HTTP session. */
     @Bean
     SecurityContextRepository securityContextRepository() {
@@ -59,7 +72,9 @@ public class SecurityConfig {
                 .securityContext(context -> context.securityContextRepository(contexts))
                 .authorizeHttpRequests(paths -> paths
                         .requestMatchers(OPEN_PATHS).permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(ADMIN_OPEN_PATHS).permitAll()
+                        .requestMatchers(ADMIN_PATHS).hasRole("ADMIN")
+                        .anyRequest().hasRole("USER"))
                 .exceptionHandling(failures -> failures
                         .authenticationEntryPoint((request, response, e) ->
                                 errors.resolveException(request, response, null, ApiException.of(MandiErrorCode.UNAUTHORIZED)))

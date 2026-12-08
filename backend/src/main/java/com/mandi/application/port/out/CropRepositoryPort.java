@@ -17,6 +17,24 @@ public interface CropRepositoryPort {
      */
     Crop save(Crop crop);
 
+    // ---- system crops: the platform administrator's list (PRD 4.8, 6)
+
+    /**
+     * Saves a system crop (firm_id null) and flushes: CROP_NAME_TAKEN (index crops_system_name_uq)
+     * if another request took the name first.
+     */
+    Crop saveSystem(Crop crop);
+
+    /** Every system crop, active or not; active first, then by English name. */
+    List<Crop> findSystemCrops();
+
+    Optional<Crop> findSystem(UUID cropPublicId);
+
+    /** Another system crop (active or not) has this English name, ignoring case. */
+    boolean systemNameTaken(String nameEn, Long exceptCropId);
+
+    // ---- a firm's crops
+
     /** Active system crops and all of the firm's own crops; active first, then by English name. */
     List<CropView> findForFirm(long firmId);
 

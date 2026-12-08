@@ -2702,6 +2702,7 @@
     "LOGIN_BLOCKED": "Too many failed attempts. Login is paused for 15 minutes. You can reset your password instead.",
     "MOBILE_NOT_VERIFIED": "This mobile number is not verified yet. Create the account again to get a new code.",
     "ACCOUNT_DEACTIVATED": "This account is deactivated. Contact the firm owner.",
+    "NOT_PLATFORM_ADMIN": "This account cannot open the admin area. Firm owners and staff log in on the normal log in screen.",
     "USER_NOT_FOUND": "No account is registered with this mobile number.",
     "OTP_INVALID": "Incorrect code.",
     "OTP_EXPIRED": "The code has expired. Request a new code.",

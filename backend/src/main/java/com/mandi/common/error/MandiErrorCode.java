@@ -28,6 +28,8 @@ public enum MandiErrorCode implements ErrorCode {
     LOGIN_BLOCKED("LOGIN_BLOCKED", 429, ErrorCategory.CLIENT, "Too many wrong attempts. Please try again after 15 minutes or reset your password."),
     MOBILE_NOT_VERIFIED("MOBILE_NOT_VERIFIED", 403, ErrorCategory.BUSINESS, "This mobile number is not verified yet. Please finish creating your account."),
     ACCOUNT_DEACTIVATED("ACCOUNT_DEACTIVATED", 403, ErrorCategory.BUSINESS, "This account is deactivated."),
+    NOT_PLATFORM_ADMIN("NOT_PLATFORM_ADMIN", 403, ErrorCategory.BUSINESS,
+            "This account cannot open the admin area. Firm users log in on the normal log in page."),
     USER_NOT_FOUND("USER_NOT_FOUND", 404, ErrorCategory.CLIENT, "No account uses this mobile number."),
     OTP_INVALID("OTP_INVALID", 422, ErrorCategory.CLIENT, "The code is wrong. Please check the SMS and try again."),
     OTP_EXPIRED("OTP_EXPIRED", 422, ErrorCategory.CLIENT, "The code has expired. Please ask for a new code."),

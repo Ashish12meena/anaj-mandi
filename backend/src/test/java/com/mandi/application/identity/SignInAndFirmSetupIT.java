@@ -37,6 +37,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.jayway.jsonpath.JsonPath;
+import com.mandi.application.port.in.BootstrapPlatformAdminUseCase;
+import com.mandi.application.port.in.dto.BootstrapAdminCommand;
+import com.mandi.application.port.in.dto.BootstrapAdminResult.Outcome;
 import com.mandi.application.port.out.SmsPort;
 
 /**
@@ -2010,6 +2013,130 @@ class SignInAndFirmSetupIT {
         putJson(owner, "/api/v1/lock", body("lockDate", today));
         assertThat(code(staff.post(payments, payment.formatted(farmer, today, "100", cash, "")))).isEqualTo("DATE_LOCKED");
         assertThat(code(owner.post(payments + "/" + firstPayment + "/cancel", body("reason", "Late")))).isEqualTo("DATE_LOCKED");
+    }
+
+    // ------------------------------------------------------------------ platform admin area (PRD 4.8)
+
+    @Autowired
+    BootstrapPlatformAdminUseCase adminBootstrap;
+
+    /** A registered user made administrator directly in the database; returns the admin-logged-in browser. */
+    private Browser admin(String mobile, String password) throws Exception {
+        registered(mobile, password);
+        jdbc.update("INSERT INTO platform_admins (user_id) SELECT id FROM users WHERE mobile = ?", "+91" + mobile);
+        Browser browser = new Browser().open();
+        assertThat(browser.post("/api/v1/admin/auth/login", body("mobile", mobile, "password", password)).getStatus()).isEqualTo(200);
+        return browser;
+    }
+
+    @Test
+    void theFirstAdministratorComesFromTheBootstrapNumberOnlyOnce() throws Exception {
+        // The bootstrap acts only while no administrator exists: set the table aside for this test.
+        List<Map<String, Object>> existing = jdbc.queryForList("SELECT user_id, is_active FROM platform_admins");
+        jdbc.update("DELETE FROM platform_admins");
+        try {
+            String mobile = newMobile();
+            assertThat(adminBootstrap.bootstrap(new BootstrapAdminCommand(" ")).outcome()).isEqualTo(Outcome.OFF);
+            assertThat(adminBootstrap.bootstrap(new BootstrapAdminCommand("12345")).outcome()).isEqualTo(Outcome.INVALID_MOBILE);
+            assertThat(adminBootstrap.bootstrap(new BootstrapAdminCommand(mobile)).outcome()).isEqualTo(Outcome.USER_NOT_REGISTERED);
+
+            registered(mobile, "admin@123");
+            assertThat(adminBootstrap.bootstrap(new BootstrapAdminCommand("+91 " + mobile)).outcome()).isEqualTo(Outcome.CREATED);
+            assertThat(count("SELECT count(*) FROM platform_admins p JOIN users u ON u.id = p.user_id WHERE u.mobile = ? AND p.is_active",
+                    "+91" + mobile)).isEqualTo(1);
+            assertThat(count("""
+                    SELECT count(*) FROM audit_log a JOIN users u ON u.id = a.entity_id
+                    WHERE a.firm_id IS NULL AND a.entity_type = 'platform_admin' AND a.action = 'admin_change' AND u.mobile = ?""",
+                    "+91" + mobile)).isEqualTo(1);
+
+            // Once one exists, another number changes nothing
+            String other = newMobile();
+            registered(other, "other@123");
+            assertThat(adminBootstrap.bootstrap(new BootstrapAdminCommand(other)).outcome()).isEqualTo(Outcome.ADMIN_EXISTS);
+            assertThat(count("SELECT count(*) FROM platform_admins")).isEqualTo(1);
+        } finally {
+            jdbc.update("DELETE FROM platform_admins");
+            for (Map<String, Object> row : existing) {
+                jdbc.update("INSERT INTO platform_admins (user_id, is_active) VALUES (?, ?)", row.get("user_id"), row.get("is_active"));
+            }
+        }
+    }
+
+    @Test
+    void adminAndFirmSessionsNeverOpenEachOthersSide() throws Exception {
+        String adminMobile = newMobile();
+        Browser admin = admin(adminMobile, "admin@123");
+        assertThat((String) data(admin.get("/api/v1/admin/me"), ".mobile")).isEqualTo("+91" + adminMobile);
+        assertThat((String) data(admin.get("/api/v1/admin/me"), ".name")).isEqualTo("Ramesh Kumar");
+
+        // The admin session does not open the firm side
+        assertThat(code(admin.get("/api/v1/me"))).isEqualTo("FORBIDDEN");
+        assertThat(code(admin.get("/api/v1/crops"))).isEqualTo("FORBIDDEN");
+
+        // A firm user cannot log in as admin, and the firm session does not open the admin side
+        String userMobile = newMobile();
+        Browser user = registered(userMobile, "user@1234");
+        assertThat(code(new Browser().open().post("/api/v1/admin/auth/login",
+                body("mobile", userMobile, "password", "user@1234")))).isEqualTo("NOT_PLATFORM_ADMIN");
+        assertThat(code(user.get("/api/v1/admin/crops"))).isEqualTo("FORBIDDEN");
+        assertThat(code(user.get("/api/v1/admin/me"))).isEqualTo("FORBIDDEN");
+
+        // No session at all; a wrong password is the usual answer
+        assertThat(code(new Browser().open().get("/api/v1/admin/crops"))).isEqualTo("UNAUTHORIZED");
+        assertThat(code(new Browser().open().post("/api/v1/admin/auth/login",
+                body("mobile", adminMobile, "password", "wrong@123")))).isEqualTo("INVALID_CREDENTIALS");
+
+        // Deactivated after logging in: refused on the next call
+        jdbc.update("UPDATE platform_admins SET is_active = false WHERE user_id = (SELECT id FROM users WHERE mobile = ?)",
+                "+91" + adminMobile);
+        assertThat(code(admin.get("/api/v1/admin/crops"))).isEqualTo("NOT_PLATFORM_ADMIN");
+        jdbc.update("UPDATE platform_admins SET is_active = true WHERE user_id = (SELECT id FROM users WHERE mobile = ?)",
+                "+91" + adminMobile);
+
+        // Log out ends the admin session
+        assertThat(admin.post("/api/v1/admin/auth/logout", "{}", null).getStatus()).isEqualTo(204);
+        assertThat(code(admin.get("/api/v1/admin/me"))).isEqualTo("UNAUTHORIZED");
+    }
+
+    @Test
+    void adminKeepsSystemCropsThatEveryFirmSees() throws Exception {
+        Browser admin = admin(newMobile(), "admin@123");
+        String name = "IT Bajra " + UUID.randomUUID().toString().substring(0, 8);
+
+        // Both names are required; the English name is unique among system crops, ignoring case
+        assertThat(admin.post("/api/v1/admin/crops", body("nameEn", name, "nameHi", " ")).getStatus()).isEqualTo(422);
+        assertThat(admin.post("/api/v1/admin/crops", body("nameEn", "", "nameHi", "बाजरा")).getStatus()).isEqualTo(422);
+        MockHttpServletResponse created = admin.post("/api/v1/admin/crops", body("nameEn", "  " + name + " ", "nameHi", "बाजरा"));
+        assertThat(created.getStatus()).isEqualTo(201);
+        String cropId = data(created, ".id");
+        assertThat((String) data(created, ".nameEn")).isEqualTo(name);
+        assertThat((Boolean) data(created, ".isActive")).isTrue();
+        assertThat(code(admin.post("/api/v1/admin/crops", body("nameEn", name.toUpperCase(), "nameHi", "बाजरा")))).isEqualTo("CROP_NAME_TAKEN");
+        assertThat((List<String>) data(admin.get("/api/v1/admin/crops"), "[*].id")).contains(cropId);
+
+        // Rename
+        MockHttpServletResponse renamed = putJson(admin, "/api/v1/admin/crops/" + cropId, body("nameEn", name + " Hybrid", "nameHi", "बाजरा संकर"));
+        assertThat(renamed.getStatus()).isEqualTo(200);
+        assertThat((String) data(renamed, ".nameHi")).isEqualTo("बाजरा संकर");
+        assertThat(code(putJson(admin, "/api/v1/admin/crops/" + UUID.randomUUID(), body("nameEn", "X", "nameHi", "एक")))).isEqualTo("CROP_NOT_FOUND");
+
+        // Every firm sees it while it is active
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        owner.post("/api/v1/firms", body("name", "Crops Firm", "mobile", ownerMobile));
+        assertThat((List<String>) data(owner.get("/api/v1/crops"), ".crops[*].id")).contains(cropId);
+
+        assertThat((Boolean) data(postEmpty(admin, "/api/v1/admin/crops/" + cropId + "/deactivate"), ".isActive")).isFalse();
+        assertThat((List<String>) data(owner.get("/api/v1/crops"), ".crops[*].id")).doesNotContain(cropId);
+        assertThat((List<String>) data(admin.get("/api/v1/admin/crops"), "[*].id")).contains(cropId);
+        assertThat((Boolean) data(postEmpty(admin, "/api/v1/admin/crops/" + cropId + "/reactivate"), ".isActive")).isTrue();
+        assertThat((List<String>) data(owner.get("/api/v1/crops"), ".crops[*].id")).contains(cropId);
+
+        // Every change is in the platform audit log: create, rename, deactivate, reactivate
+        assertThat(count("""
+                SELECT count(*) FROM audit_log a JOIN crops c ON c.id = a.entity_id
+                WHERE a.firm_id IS NULL AND a.entity_type = 'crop' AND a.action = 'admin_change' AND c.public_id = ?::uuid""",
+                cropId)).isEqualTo(4);
     }
 
     /** A purchase of {@code bags} 50 kg bags at 2000 a quintal, confirmed (the firm's rules have no charges). */
