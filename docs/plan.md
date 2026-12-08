@@ -65,7 +65,12 @@ Being built for real in three steps (8 Dec 2026):
 1. **Admin sign-in and system crops: done.** `/api/v1/admin/auth/login`,
    `/logout`, `/api/v1/admin/me`, `/api/v1/admin/crops`; the admin login
    and System crops screens use them.
-2. Supported mandis and the app default mandi.
+2. **Supported mandis and the app default mandi: done.**
+   `/api/v1/admin/mandis` (list, detail with the current standard
+   settings, add, edit, deactivate, reactivate) and
+   `PUT /api/v1/admin/mandis/app-default`. The default must be active and
+   have standard charges, and cannot be deactivated. Until step 3 the
+   standard settings on a mandi's page are read-only.
 3. Standard settings and **Publish to firms**.
 
 **Decided (8 Dec 2026)**
@@ -266,6 +271,7 @@ Then purchases (8 Dec 2026, first part ✓).
   data), and for firm settings.
 - Real SMS provider (MSG91) before go-live.
 - ~~Admin sign-in~~ done 8 Dec 2026, with system crops (Platform admin
-  area, step 1). Next: supported mandis, then standard settings and publish.
+  area, step 1). Supported mandis and the app default done 8 Dec 2026
+  (step 2). Next: standard settings and publish.
 - ~~A development seed for mandis and crops~~ done: `sql/dev/seed_dev.sql`
   (backend/docs/setup.md step 3a).

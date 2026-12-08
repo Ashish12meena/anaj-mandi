@@ -45,6 +45,12 @@ public enum MandiErrorCode implements ErrorCode {
     // ---- firm and mandis (PRD 4.2-4.5, 5.1) -----------------------------------
     MANDI_NOT_FOUND("MANDI_NOT_FOUND", 404, ErrorCategory.CLIENT, "This mandi is not available."),
     NO_DEFAULT_MANDI("NO_DEFAULT_MANDI", 409, ErrorCategory.BUSINESS, "No default mandi is set up yet. Please choose a mandi."),
+    MANDI_NAME_TAKEN("MANDI_NAME_TAKEN", 409, ErrorCategory.BUSINESS, "A mandi with this name, district and state already exists."),
+    MANDI_IS_APP_DEFAULT("MANDI_IS_APP_DEFAULT", 409, ErrorCategory.BUSINESS,
+            "This is the app default mandi. Choose another default before deactivating it."),
+    MANDI_INACTIVE("MANDI_INACTIVE", 409, ErrorCategory.BUSINESS, "This mandi is inactive. Activate it first."),
+    MANDI_NOT_SET_UP("MANDI_NOT_SET_UP", 409, ErrorCategory.BUSINESS,
+            "This mandi has no standard charges yet. Add its charges before making it the default."),
     FIRM_NOT_FOUND("FIRM_NOT_FOUND", 404, ErrorCategory.CLIENT, "Firm not found."),
     NO_ACTIVE_FIRM("NO_ACTIVE_FIRM", 409, ErrorCategory.CLIENT, "Open or create a firm first."),
     OWNER_ONLY("OWNER_ONLY", 403, ErrorCategory.CLIENT, "Only an owner of this firm can do this."),

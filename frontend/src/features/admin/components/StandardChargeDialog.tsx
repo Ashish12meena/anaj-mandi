@@ -5,7 +5,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
-import type { StandardCharge } from '@/mocks/admin'
+import type { AdminCharge } from '../adminMandis'
 
 const BASES = ['per_quintal', 'per_kg', 'per_bag', 'per_vehicle', 'percent', 'fixed'] as const
 
@@ -14,12 +14,12 @@ const BASES = ['per_quintal', 'per_kg', 'per_bag', 'per_vehicle', 'percent', 'fi
  * see "Updated standard charges available" once the changes are published, and each owner decides
  * whether to apply them from a date (PRD 5.1). Render with a key so each opening starts fresh.
  */
-export function StandardChargeDialog({ editing, onClose }: { editing: { charge: StandardCharge | null; appliesTo: 'purchase' | 'sale' } | null; onClose: () => void }) {
+export function StandardChargeDialog({ editing, onClose }: { editing: { charge: AdminCharge | null; appliesTo: 'purchase' | 'sale' } | null; onClose: () => void }) {
   const { t } = useTranslation()
   const c = editing?.charge
   const appliesTo = editing?.appliesTo ?? 'purchase'
   const [v, setV] = useState(() => c
-    ? { nameEn: c.nameEn, nameHi: c.nameHi, basis: c.basis as string, rate: c.rate, treatment: c.treatment as string, auto: c.autoApply ? 'yes' : 'no' }
+    ? { nameEn: c.nameEn, nameHi: c.nameHi ?? '', basis: c.basis as string, rate: c.rate, treatment: c.treatment as string, auto: c.autoApply ? 'yes' : 'no' }
     : { nameEn: '', nameHi: '', basis: 'per_quintal', rate: '', treatment: appliesTo === 'purchase' ? 'deduct_from_farmer' : 'deduct_from_invoice', auto: 'yes' })
   const [tried, setTried] = useState(false)
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }))

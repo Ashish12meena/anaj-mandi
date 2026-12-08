@@ -2139,6 +2139,90 @@ class SignInAndFirmSetupIT {
                 cropId)).isEqualTo(4);
     }
 
+    @Test
+    void adminKeepsSupportedMandisAndChoosesTheAppDefault() throws Exception {
+        Browser admin = admin(newMobile(), "admin@123");
+        String name = "IT Mandi " + UUID.randomUUID().toString().substring(0, 8);
+
+        // Name, district and state required; the three together unique, ignoring case
+        assertThat(admin.post("/api/v1/admin/mandis", body("nameEn", name, "district", "Ludhiana")).getStatus()).isEqualTo(422);
+        MockHttpServletResponse created = admin.post("/api/v1/admin/mandis",
+                body("nameEn", " " + name + " ", "nameHi", "", "district", "Ludhiana", "state", "Punjab"));
+        assertThat(created.getStatus()).isEqualTo(201);
+        String mandiId = data(created, ".id");
+        assertThat((String) data(created, ".nameEn")).isEqualTo(name);
+        assertThat((String) data(created, ".nameHi")).isNull();
+        assertThat((Boolean) data(created, ".isActive")).isTrue();
+        assertThat((Boolean) data(created, ".isAppDefault")).isFalse();
+        assertThat((Integer) data(created, ".publishedVersion")).isZero();
+        assertThat((Integer) data(created, ".purchaseCharges")).isZero();
+        assertThat(code(admin.post("/api/v1/admin/mandis", body("nameEn", name.toUpperCase(), "district", "ludhiana",
+                "state", "PUNJAB")))).isEqualTo("MANDI_NAME_TAKEN");
+        String otherId = data(admin.post("/api/v1/admin/mandis", body("nameEn", name, "district", "Patiala", "state", "Punjab")), ".id");
+        assertThat((List<String>) data(admin.get("/api/v1/admin/mandis"), "[*].id")).contains(mandiId, otherId);
+
+        // Details
+        MockHttpServletResponse renamed = putJson(admin, "/api/v1/admin/mandis/" + mandiId,
+                body("nameEn", name, "nameHi", "आईटी मंडी", "district", "Ludhiana", "state", "Punjab"));
+        assertThat((String) data(renamed, ".nameHi")).isEqualTo("आईटी मंडी");
+        assertThat(code(putJson(admin, "/api/v1/admin/mandis/" + otherId,
+                body("nameEn", name, "district", "Ludhiana", "state", "Punjab")))).isEqualTo("MANDI_NAME_TAKEN");
+        assertThat(code(admin.get("/api/v1/admin/mandis/" + UUID.randomUUID()))).isEqualTo("MANDI_NOT_FOUND");
+
+        // Firms choose from the active ones; a firm that adds it shows in "firms using"
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        assertThat((List<String>) data(owner.get("/api/v1/mandis"), "[*].id")).contains(mandiId, otherId);
+        assertThat(owner.post("/api/v1/firms", body("name", "Mandi Firm", "mobile", ownerMobile, "mandiId", mandiId)).getStatus())
+                .isEqualTo(201);
+        assertThat((Integer) data(admin.get("/api/v1/admin/mandis/" + mandiId), ".mandi.firmsUsing")).isEqualTo(1);
+
+        assertThat((Boolean) data(postEmpty(admin, "/api/v1/admin/mandis/" + otherId + "/deactivate"), ".isActive")).isFalse();
+        assertThat((List<String>) data(owner.get("/api/v1/mandis"), "[*].id")).doesNotContain(otherId);
+        assertThat(code(putJson(admin, "/api/v1/admin/mandis/app-default", body("mandiId", otherId)))).isEqualTo("MANDI_INACTIVE");
+        assertThat((Boolean) data(postEmpty(admin, "/api/v1/admin/mandis/" + otherId + "/reactivate"), ".isActive")).isTrue();
+
+        // The default must have standard charges; the detail shows the current standard settings
+        assertThat(code(putJson(admin, "/api/v1/admin/mandis/app-default", body("mandiId", mandiId)))).isEqualTo("MANDI_NOT_SET_UP");
+        Long internalId = jdbc.queryForObject("SELECT id FROM mandis WHERE public_id = ?::uuid", Long.class, mandiId);
+        jdbc.update("""
+                INSERT INTO standard_charge_rules (mandi_id, applies_to, name_en, basis, rate, treatment, sort_order)
+                VALUES (?, 'purchase', 'Mandi fee', 'percent', 1.5000, 'deduct_from_farmer', 1)""", internalId);
+        jdbc.update("INSERT INTO standard_rounding_rules (mandi_id, target, precision, mode) VALUES (?, 'net_payable', 1, 'half_up')",
+                internalId);
+        MockHttpServletResponse detail = admin.get("/api/v1/admin/mandis/" + mandiId);
+        assertThat((Integer) data(detail, ".mandi.purchaseCharges")).isEqualTo(1);
+        assertThat((String) data(detail, ".charges[0].rate")).isEqualTo("1.5");
+        assertThat((String) data(detail, ".charges[0].basis")).isEqualTo("PERCENT");
+        assertThat((Object) data(detail, ".charges[0].crop")).isNull();
+        assertThat((String) data(detail, ".roundingRules[0].target")).isEqualTo("NET_PAYABLE");
+        assertThat((String) data(detail, ".partBagMode")).isEqualTo("NEVER");
+
+        // Exactly one app default; it cannot be deactivated
+        Long previousDefault = jdbc.queryForObject("SELECT id FROM mandis WHERE is_app_default", Long.class);
+        try {
+            MockHttpServletResponse chosen = putJson(admin, "/api/v1/admin/mandis/app-default", body("mandiId", mandiId));
+            assertThat(chosen.getStatus()).isEqualTo(200);
+            assertThat((Boolean) data(chosen, ".isAppDefault")).isTrue();
+            assertThat(count("SELECT count(*) FROM mandis WHERE is_app_default")).isEqualTo(1);
+            assertThat(code(postEmpty(admin, "/api/v1/admin/mandis/" + mandiId + "/deactivate"))).isEqualTo("MANDI_IS_APP_DEFAULT");
+            assertThat((List<Boolean>) data(owner.get("/api/v1/mandis"), "[?(@.id == '" + mandiId + "')].appDefault")).containsExactly(true);
+            assertThat(count("""
+                    SELECT count(*) FROM audit_log
+                    WHERE firm_id IS NULL AND entity_type = 'mandi' AND action = 'admin_change' AND entity_id = ?""",
+                    previousDefault)).isPositive();
+        } finally {
+            jdbc.update("UPDATE mandis SET is_app_default = false WHERE is_app_default");
+            jdbc.update("UPDATE mandis SET is_app_default = true WHERE id = ?", previousDefault);
+        }
+
+        // Every change is in the platform audit log: create, rename, made default
+        assertThat(count("""
+                SELECT count(*) FROM audit_log a JOIN mandis m ON m.id = a.entity_id
+                WHERE a.firm_id IS NULL AND a.entity_type = 'mandi' AND a.action = 'admin_change' AND m.public_id = ?::uuid""",
+                mandiId)).isEqualTo(3);
+    }
+
     /** A purchase of {@code bags} 50 kg bags at 2000 a quintal, confirmed (the firm's rules have no charges). */
     private String confirmedPurchase(Browser browser, String date, String mandi, String farmer, String crop, String godown,
                                      int bags, String netPayable) throws Exception {

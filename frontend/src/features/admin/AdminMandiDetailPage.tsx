@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowLeft, Info, Pencil, Plus, Send, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Info, Loader2, Pencil, Plus, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -12,10 +12,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { PartBagSetting } from '@/features/settings/components/PartBagSetting'
-import { rateText } from '@/features/settings/rateText'
+import { rateText, weightText } from '@/features/settings/rateText'
 import { pickName } from '@/i18n'
+import { errorCode, errorText } from '@/services/api/errorText'
 import { formatDate, formatNumber } from '@/utils/format'
-import { appDefaultMandiId, supportedMandis, systemCrops, type StandardCharge } from '@/mocks/admin'
+import { adminMandisApi, useAdminMandi, type AdminCharge, type CropRef } from './adminMandis'
 import { MandiDialog } from './components/MandiDialog'
 import { StandardChargeDialog } from './components/StandardChargeDialog'
 
@@ -31,12 +32,15 @@ export function AdminMandiDetailPage() {
   const { t, i18n } = useTranslation()
   const { id } = useParams()
   const [params, setParams] = useSearchParams()
-  const mandi = supportedMandis.find((m) => m.id === id)
+  const query = useAdminMandi(id)
+  const mandi = query.data
   const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab')! : 'purchase'
   const [editingDetails, setEditingDetails] = useState(false)
-  const [editingCharge, setEditingCharge] = useState<{ charge: StandardCharge | null; appliesTo: 'purchase' | 'sale' } | null>(null)
-  const [removing, setRemoving] = useState<StandardCharge | null>(null)
+  const [editingCharge, setEditingCharge] = useState<{ charge: AdminCharge | null; appliesTo: 'purchase' | 'sale' } | null>(null)
+  const [removing, setRemoving] = useState<AdminCharge | null>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirmError, setConfirmError] = useState<string>()
 
   const back = (
     <Link to="/admin/mandis" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
@@ -44,6 +48,30 @@ export function AdminMandiDetailPage() {
     </Link>
   )
 
+  if (query.isPending) {
+    return (
+      <div className="space-y-6">
+        {back}
+        <div className="flex justify-center py-16" role="status">
+          <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
+          <span className="sr-only">{t('common.loading')}</span>
+        </div>
+      </div>
+    )
+  }
+  if (query.isError && errorCode(query.error) !== 'MANDI_NOT_FOUND') {
+    return (
+      <div className="space-y-6">
+        {back}
+        <Panel>
+          <PanelBody className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-danger" role="alert">{errorText(t, query.error)}</p>
+            <Button variant="secondary" onClick={() => void query.refetch()}>{t('crops.retry')}</Button>
+          </PanelBody>
+        </Panel>
+      </div>
+    )
+  }
   if (!mandi) {
     return (
       <div className="space-y-6">
@@ -54,12 +82,39 @@ export function AdminMandiDetailPage() {
     )
   }
 
-  const isDefault = mandi.id === appDefaultMandiId
+  const isDefault = mandi.isAppDefault
   const notSetUp = mandi.charges.length === 0
-  const cropName = (cropId: string | null) => {
-    if (!cropId) return t('mandis.allCrops')
-    const c = systemCrops.find((x) => x.id === cropId)
-    return c ? pickName(c, i18n.language) : cropId
+  const cropName = (crop: CropRef | null) => (crop ? pickName(crop, i18n.language) : t('mandis.allCrops'))
+
+  const closeConfirm = () => {
+    if (busy) return
+    setConfirm(null)
+    setConfirmError(undefined)
+  }
+  /** Deactivate, activate and make default are saved; publish arrives with step 3 (docs/plan.md). */
+  const runConfirm = async () => {
+    if (busy || !confirm) return
+    if (confirm === 'publish') {
+      setConfirm(null)
+      toast(t('common.notSaved'))
+      return
+    }
+    setBusy(true)
+    try {
+      if (confirm === 'makeDefault') {
+        await adminMandisApi.setAppDefault(mandi.id)
+        toast.success(t('admin.default.saved', { name: mandi.name_en }))
+      } else {
+        await adminMandisApi.setActive(mandi.id, confirm === 'activate')
+        toast.success(t(confirm === 'activate' ? 'admin.detail.activated' : 'admin.detail.deactivated', { name: mandi.name_en }))
+      }
+      setConfirm(null)
+      setConfirmError(undefined)
+    } catch (e) {
+      setConfirmError(errorText(t, e))
+    } finally {
+      setBusy(false)
+    }
   }
 
   const chargesTable = (appliesTo: 'purchase' | 'sale') => {
@@ -79,7 +134,7 @@ export function AdminMandiDetailPage() {
             <TBody>
               {rows.map((c) => (
                 <Tr key={c.id}>
-                  <Td primary className="font-medium">{c.nameEn}{c.nameHi && <span className="block text-xs font-normal text-ink-secondary" lang="hi">{c.nameHi}</span>}</Td>
+                  <Td primary className="font-medium">{c.nameEn}{c.crop && <span className="block text-xs font-normal text-ink-secondary">{cropName(c.crop)}</span>}{c.nameHi && <span className="block text-xs font-normal text-ink-secondary" lang="hi">{c.nameHi}</span>}</Td>
                   <Td className="tabular whitespace-nowrap">{rateText(c, t)}</Td>
                   <Td>{t(`reports.treatments.${c.treatment}`)}</Td>
                   <Td>{c.autoApply ? <Badge tone="primary">{t('mandis.autoYes')}</Badge> : <Badge tone="neutral">{t('mandis.autoNo')}</Badge>}</Td>
@@ -131,8 +186,8 @@ export function AdminMandiDetailPage() {
         <Stat label={t('admin.detail.firmsUsing')} value={String(mandi.firmsUsing)} />
         <Stat label={t('admin.detail.lastPublished')} value={mandi.publishedOn ? formatDate(mandi.publishedOn) : t('admin.mandis.neverPublished')} />
         <Stat label={t('admin.detail.charges')} value={t('admin.mandis.chargeCount', {
-          purchase: mandi.charges.filter((c) => c.appliesTo === 'purchase').length,
-          sale: mandi.charges.filter((c) => c.appliesTo === 'sale').length,
+          purchase: mandi.purchaseCharges,
+          sale: mandi.saleCharges,
         })} />
       </div>
 
@@ -161,9 +216,9 @@ export function AdminMandiDetailPage() {
                 <TBody>
                   {mandi.weightRules.map((w) => (
                     <Tr key={w.id}>
-                      <Td primary>{cropName(w.cropId)}</Td>
+                      <Td primary>{cropName(w.crop)}</Td>
                       <Td>{t(`mandis.weightBasis.${w.basis}`)}</Td>
-                      <Td className="tabular">{w.basis === 'percent' ? `${w.value}%` : `${w.value} ${t('common.kg')}`}</Td>
+                      <Td className="tabular">{weightText(w, t)}</Td>
                     </Tr>
                   ))}
                 </TBody>
@@ -175,10 +230,25 @@ export function AdminMandiDetailPage() {
           <Panel>
             <PanelHeader title={t('mandis.tabs.rounding')}
               actions={<Button size="sm" variant="secondary" onClick={() => toast(t('common.notSaved'))}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
-            <PanelBody className="space-y-3 text-sm">
-              <p>{t('mandis.roundingNone')}</p>
-              <p className="text-ink-secondary">{t('mandis.roundingExample')}</p>
-            </PanelBody>
+            {mandi.roundingRules.length === 0 ? (
+              <PanelBody className="space-y-3 text-sm">
+                <p>{t('mandis.roundingNone')}</p>
+                <p className="text-ink-secondary">{t('mandis.roundingExample')}</p>
+              </PanelBody>
+            ) : (
+              <Table>
+                <THead><Tr><Th>{t('mandis.columns.target')}</Th><Th>{t('mandis.columns.precision')}</Th><Th>{t('mandis.columns.mode')}</Th></Tr></THead>
+                <TBody>
+                  {mandi.roundingRules.map((r) => (
+                    <Tr key={r.id}>
+                      <Td primary>{t(`mandis.targets.${r.target}`)}</Td>
+                      <Td className="tabular">{r.precision}</Td>
+                      <Td>{t(`mandis.modes.${r.mode}`)}</Td>
+                    </Tr>
+                  ))}
+                </TBody>
+              </Table>
+            )}
           </Panel>
         </TabsContent>
         <TabsContent value="bags">
@@ -190,8 +260,8 @@ export function AdminMandiDetailPage() {
                 <THead><Tr><Th>{t('mandis.columns.crop')}</Th><Th numeric>{t('mandis.columns.bagWeight')}</Th><Th><span className="sr-only">{t('common.actions')}</span></Th></Tr></THead>
                 <TBody>
                   {mandi.bagWeights.map((b) => (
-                    <Tr key={b.cropId}>
-                      <Td primary>{cropName(b.cropId)}</Td>
+                    <Tr key={b.id}>
+                      <Td primary>{cropName(b.crop)}</Td>
                       <Td numeric>{formatNumber(b.kg, 1)} {t('common.kg')}</Td>
                       <Td actions className="text-right"><Button size="sm" variant="ghost" onClick={() => toast(t('common.notSaved'))}><Pencil aria-hidden="true" />{t('admin.detail.edit')}</Button></Td>
                     </Tr>
@@ -215,10 +285,12 @@ export function AdminMandiDetailPage() {
         footer={<><Button variant="secondary" onClick={() => setRemoving(null)}>{t('common.cancel')}</Button>
           <Button variant="destructive" onClick={() => { setRemoving(null); toast(t('common.notSaved')) }}>{t('admin.confirm.remove.button')}</Button></>} />
 
-      <Dialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}
+      <Dialog open={confirm !== null} onOpenChange={(o) => !o && closeConfirm()}
         title={confirmText?.title ?? ''} description={confirmText?.body}
-        footer={<><Button variant="secondary" onClick={() => setConfirm(null)}>{t('common.cancel')}</Button>
-          <Button variant={confirmText?.destructive ? 'destructive' : 'primary'} onClick={() => { setConfirm(null); toast(t('common.notSaved')) }}>{confirmText?.button}</Button></>} />
+        footer={<><Button variant="secondary" disabled={busy} onClick={closeConfirm}>{t('common.cancel')}</Button>
+          <Button variant={confirmText?.destructive ? 'destructive' : 'primary'} loading={busy} onClick={() => void runConfirm()}>{confirmText?.button}</Button></>}>
+        {confirmError && <p className="text-sm text-danger" role="alert">{confirmError}</p>}
+      </Dialog>
     </div>
   )
 }

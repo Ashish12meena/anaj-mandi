@@ -2563,7 +2563,11 @@
       "body": "Only new firms are affected. Firms that already have a default mandi keep theirs.",
       "save": "Make default",
       "badge": "App default",
-      "onlyReady": "Only active mandis with standard settings can be the default."
+      "onlyReady": "Only active mandis with standard settings can be the default.",
+      "choose": "Choose default",
+      "none": "Not chosen yet",
+      "noneReady": "No mandi can be the default yet. A mandi needs to be active and have standard charges first.",
+      "saved": "{{name}} is now the app default mandi."
     },
     "mandis": {
       "title": "Supported mandis",
@@ -2583,7 +2587,8 @@
       "notSetUp": "Not set up",
       "chargeCount": "{{purchase}} purchase · {{sale}} sale charges",
       "neverPublished": "Never",
-      "privacyNote": "\"Firms using\" is a count only. The admin area does not show which firms use a mandi or any of their data."
+      "privacyNote": "\"Firms using\" is a count only. The admin area does not show which firms use a mandi or any of their data.",
+      "empty": "No supported mandis yet. Add the first one."
     },
     "mandiForm": {
       "addTitle": "Add a supported mandi",
@@ -2597,7 +2602,9 @@
       "state": "State",
       "nameRequired": "Enter the mandi name.",
       "districtRequired": "Enter the district.",
-      "stateRequired": "Enter the state."
+      "stateRequired": "Enter the state.",
+      "added": "{{name}} added. Now set its standard settings.",
+      "saved": "{{name}} saved."
     },
     "charge": {
       "addTitle": {
@@ -2628,7 +2635,9 @@
       "noWeightRules": "No weight deduction rules yet.",
       "bagsNote": "Standard bag weight per crop. Firms can change it for their own copy.",
       "addBagWeight": "Add bag weight",
-      "noBagWeights": "No bag weights yet."
+      "noBagWeights": "No bag weights yet.",
+      "activated": "{{name}} is active. Firms can choose it.",
+      "deactivated": "{{name}} is inactive. New firms can no longer choose it."
     },
     "confirm": {
       "publish": {
@@ -2760,7 +2769,11 @@
     "PARTY_INACTIVE": "This farmer or client is deactivated. Reactivate them first.",
     "STOCK_RECEIPT_NOT_FOUND": "Stock receipt not found.",
     "STOCK_RECEIPT_CANCELLED": "This stock receipt is already cancelled.",
-    "RECEIPT_MORE_THAN_PENDING": "This is more than is still to be received for this purchase."
+    "RECEIPT_MORE_THAN_PENDING": "This is more than is still to be received for this purchase.",
+    "MANDI_NAME_TAKEN": "A mandi with this name, district and state already exists.",
+    "MANDI_IS_APP_DEFAULT": "This is the app default mandi. Choose another default before deactivating it.",
+    "MANDI_INACTIVE": "This mandi is inactive. Activate it first.",
+    "MANDI_NOT_SET_UP": "This mandi has no standard charges yet. Add them before making it the default."
   },
   "parties": {
     "form": {
