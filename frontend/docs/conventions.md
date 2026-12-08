@@ -138,9 +138,17 @@ the backend.
   so the bill prints from the snapshot. The calculation panel previews with the rules from
   `GET /purchases/settings` for the chosen mandi, crop and date, the same ones the server uses;
   Confirm sends the net payable the user saw, and a `PURCHASE_TOTAL_CHANGED` refusal reloads the
-  rules. The farmer picker and Add farmer use the real farmers under `npm run dev`. In the demo
+  rules. The farmer picker and Add farmer use the real farmers under `npm run dev`. The purchase page lists stock receipts and, while grain is still to come, opens `ReceiveStockDialog`. In the demo
   the sample purchases stay and nothing is saved. Business dates come from `businessToday()`
   (India time; the sample date in the demo).
+- **Double taps** (8 Dec 2026): a create, confirm, cancel or receive call sends `X-Idempotency-Key`
+  from `newActionKey()` (`services/api/client.ts`). Make the key when the user starts the action (the
+  form or dialog opens) and send the same key on a retry; never one per click.
+- **Offline calculator** (8 Dec 2026): `features/purchase-calculator/settingsBundle.ts` downloads the
+  firm's calculator settings (`GET /purchases/settings-bundle`) whenever the app is open and online
+  (`AppLayout` keeps it fresh) and keeps the last copy per firm in `localStorage`
+  (`mandi.calculator.settings`). Logging out removes it. When the server cannot be reached,
+  `RequireAuth` still opens `/purchase-calculator` on that copy, and the log in screen links to it.
 - Actions that would save something work as a design preview: the button shows its loading and
   confirmation steps, then a toast says **"Design preview: nothing was saved."** No action
   pretends to have stored data.

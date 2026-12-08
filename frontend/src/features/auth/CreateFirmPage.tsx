@@ -8,7 +8,7 @@ import { Input, Select } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
 import { AuthCard, SignUpSteps } from './AuthLayout'
 import { USE_BACKEND } from '@/app/config'
-import { ApiError } from '@/services/api/client'
+import { ApiError, newActionKey } from '@/services/api/client'
 import { errorText } from '@/services/api/errorText'
 import { displayMobile, isValidMobile } from '@/utils/mobile'
 import { pickName } from '@/i18n'
@@ -33,6 +33,7 @@ export function CreateFirmPage() {
     address: '', city: '', district: '', state: '', pin: '', businessInfo: '', mandi: '',
   })
   const [submitted, setSubmitted] = useState(false)
+  const [actionKey] = useState(newActionKey)   // one firm per form, however often Create is tapped
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string>()
   const [serverErrors, setServerErrors] = useState<Partial<Record<'name' | 'mobile' | 'email' | 'pin', string>>>({})
@@ -64,7 +65,7 @@ export function CreateFirmPage() {
       await auth.createFirm({
         name: v.name, ownerName: v.ownerName, mobile: v.mobile, email: v.email, address: v.address, city: v.city,
         district: v.district, state: v.state, pincode: v.pin, businessInfo: v.businessInfo, mandiId: v.mandi,
-      })
+      }, actionKey)
       toast.success(t(USE_BACKEND ? 'auth.firm.createdLive' : 'auth.firm.created', { firm: v.name.trim() }))
       navigate('/', { replace: true })
     } catch (error) {

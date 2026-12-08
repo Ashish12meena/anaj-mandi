@@ -21,6 +21,7 @@ import com.mandi.api.v1.firm.mapper.FirmApiMapper;
 import com.mandi.application.port.in.CreateFirmUseCase;
 import com.mandi.application.port.in.dto.FirmCreatedResult;
 import com.mandi.common.response.ApiEnvelope;
+import com.mandi.common.web.Idempotent;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -44,6 +45,7 @@ public class FirmController {
     }
 
     @PostMapping
+    @Idempotent
     @Operation(summary = "Create a firm with its starting accounts, godown and mandi settings; it becomes the active firm")
     public ResponseEntity<ApiEnvelope<FirmResponse>> create(@Valid @RequestBody CreateFirmRequest request,
                                                             HttpServletRequest http) {

@@ -742,6 +742,10 @@
     }
   },
   "calculator": {
+    "noSettings": "The calculator's settings have not been downloaded to this device yet. Open this page once while online.",
+    "backToLogin": "Log in",
+    "offlineLogin": "No connection to the server. The purchase calculator works with the settings this device downloaded last.",
+    "openOffline": "Open the purchase calculator",
     "title": "Purchase Calculator",
     "description": "Work out a purchase at the mandi, with or without internet.",
     "disclaimer": "Calculator only. It does not save a purchase, create a bill or change any balance or stock, and nothing is sent when the device is back online.",

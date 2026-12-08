@@ -6,7 +6,8 @@ import { Sidebar } from '@/components/navigation/Sidebar'
 import { Topbar } from '@/components/navigation/Topbar'
 import { BottomNav } from '@/components/navigation/BottomNav'
 import { hidesBottomNav } from '@/components/navigation/nav'
-import { FirmProvider } from '@/app/providers/FirmProvider'
+import { FirmProvider, useFirm } from '@/app/providers/FirmProvider'
+import { useSettingsBundle } from '@/features/purchase-calculator/settingsBundle'
 import { cn } from '@/utils/cn'
 
 const COLLAPSED_KEY = 'mandi.sidebar.collapsed'
@@ -24,6 +25,13 @@ function readCollapsed(): boolean {
  * sidebar becomes a drawer. Phones also get a bottom bar for the most-used screens (docs/responsive.md).
  * Pages render in <main>.
  */
+/** PRD 9.10: while the app is open and online, the calculator settings on this device stay current. */
+function CalculatorSettingsSync() {
+  const { firm } = useFirm()
+  useSettingsBundle(firm.id)
+  return null
+}
+
 export function AppLayout() {
   const { t } = useTranslation()
   const [collapsed, setCollapsed] = useState(readCollapsed)
@@ -65,6 +73,7 @@ export function AppLayout() {
         </div>
         <BottomNav onOpenMenu={() => setDrawerOpen(true)} />
       </div>
+      <CalculatorSettingsSync />
     </FirmProvider>
   )
 }

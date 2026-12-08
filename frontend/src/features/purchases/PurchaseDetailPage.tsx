@@ -16,6 +16,7 @@ import { USE_BACKEND } from '@/app/config'
 import { formatDate, formatDateTime, formatKg, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { errorText } from '@/services/api/errorText'
+import { newActionKey } from '@/services/api/client'
 import { deductionRequests } from '@/mocks/transactions'
 import { PurchaseBill } from './components/PurchaseBill'
 import { payBillPath } from '@/features/payments/partyMoney'
@@ -40,6 +41,8 @@ export function PurchaseDetailPage() {
   const [cancelling, setCancelling] = useState(false)
   const [receiving, setReceiving] = useState(false)
   const [undoing, setUndoing] = useState<StockReceipt | null>(null)
+  const [actionKey, setActionKey] = useState(newActionKey)   // renewed each time a dialog opens
+  const start = () => setActionKey(newActionKey())
 
   if (query.isPending) return <PageHeader title={t('nav.purchases')} />
   if (query.isError) {
@@ -70,17 +73,17 @@ export function PurchaseDetailPage() {
 
   const receive = async (input: ReceiveInput) => {
     if (!USE_BACKEND) { toast(t('common.notSaved')); return }
-    await purchasesApi.receive(firm.id, purchase.id, input)
+    await purchasesApi.receive(firm.id, purchase.id, input, actionKey)
     toast.success(t('receiveStock.saved'))
   }
 
   const cancelReceipt = async (reason: string) => {
-    await purchasesApi.cancelReceipt(firm.id, purchase.id, undoing!.id, reason)
+    await purchasesApi.cancelReceipt(firm.id, purchase.id, undoing!.id, reason, actionKey)
     toast.success(t('receiveStock.cancelled'))
   }
 
   const cancel = async (reason: string) => {
-    await purchasesApi.cancel(firm.id, purchase.id, reason)
+    await purchasesApi.cancel(firm.id, purchase.id, reason, actionKey)
     toast.success(t('purchaseDetail.cancelled'))
   }
 
@@ -178,7 +181,7 @@ export function PurchaseDetailPage() {
                     {r.notes && <p className="text-ink-secondary">{r.notes}</p>}
                     {r.cancelled && r.cancelReason && <p className="text-danger">{t('purchaseDetail.cancelledNote', { reason: r.cancelReason })}</p>}
                     {!r.cancelled && isOwner && (
-                      <button type="button" disabled={isLocked(r.date)} onClick={() => setUndoing(r)}
+                      <button type="button" disabled={isLocked(r.date)} onClick={() => { start(); setUndoing(r) }}
                         className="text-xs font-medium text-danger hover:underline disabled:cursor-not-allowed disabled:text-ink-secondary disabled:no-underline">
                         {t('receiveStock.cancel')}
                       </button>
@@ -188,7 +191,7 @@ export function PurchaseDetailPage() {
                 {purchase.pendingKg.gt(0) && (
                   <div className="space-y-2 border-t border-line pt-3">
                     <Sum strong label={t('receiveStock.pending')} value={formatKg(purchase.pendingKg, t('common.kg'))} />
-                    <Button variant="secondary" className="w-full" onClick={() => setReceiving(true)}>
+                    <Button variant="secondary" className="w-full" onClick={() => { start(); setReceiving(true) }}>
                       <PackageCheck aria-hidden="true" />{t('receiveStock.open')}
                     </Button>
                   </div>
@@ -250,7 +253,7 @@ export function PurchaseDetailPage() {
 
           {purchase.status === 'confirmed' && isOwner && (
             <div>
-              <Button variant="secondary" className="w-full border-danger text-danger hover:bg-danger-subtle" disabled={locked} onClick={() => setCancelling(true)}>
+              <Button variant="secondary" className="w-full border-danger text-danger hover:bg-danger-subtle" disabled={locked} onClick={() => { start(); setCancelling(true) }}>
                 <Ban aria-hidden="true" />{t('purchases.cancelPurchase')}
               </Button>
               {locked && <p className="mt-1.5 text-xs text-ink-secondary">{t('purchases.cancelLocked')}</p>}

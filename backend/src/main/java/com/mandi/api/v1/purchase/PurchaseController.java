@@ -34,6 +34,9 @@ import com.mandi.api.v1.purchase.mapper.PurchaseApiMapper;
 import com.mandi.application.port.in.CancelPurchaseUseCase;
 import com.mandi.application.port.in.CancelStockReceiptUseCase;
 import com.mandi.application.port.in.ReceivePurchaseStockUseCase;
+import com.mandi.application.port.in.GetPurchaseSettingsBundleUseCase;
+import com.mandi.application.port.in.dto.PurchaseSettingsBundleQuery;
+import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsBundleResponse;
 import com.mandi.application.port.in.ConfirmPurchaseUseCase;
 import com.mandi.application.port.in.CreatePurchaseDraftUseCase;
 import com.mandi.application.port.in.DeletePurchaseDraftUseCase;
@@ -52,6 +55,7 @@ import com.mandi.common.response.ApiEnvelope;
 import com.mandi.domain.enums.DocumentStatus;
 import com.mandi.domain.enums.PaymentStatus;
 import com.mandi.domain.enums.StockStatus;
+import com.mandi.common.web.Idempotent;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -78,6 +82,7 @@ public class PurchaseController {
     private final UpdatePurchaseDetailsUseCase details;
     private final RecordPurchasePrintUseCase print;
     private final ReceivePurchaseStockUseCase receive;
+    private final GetPurchaseSettingsBundleUseCase bundle;
     private final CancelStockReceiptUseCase cancelReceipt;
     private final SessionAuth session;
     private final PurchaseApiMapper mapper;
@@ -87,7 +92,8 @@ public class PurchaseController {
                               DeletePurchaseDraftUseCase delete, ConfirmPurchaseUseCase confirm,
                               CancelPurchaseUseCase cancel, UpdatePurchaseDetailsUseCase details,
                               RecordPurchasePrintUseCase print, ReceivePurchaseStockUseCase receive,
-                              CancelStockReceiptUseCase cancelReceipt, SessionAuth session, PurchaseApiMapper mapper) {
+                              CancelStockReceiptUseCase cancelReceipt, GetPurchaseSettingsBundleUseCase bundle,
+                              SessionAuth session, PurchaseApiMapper mapper) {
         this.settings = settings;
         this.list = list;
         this.get = get;
@@ -99,9 +105,17 @@ public class PurchaseController {
         this.details = details;
         this.print = print;
         this.receive = receive;
+        this.bundle = bundle;
         this.cancelReceipt = cancelReceipt;
         this.session = session;
         this.mapper = mapper;
+    }
+
+    @GetMapping("/settings-bundle")
+    @Operation(summary = "The offline calculator's settings: the firm's mandis and crops and today's rules for each")
+    public ResponseEntity<ApiEnvelope<PurchaseSettingsBundleResponse>> settingsBundle(HttpServletRequest http) {
+        long userId = session.requireUserId();
+        return Responses.ok(mapper.toResponse(bundle.get(new PurchaseSettingsBundleQuery(session.activeFirmId(http), userId))));
     }
 
     @GetMapping("/settings")
@@ -140,6 +154,7 @@ public class PurchaseController {
     }
 
     @PostMapping
+    @Idempotent
     @Operation(summary = "Save a new purchase as a draft (no number, no balance, no stock)")
     public ResponseEntity<ApiEnvelope<PurchaseResponse>> create(@Valid @RequestBody SavePurchaseRequest request,
                                                                 HttpServletRequest http) {
@@ -166,6 +181,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/{id}/confirm")
+    @Idempotent
     @Operation(summary = "Confirm a saved draft: number, recalculation, books, stock and linked expenses")
     public ResponseEntity<ApiEnvelope<PurchaseResponse>> confirm(@PathVariable UUID id,
                                                                  @Valid @RequestBody ConfirmPurchaseRequest request,
@@ -175,6 +191,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/{id}/cancel")
+    @Idempotent
     @Operation(summary = "Cancel a confirmed purchase with a reason, reversing everything it did (owner only)")
     public ResponseEntity<ApiEnvelope<PurchaseResponse>> cancel(@PathVariable UUID id,
                                                                 @Valid @RequestBody CancelPurchaseRequest request,
@@ -184,6 +201,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/{id}/receipts")
+    @Idempotent
     @Operation(summary = "Receive grain of a confirmed purchase into a godown, in full or in part")
     public ResponseEntity<ApiEnvelope<PurchaseResponse>> receive(@PathVariable UUID id,
                                                                  @Valid @RequestBody ReceiveStockRequest request,
@@ -193,6 +211,7 @@ public class PurchaseController {
     }
 
     @PostMapping("/{id}/receipts/{receiptId}/cancel")
+    @Idempotent
     @Operation(summary = "Cancel one stock receipt with a reason; its stock goes back out (owner only)")
     public ResponseEntity<ApiEnvelope<PurchaseResponse>> cancelReceipt(@PathVariable UUID id, @PathVariable UUID receiptId,
                                                                        @Valid @RequestBody CancelPurchaseRequest request,

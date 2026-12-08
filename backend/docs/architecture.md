@@ -263,6 +263,7 @@ calls `PeriodGuard.recordedChange`, so a change inside a closed year is flagged.
 |---|---|
 | `GET /api/v1/purchases/settings?mandiId&cropId&date` | The rules in force for that mandi, crop and date, in the calculation engine's shape: bag weight (mandi crop default, else the firm's crop default), weight deductions, charges (crop-specific first, with their expense category), rounding, part-bag mode. The screen previews with exactly these |
 | `GET /api/v1/purchases` | Filters `from`, `to`, `mandiId`, `cropId`, `farmerId`, `q` (farmer name or bill number), `status`, `paymentStatus`, `stockStatus`; `page` from 1, `size` 25 (at most 100). Each row says whether this user may still change it (`editable`) and what is outstanding. An unknown filter id gives an empty page |
+| `GET /api/v1/purchases/settings-bundle` | The offline calculator's settings (PRD 9.10, Data Model 11.3): the firm's name, `settingsChangedAt`, today, its active mandis and crops, and for every mandi and crop the rules in force today, in the `/settings` shape. No party, transaction or money data |
 | `GET /api/v1/purchases/{id}` | Everything, from the saved snapshot: weights and amounts (rounded and unrounded), charge lines, the user's charge changes, receipts, payments applied, firm-paid expenses, who made and confirmed it |
 | `POST /api/v1/purchases`, `PUT /{id}`, `DELETE /{id}` | A draft: may be incomplete, but what it has must be well formed (`VALIDATION_FAILED`, every field at once). Not on a locked date. Only its creator or an owner changes or deletes it (`DRAFT_NOT_YOURS`); only while it is a draft (`PURCHASE_NOT_DRAFT`). Saving recalculates with the rules in force and stores the snapshot |
 | `POST /api/v1/purchases/{id}/confirm` `{expectedNetPayable, expenseMoneyAccountId, expensePaymentMode}` | Locks the draft, requires every field, an active farmer (`PARTY_INACTIVE`) and godown (`GODOWN_INACTIVE`), recalculates; `PURCHASE_TOTAL_CHANGED` if the net payable differs from what the user saw, `PURCHASE_NET_PAYABLE_NEGATIVE` below zero. Then numbers it, posts, receives the stock (`on_confirm` mode) and records firm-paid expenses |
@@ -604,7 +605,16 @@ protection, that is two confirmations of one purchase.
   on every retry of that action: `apiSend('POST', path, body, { idempotencyKey })`.
 - **The table:** `idempotency_keys` (`sql/v1/14_idempotency.sql`). Keys belong to the logged-in
   user, `UNIQUE (user_id, idempotency_key)`, and are kept 24 hours.
-- **The flow** (`IdempotencyInterceptor` in `api.support`, built with the first write endpoint):
+- **Which endpoints, in code:** a controller method marked `@Idempotent` (`common.web`). Marked so far
+  (8 Dec 2026): create firm; purchase create, confirm, cancel, receive stock, cancel a receipt. The
+  other create and cancel endpoints get it as each screen starts sending keys.
+- **The flow** (`IdempotencyFilter` in `infrastructure.idempotency`, a servlet filter after Spring
+  Security: the API layer may not reach the table, so it is not an interceptor in `api.support`). It
+  finds the endpoint the request goes to and acts only when it is marked. The claim is one
+  `INSERT ... ON CONFLICT DO NOTHING` outside the request's transaction (`IdempotencyStore`), so a
+  second tap sees it at once. Refusals go through the normal exception handler, with the usual
+  envelope. A replay carries `Idempotent-Replayed: true`. A user's expired keys are deleted at their
+  next claim; a daily clean-up job comes with the first scheduled job.
 
 | Situation | Answer |
 |---|---|

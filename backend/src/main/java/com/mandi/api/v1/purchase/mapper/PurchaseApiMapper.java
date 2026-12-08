@@ -14,6 +14,7 @@ import com.mandi.api.v1.purchase.dto.request.ReceiveStockRequest;
 import com.mandi.api.v1.purchase.dto.request.SavePurchaseRequest;
 import com.mandi.api.v1.purchase.dto.response.PurchaseListResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseResponse;
+import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsBundleResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsResponse;
 import com.mandi.application.port.in.dto.CancelPurchaseCommand;
 import com.mandi.application.port.in.dto.CancelStockReceiptCommand;
@@ -21,6 +22,7 @@ import com.mandi.application.port.in.dto.ConfirmPurchaseCommand;
 import com.mandi.application.port.in.dto.PrintPurchaseCommand;
 import com.mandi.application.port.in.dto.PurchaseListResult;
 import com.mandi.application.port.in.dto.PurchaseResult;
+import com.mandi.application.port.in.dto.PurchaseSettingsBundleResult;
 import com.mandi.application.port.in.dto.PurchaseSettingsResult;
 import com.mandi.application.port.in.dto.ReceiveStockCommand;
 import com.mandi.application.port.in.dto.SavePurchaseCommand;
@@ -76,6 +78,14 @@ public class PurchaseApiMapper {
     }
 
     // ---- responses -------------------------------------------------------------
+
+    public PurchaseSettingsBundleResponse toResponse(PurchaseSettingsBundleResult r) {
+        return new PurchaseSettingsBundleResponse(r.firmId(), r.firmName(), r.settingsChangedAt(), r.date(),
+                r.mandis().stream().map(m -> new PurchaseSettingsBundleResponse.Mandi(m.id(), m.nameEn(), m.nameHi(), m.isDefault()))
+                        .toList(),
+                r.crops().stream().map(c -> new PurchaseSettingsBundleResponse.Crop(c.id(), c.nameEn(), c.nameHi())).toList(),
+                r.settings().stream().map(this::toResponse).toList());
+    }
 
     public PurchaseSettingsResponse toResponse(PurchaseSettingsResult r) {
         return new PurchaseSettingsResponse(r.mandiId(), r.cropId(), r.date(),

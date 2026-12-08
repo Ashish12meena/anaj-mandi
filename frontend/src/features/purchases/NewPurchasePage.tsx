@@ -18,6 +18,7 @@ import { pickName } from '@/i18n'
 import { formatDate, formatKg, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { errorText } from '@/services/api/errorText'
+import { newActionKey } from '@/services/api/client'
 import { purchaseSamples } from '@/mocks/data'
 import { FarmerPicker } from '@/features/farmers/components/FarmerPicker'
 import { useFirmMandis, useMandiRules } from '@/features/settings/mandis'
@@ -106,6 +107,9 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
   const [reviewing, setReviewing] = useState(false)
   const [expensePaidFrom, setExpensePaidFrom] = useState<string>('unpaid')
   const [draftId, setDraftId] = useState<string | null>(draft?.id ?? null)
+  // One key each for creating this draft and confirming it: a double tap or retry saves once.
+  const [createKey] = useState(newActionKey)
+  const [confirmKey] = useState(newActionKey)
   const [busy, setBusy] = useState(false)
 
   const preview = useMemo(() => previewPurchase({
@@ -148,7 +152,7 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
 
   /** Save the draft (create or change); keeps its id so a retry changes the same draft. */
   const saveDraft = async () => {
-    const saved = await purchasesApi.save(firm.id, draftId, getValues(), choices())
+    const saved = await purchasesApi.save(firm.id, draftId, getValues(), choices(), createKey)
     setDraftId(saved.id)
     return saved
   }
@@ -175,7 +179,7 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
       const confirmed = await purchasesApi.confirm(firm.id, saved.id, {
         expectedNetPayable: preview.netPayable.value.toFixed(2),
         expenseAccountId: expensePaidFrom === 'unpaid' ? null : expensePaidFrom,
-      })
+      }, confirmKey)
       setReviewing(false)
       if (USE_BACKEND) leave(`/purchases/${confirmed.id}`, t('newPurchase.confirmedNo', { billNo: confirmed.billNo }))
       else leave('/purchases', t('newPurchase.confirmed'))

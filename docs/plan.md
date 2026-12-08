@@ -219,8 +219,18 @@ Open question for the owner: an advance paid on a date that is now locked
 cannot be applied to a new purchase (nothing in a locked period may be
 re-allocated), so it stays an advance. Say if it should be applied anyway.
 
-Still to do for purchases: double-tap protection and the offline settings
-for the purchase calculator.
+**Built (8 Dec 2026):** double-tap protection and the offline calculator.
+Creating a firm, and creating, confirming and cancelling a purchase or
+receiving its stock, are saved once even if the button is tapped twice or the
+network retries. The purchase calculator now works on the firm's real
+mandis, crops and charges. They are downloaded to the device whenever the app
+is online, shown as "Settings as of <date and time>", and used when there is
+no connection: the log in screen then offers the calculator. Logging out
+removes them from the device.
+
+Purchases (PRD Step 2) are done except the farmer ledger, which comes with
+farmer payments. The other create and cancel screens (godowns, farmers,
+opening balances...) get double-tap protection as they are next touched.
 
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then

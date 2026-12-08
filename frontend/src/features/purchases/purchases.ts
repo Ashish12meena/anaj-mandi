@@ -132,16 +132,20 @@ async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
 }
 
 export const purchasesApi = {
-  /** Create (id null) or change a draft. */
-  save: (firmId: string, id: string | null, form: PurchaseForm, choices: PurchaseChoices) => changed(firmId, source.save(id, form, choices)),
-  confirm: (firmId: string, id: string, input: ConfirmInput) => changed(firmId, source.confirm(id, input)),
-  cancel: (firmId: string, id: string, reason: string) => changed(firmId, source.cancel(id, reason)),
+  /**
+   * Create (id null) or change a draft. Creating, confirming, cancelling and receiving take an
+   * idempotency key (`newActionKey()`), made once per user action and sent again on a retry.
+   */
+  save: (firmId: string, id: string | null, form: PurchaseForm, choices: PurchaseChoices, key: string) =>
+    changed(firmId, source.save(id, form, choices, key)),
+  confirm: (firmId: string, id: string, input: ConfirmInput, key: string) => changed(firmId, source.confirm(id, input, key)),
+  cancel: (firmId: string, id: string, reason: string, key: string) => changed(firmId, source.cancel(id, reason, key)),
   remove: (firmId: string, id: string) => changed(firmId, source.remove(id)),
   /** PRD 11.2: grain of a confirmed purchase arriving in a godown, in full or in part. */
-  receive: (firmId: string, id: string, input: ReceiveInput) => changed(firmId, source.receive(id, input)),
+  receive: (firmId: string, id: string, input: ReceiveInput, key: string) => changed(firmId, source.receive(id, input, key)),
   /** Owner only, with a reason: the receipt's stock goes back out. */
-  cancelReceipt: (firmId: string, id: string, receiptId: string, reason: string) =>
-    changed(firmId, source.cancelReceipt(id, receiptId, reason)),
+  cancelReceipt: (firmId: string, id: string, receiptId: string, reason: string, key: string) =>
+    changed(firmId, source.cancelReceipt(id, receiptId, reason, key)),
   /** PRD 10.3: every print and reprint is logged. */
   printed: (id: string, language: 'en' | 'hi', format: 'a4' | 'receipt') => source.printed(id, language, format),
 }
@@ -150,12 +154,12 @@ type Source = {
   list(f: PurchaseFilters, page: number): Promise<PurchasePage>
   get(id: string): Promise<PurchaseRecord>
   settings(mandiId: string, cropId: string, date: string): Promise<PurchaseSettings>
-  save(id: string | null, form: PurchaseForm, choices: PurchaseChoices): Promise<PurchaseRecord>
-  confirm(id: string, input: ConfirmInput): Promise<PurchaseRecord>
-  cancel(id: string, reason: string): Promise<PurchaseRecord>
+  save(id: string | null, form: PurchaseForm, choices: PurchaseChoices, key: string): Promise<PurchaseRecord>
+  confirm(id: string, input: ConfirmInput, key: string): Promise<PurchaseRecord>
+  cancel(id: string, reason: string, key: string): Promise<PurchaseRecord>
   remove(id: string): Promise<void>
-  receive(id: string, input: ReceiveInput): Promise<PurchaseRecord>
-  cancelReceipt(id: string, receiptId: string, reason: string): Promise<PurchaseRecord>
+  receive(id: string, input: ReceiveInput, key: string): Promise<PurchaseRecord>
+  cancelReceipt(id: string, receiptId: string, reason: string, key: string): Promise<PurchaseRecord>
   printed(id: string, language: 'en' | 'hi', format: 'a4' | 'receipt'): Promise<void>
 }
 
@@ -197,7 +201,7 @@ type PurchaseWire = {
   createdByName: string | null; confirmedByName: string | null; confirmedAt: string | null; cancelReason: string | null
   editable: boolean
 }
-type SettingsWire = {
+export type SettingsWire = {
   bagWeightDefault: { value: string; source: string } | null
   weightDeductions: { basis: string; value: string }[]
   amountWeightBasis: string
@@ -288,7 +292,7 @@ function fromWire(w: PurchaseWire): PurchaseRecord {
   }
 }
 
-function settingsFromWire(w: SettingsWire): PurchaseSettings {
+export function settingsFromWire(w: SettingsWire): PurchaseSettings {
   return {
     bagWeightDefault: w.bagWeightDefault ? { value: w.bagWeightDefault.value, source: lower(w.bagWeightDefault.source) } : null,
     weightDeductions: w.weightDeductions.map((d) => ({ basis: lower(d.basis), value: d.value })),
@@ -358,18 +362,19 @@ const backend: Source = {
     if (cropId) p.set('cropId', cropId)
     return settingsFromWire(await apiGet<SettingsWire>(`/api/v1/purchases/settings?${p}`))
   },
-  save: async (id, form, choices) => fromWire(id === null
-    ? await apiSend<PurchaseWire>('POST', '/api/v1/purchases', toWire(form, choices))
+  save: async (id, form, choices, key) => fromWire(id === null
+    ? await apiSend<PurchaseWire>('POST', '/api/v1/purchases', toWire(form, choices), { idempotencyKey: key })
     : await apiSend<PurchaseWire>('PUT', `/api/v1/purchases/${id}`, toWire(form, choices))),
-  confirm: async (id, i) => fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/confirm`,
-    { expectedNetPayable: i.expectedNetPayable, expenseMoneyAccountId: i.expenseAccountId })),
-  cancel: async (id, reason) => fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/cancel`, { reason })),
+  confirm: async (id, i, key) => fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/confirm`,
+    { expectedNetPayable: i.expectedNetPayable, expenseMoneyAccountId: i.expenseAccountId }, { idempotencyKey: key })),
+  cancel: async (id, reason, key) =>
+    fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/cancel`, { reason }, { idempotencyKey: key })),
   remove: async (id) => { await apiSend<void>('DELETE', `/api/v1/purchases/${id}`) },
-  receive: async (id, i) => fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/receipts`, {
+  receive: async (id, i, key) => fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/receipts`, {
     receiptDate: i.date, godownId: i.godownId, quantityKg: i.quantityKg.trim(), bagCount: whole(i.bagCount), notes: orNull(i.notes),
-  })),
-  cancelReceipt: async (id, receiptId, reason) =>
-    fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/receipts/${receiptId}/cancel`, { reason })),
+  }, { idempotencyKey: key })),
+  cancelReceipt: async (id, receiptId, reason, key) => fromWire(await apiSend<PurchaseWire>('POST',
+    `/api/v1/purchases/${id}/receipts/${receiptId}/cancel`, { reason }, { idempotencyKey: key })),
   printed: async (id, language, format) => {
     await apiSend<void>('POST', `/api/v1/purchases/${id}/print`, { language: language.toUpperCase(), format: format.toUpperCase() })
   },

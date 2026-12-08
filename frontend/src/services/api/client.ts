@@ -41,6 +41,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A new idempotency key for one user action (a UUID: 36 characters the backend accepts). */
+export function newActionKey(): string {
+  return crypto.randomUUID()
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   return request<T>(path, { method: 'GET' })
 }

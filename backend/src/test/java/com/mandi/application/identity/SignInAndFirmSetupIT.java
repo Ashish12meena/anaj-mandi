@@ -135,8 +135,18 @@ class SignInAndFirmSetupIT {
             return response;
         }
 
+        /** A POST as the app sends it: a new X-Idempotency-Key for each action. */
         MockHttpServletResponse post(String path, String json) throws Exception {
-            return send(MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON).content(json));
+            return post(path, json, "it-" + UUID.randomUUID());
+        }
+
+        /** A POST with this idempotency key, or none when null. */
+        MockHttpServletResponse post(String path, String json, String idempotencyKey) throws Exception {
+            MockHttpServletRequestBuilder request = MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON).content(json);
+            if (idempotencyKey != null) {
+                request.header("X-Idempotency-Key", idempotencyKey);
+            }
+            return send(request);
         }
 
         MockHttpServletResponse get(String path) throws Exception {
@@ -1742,6 +1752,19 @@ class SignInAndFirmSetupIT {
         jdbc.update("INSERT INTO mandi_crop_defaults (firm_id, firm_mandi_id, crop_id, bag_weight_kg, effective_from) VALUES (?, ?, ?, 50, ?::date)",
                 firmId, firmMandiId, cropId, today);
 
+        // The offline calculator's bundle: every mandi and crop, worked out as the purchase screen does
+        MockHttpServletResponse bundle = staff.get("/api/v1/purchases/settings-bundle");
+        assertThat(bundle.getStatus()).isEqualTo(200);
+        assertThat((String) data(bundle, ".firmName")).isEqualTo("Receipt Firm");
+        assertThat((Object) data(bundle, ".settingsChangedAt")).isNotNull();
+        int mandiCount = ((List<?>) data(bundle, ".mandis")).size();
+        int cropCount = ((List<?>) data(bundle, ".crops")).size();
+        assertThat((List<?>) data(bundle, ".settings")).hasSize(mandiCount * cropCount);
+        assertThat((List<String>) data(bundle, ".settings[?(@.mandiId == '" + mandi + "' && @.cropId == '" + crop + "')].bagWeightDefault.value"))
+                .containsExactly("50.000");
+        assertThat((List<String>) data(bundle, ".settings[?(@.mandiId == '" + mandi + "' && @.cropId == '" + crop + "')].amountWeightBasis"))
+                .containsExactly("GROSS_WEIGHT");
+
         // The farmer was paid two advances before this purchase (the payments screen comes later)
         String farmer = data(owner.post("/api/v1/farmers", body("name", "Gurnam Singh")), ".id");
         Long farmerId = jdbc.queryForObject("SELECT id FROM parties WHERE public_id = ?::uuid", Long.class, farmer);
@@ -1758,8 +1781,20 @@ class SignInAndFirmSetupIT {
                 {"purchaseDate":"%s","mandiId":"%s","farmerId":"%s","cropId":"%s","weightMode":"BAGS",
                  "bagCount":100,"rate":"2333","rateUnit":"PER_QUINTAL","vehicleCount":1}"""
                 .formatted(today, mandi, farmer, crop)), ".id");
-        MockHttpServletResponse confirmed = staff.post("/api/v1/purchases/" + purchase + "/confirm", body("expectedNetPayable", "116650"));
+        // Double taps (architecture.md 6.5): the key is required; a repeat gets the first answer, nothing runs twice
+        String confirm = "/api/v1/purchases/" + purchase + "/confirm";
+        assertThat(code(staff.post(confirm, body("expectedNetPayable", "116650"), null))).isEqualTo("IDEMPOTENCY_KEY_REQUIRED");
+        assertThat(code(staff.post(confirm, body("expectedNetPayable", "116650"), "short"))).isEqualTo("IDEMPOTENCY_KEY_REQUIRED");
+        MockHttpServletResponse confirmed = staff.post(confirm, body("expectedNetPayable", "116650"), "confirm-tap-1");
         assertThat(confirmed.getStatus()).isEqualTo(200);
+        MockHttpServletResponse secondTap = staff.post(confirm, body("expectedNetPayable", "116650"), "confirm-tap-1");
+        assertThat(secondTap.getStatus()).isEqualTo(200);
+        assertThat(secondTap.getHeader("Idempotent-Replayed")).isEqualTo("true");
+        assertThat((String) data(secondTap, ".purchaseNo")).isEqualTo(data(confirmed, ".purchaseNo"));
+        assertThat(count("SELECT count(*) FROM journal_entries WHERE firm_id = ? AND source_type = 'purchase'", firmId)).isEqualTo(1);
+        assertThat(code(staff.post(confirm, body("expectedNetPayable", "1"), "confirm-tap-1"))).isEqualTo("IDEMPOTENCY_KEY_REUSED");
+        // The same key from another user is that user's own key
+        assertThat(code(owner.post(confirm, body("expectedNetPayable", "116650"), "confirm-tap-1"))).isEqualTo("PURCHASE_NOT_DRAFT");
         assertThat((String) data(confirmed, ".netWeightKg.value")).isEqualTo("4950.000");
         assertThat((String) data(confirmed, ".costPerKg")).isEqualTo("23.565657");
         assertThat((String) data(confirmed, ".stockStatus")).isEqualTo("NOT_RECEIVED");
@@ -1776,10 +1811,11 @@ class SignInAndFirmSetupIT {
         String receipts = "/api/v1/purchases/" + purchase + "/receipts";
         assertThat(code(staff.post(receipts, body("receiptDate", plusDays(today, 1), "godownId", godown, "quantityKg", "100"))))
                 .isEqualTo("VALIDATION_FAILED");
-        assertThat(code(staff.post(receipts, body("receiptDate", today, "godownId", godown, "quantityKg", "4950.001"))))
+        assertThat(code(staff.post(receipts, body("receiptDate", today, "godownId", godown, "quantityKg", "4950.001"), "receive-1")))
                 .isEqualTo("RECEIPT_MORE_THAN_PENDING");
+        // A refused attempt frees its key: corrected and sent again with the same key, it is saved
         MockHttpServletResponse part = staff.post(receipts, body("receiptDate", today, "godownId", godown, "quantityKg", "2000",
-                "bagCount", 40, "notes", "First truck"));
+                "bagCount", 40, "notes", "First truck"), "receive-1");
         assertThat(part.getStatus()).isEqualTo(200);
         assertThat((String) data(part, ".stockStatus")).isEqualTo("PARTIALLY_RECEIVED");
         assertThat((String) data(part, ".receipts[0].notes")).isEqualTo("First truck");

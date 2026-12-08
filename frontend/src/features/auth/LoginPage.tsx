@@ -12,7 +12,8 @@ import { USE_BACKEND } from '@/app/config'
 import { DEMO_MOBILE, DEMO_PASSWORD } from '@/mocks/authStore'
 import { errorCode, errorText } from '@/services/api/errorText'
 import { displayMobile, isValidMobile } from '@/utils/mobile'
-import { auth } from './session'
+import { auth, useServerUnreachable } from './session'
+import { storedBundle } from '@/features/purchase-calculator/settingsBundle'
 
 const FEATURES: { key: string; icon: LucideIcon }[] = [
   { key: 'bills', icon: Calculator },
@@ -28,6 +29,7 @@ const FEATURES: { key: string; icon: LucideIcon }[] = [
 export function LoginPage() {
   const { t } = useTranslation()
   const location = useLocation()
+  const unreachable = useServerUnreachable()
   // "Try the demo" on the landing page arrives with { demo: true }: the demo account is filled in.
   const arrival = location.state as { mobile?: string; demo?: boolean } | null
   const withDemo = !USE_BACKEND && arrival?.demo
@@ -96,6 +98,15 @@ export function LoginPage() {
           <span>{t('auth.first.added')} <Link to="/first-login" state={{ mobile }} className="font-medium text-primary hover:underline">{t('auth.first.link')}</Link></span>
         </div>}
       >
+        {unreachable && storedBundle() && (
+          <div className="mb-6 flex items-start gap-3 rounded-lg border border-warning/40 bg-warning-subtle p-4 text-sm text-warning-ink">
+            <Calculator className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>
+              {t('calculator.offlineLogin')}{' '}
+              <Link to="/purchase-calculator" className="font-medium underline">{t('calculator.openOffline')}</Link>
+            </span>
+          </div>
+        )}
         {!USE_BACKEND && <div className="mb-6 rounded-lg border border-line bg-surface-muted p-4">
           <div className="flex items-start gap-3">
             <UserRound className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />

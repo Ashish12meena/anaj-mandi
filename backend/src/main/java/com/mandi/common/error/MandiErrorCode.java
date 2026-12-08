@@ -116,6 +116,14 @@ public enum MandiErrorCode implements ErrorCode {
             "The deductions are more than the purchase amount. Check the charges."),
     PARTY_INACTIVE("PARTY_INACTIVE", 409, ErrorCategory.BUSINESS, "This farmer or client is deactivated. Reactivate them first."),
 
+    // ---- double taps and retries (architecture.md 6.5) -----------------------------
+    IDEMPOTENCY_KEY_REQUIRED("IDEMPOTENCY_KEY_REQUIRED", 400, ErrorCategory.CLIENT,
+            "This action needs an X-Idempotency-Key header (8 to 128 letters, digits, '.', '_', ':' or '-')."),
+    IDEMPOTENCY_KEY_REUSED("IDEMPOTENCY_KEY_REUSED", 409, ErrorCategory.CLIENT,
+            "This idempotency key was already used for a different request."),
+    IDEMPOTENCY_KEY_IN_PROGRESS("IDEMPOTENCY_KEY_IN_PROGRESS", 409, ErrorCategory.BUSINESS,
+            "This action is still being saved. Wait a moment and check before trying again."),
+
     // ---- stock receipts (PRD 11.2) ------------------------------------------------
     STOCK_RECEIPT_NOT_FOUND("STOCK_RECEIPT_NOT_FOUND", 404, ErrorCategory.CLIENT, "Stock receipt not found."),
     STOCK_RECEIPT_CANCELLED("STOCK_RECEIPT_CANCELLED", 409, ErrorCategory.BUSINESS, "This stock receipt is already cancelled."),

@@ -7,7 +7,9 @@ import { LanguageMenu } from '@/components/navigation/LanguageMenu'
 import { AppLayout } from '@/app/layouts/AppLayout'
 import { LandingPage } from '@/features/landing/LandingPage'
 import { USE_BACKEND } from '@/app/config'
-import { useSession } from './session'
+import { useServerUnreachable, useSession } from './session'
+import { OfflineCalculatorPage } from '@/features/purchase-calculator/PurchaseCalculatorPage'
+import { storedBundle } from '@/features/purchase-calculator/settingsBundle'
 import { cn } from '@/utils/cn'
 
 /** Page frame for log in, sign up, password reset and firm creation: brand, language, content. */
@@ -97,12 +99,37 @@ function Checking() {
  */
 export function RequireAuth() {
   const session = useSession()
+  const unreachable = useServerUnreachable()
   const location = useLocation()
   if (session === undefined) return <Checking />
+  // PRD 9.10: no connection, but this device kept the calculator settings: the calculator still works.
+  if (!session && unreachable && location.pathname === '/purchase-calculator' && storedBundle()) return <OfflineCalculator />
   if (!session && location.pathname === '/') return <LandingPage />
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   if (session.isNew) return <Navigate to="/create-firm" replace />
   return <AppLayout />
+}
+
+/** The calculator without the app around it: nobody can be signed in while the server is out of reach. */
+function OfflineCalculator() {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas">
+      <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 lg:px-6">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-white">
+          <Wheat className="size-5" aria-hidden="true" />
+        </span>
+        <span className="text-base font-semibold text-ink">{t('app.name')}</span>
+        <div className="ml-auto flex items-center gap-2">
+          <Link to="/login" className="text-sm font-medium text-primary hover:underline">{t('calculator.backToLogin')}</Link>
+          <LanguageMenu />
+        </div>
+      </header>
+      <main className="flex-1 px-4 py-5 md:py-6 lg:px-6">
+        <div className="mx-auto max-w-[1440px]"><OfflineCalculatorPage /></div>
+      </main>
+    </div>
+  )
 }
 
 /** Log in / sign up / reset: once signed in, go on to where the user was heading. */

@@ -78,7 +78,11 @@ class PurchaseQueryService implements GetPurchaseSettingsUseCase, ListPurchasesU
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.CROP_NOT_FOUND));
         LocalDate date = q.date() == null ? mandiAccess.today() : q.date();
 
-        PurchaseCalculations.Rules rules = calculations.rules(firmId, firmMandi, cropId, date);
+        return toResult(q.mandiId(), q.cropId(), date, calculations.rules(firmId, firmMandi, cropId, date));
+    }
+
+    /** The rules worked out for a mandi, crop and date, as the screens get them. Shared with the settings bundle. */
+    static PurchaseSettingsResult toResult(UUID mandiId, UUID cropId, LocalDate date, PurchaseCalculations.Rules rules) {
         PurchaseSettings s = rules.settings();
         List<PurchaseSettingsResult.Charge> charges = s.charges().stream()
                 .map(c -> new PurchaseSettingsResult.Charge(rules.chargeRules().get(c.id()).getPublicId(), c.nameEn(),
@@ -89,7 +93,7 @@ class PurchaseQueryService implements GetPurchaseSettingsUseCase, ListPurchasesU
                 .sorted(Map.Entry.comparingByKey())
                 .map(e -> new PurchaseSettingsResult.Rounding(e.getKey(), e.getValue().precision(), e.getValue().method()))
                 .toList();
-        return new PurchaseSettingsResult(q.mandiId(), q.cropId(), date,
+        return new PurchaseSettingsResult(mandiId, cropId, date,
                 s.bagWeightDefault() == null ? null
                         : new PurchaseSettingsResult.BagWeightDefault(s.bagWeightDefault().value(), s.bagWeightDefault().source()),
                 s.weightDeductions().stream().map(w -> new PurchaseSettingsResult.WeightDeduction(w.basis(), w.value())).toList(),

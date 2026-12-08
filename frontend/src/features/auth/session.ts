@@ -7,6 +7,7 @@ import { normaliseMobile } from '@/utils/mobile'
 import type { Language } from '@/i18n'
 import * as demo from '@/mocks/authStore'
 import { currentUser, defaultMandiId, firms as demoFirms, mandis as demoMandis } from '@/mocks/data'
+import { clearCalculatorSettings } from '@/features/purchase-calculator/settingsBundle'
 
 /**
  * Who is signed in, and the sign-in actions (PRD 4.1-4.2), for both modes (app/config.ts):
@@ -85,6 +86,15 @@ function useBackendSession(): Session | null | undefined {
   return me.data ?? null // backend down: treated as signed out; the log in screen then says why
 }
 
+/**
+ * Backend mode: the server could not be reached when asking who is signed in (not a 401). The
+ * offline calculator opens then, on the settings this device kept (PRD 9.10).
+ */
+export function useServerUnreachable(): boolean {
+  const me = useQuery({ queryKey: ME, queryFn: fetchMe, staleTime: Infinity, retry: false, enabled: USE_BACKEND })
+  return USE_BACKEND && me.isError
+}
+
 const signedIn = (me: MeWire) => queryClient.setQueryData(ME, toSession(me))
 const otpSent = (wire: OtpSentWire): OtpSent => ({ resendAfterSeconds: wire.resendAfterSeconds, expiresInSeconds: wire.expiresInSeconds })
 const wirePurpose = (purpose: OtpPurpose) => ({ register: 'REGISTER', reset: 'RESET_PASSWORD', first: 'STAFF_FIRST_LOGIN' })[purpose]
@@ -124,6 +134,7 @@ const backendAuth = {
     signedIn(await apiSend<MeWire>('POST', '/api/v1/auth/first-login/complete', { mobile, code, password }))
   },
   async logOut() {
+    clearCalculatorSettings()   // PRD 9.10: logging out removes the calculator settings from the device
     try {
       await apiSend<void>('POST', '/api/v1/auth/logout')
     } finally {
@@ -135,12 +146,13 @@ const backendAuth = {
     const list = await apiGet<MandiWire[]>('/api/v1/mandis')
     return list.map((m) => ({ id: m.id, name_en: m.nameEn, name_hi: m.nameHi, isDefault: m.appDefault }))
   },
-  async createFirm(firm: NewFirm) {
+  /** `idempotencyKey`: one per Create firm form, so a double tap creates one firm. */
+  async createFirm(firm: NewFirm, idempotencyKey: string) {
     await apiSend('POST', '/api/v1/firms', {
       name: firm.name.trim(), ownerName: blank(firm.ownerName), mobile: firm.mobile, email: blank(firm.email),
       address: blank(firm.address), city: blank(firm.city), district: blank(firm.district), state: blank(firm.state),
       pincode: blank(firm.pincode), businessInfo: blank(firm.businessInfo), mandiId: blank(firm.mandiId),
-    })
+    }, { idempotencyKey })
     await queryClient.invalidateQueries({ queryKey: ME })
   },
   async switchFirm(firmId: string) {

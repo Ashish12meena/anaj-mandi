@@ -20,6 +20,7 @@ import { USE_BACKEND } from '@/app/config'
 import { pickName } from '@/i18n'
 import { formatDate, formatQtl, formatRate, formatRupees } from '@/utils/format'
 import { errorText } from '@/services/api/errorText'
+import { newActionKey } from '@/services/api/client'
 import { useFirmMandis } from '@/features/settings/mandis'
 import { useCrops } from '@/features/settings/crops'
 import { CancelPurchaseDialog } from './components/CancelPurchaseDialog'
@@ -39,6 +40,7 @@ export function PurchasesPage() {
   const [cancelling, setCancelling] = useState<PurchaseRecord | null>(null)
   const [deleting, setDeleting] = useState<PurchaseRecord | null>(null)
   const [removing, setRemoving] = useState(false)
+  const [cancelKey, setCancelKey] = useState(newActionKey)   // renewed each time the dialog opens
   const mandis = useFirmMandis(firm.id).data?.mandis ?? []
   const crops = useCrops(firm.id).data?.crops ?? []
 
@@ -75,7 +77,7 @@ export function PurchasesPage() {
   }
 
   const cancel = async (reason: string) => {
-    await purchasesApi.cancel(firm.id, cancelling!.id, reason)
+    await purchasesApi.cancel(firm.id, cancelling!.id, reason, cancelKey)
     toast.success(t('purchaseDetail.cancelled'))
   }
 
@@ -211,7 +213,7 @@ export function PurchasesPage() {
                           {p.status === 'confirmed' && isOwner && (
                             <>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem disabled={locked(p)} onSelect={() => setCancelling(p)} className="text-danger">
+                              <DropdownMenuItem disabled={locked(p)} onSelect={() => { setCancelKey(newActionKey()); setCancelling(p) }} className="text-danger">
                                 <Ban aria-hidden="true" />
                                 <span className="flex flex-col">
                                   {t('purchases.cancelPurchase')}
