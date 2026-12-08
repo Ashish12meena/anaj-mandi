@@ -1,0 +1,6 @@
+# Docker build context is backend/ (see Dockerfile).
+target
+docs
+**/.env
+**/.env.*
+!**/.env.example
