@@ -33,9 +33,12 @@ RUN useradd --system --no-create-home mandi
 COPY --from=build /app/target/mandi-backend-*.jar app.jar
 USER mandi
 
-# Render's free plan has 512 MB of memory: cap the heap and keep the
-# JVM's own overhead small.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k"
+# Render's free plan has 512 MB of memory for the whole process, not
+# just the heap. Fixed limits for every large JVM area (heap, class
+# metadata, compiled code, thread stacks); measured locally at about
+# 310 MB peak after start-up and requests. TieredStopAtLevel=1 uses only
+# the quick compiler: less memory and a faster start on a small CPU.
+ENV JAVA_TOOL_OPTIONS="-Xmx200m -Xss256k -XX:MaxMetaspaceSize=150m -XX:ReservedCodeCacheSize=40m -XX:MaxDirectMemorySize=16m -XX:+UseSerialGC -XX:TieredStopAtLevel=1"
 
 # Render sets PORT; application.yaml reads it (default 8080).
 EXPOSE 8080
