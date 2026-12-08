@@ -10,16 +10,19 @@ import com.mandi.api.v1.purchase.dto.request.CancelPurchaseRequest;
 import com.mandi.api.v1.purchase.dto.request.ConfirmPurchaseRequest;
 import com.mandi.api.v1.purchase.dto.request.PrintPurchaseRequest;
 import com.mandi.api.v1.purchase.dto.request.PurchaseDetailsRequest;
+import com.mandi.api.v1.purchase.dto.request.ReceiveStockRequest;
 import com.mandi.api.v1.purchase.dto.request.SavePurchaseRequest;
 import com.mandi.api.v1.purchase.dto.response.PurchaseListResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsResponse;
 import com.mandi.application.port.in.dto.CancelPurchaseCommand;
+import com.mandi.application.port.in.dto.CancelStockReceiptCommand;
 import com.mandi.application.port.in.dto.ConfirmPurchaseCommand;
 import com.mandi.application.port.in.dto.PrintPurchaseCommand;
 import com.mandi.application.port.in.dto.PurchaseListResult;
 import com.mandi.application.port.in.dto.PurchaseResult;
 import com.mandi.application.port.in.dto.PurchaseSettingsResult;
+import com.mandi.application.port.in.dto.ReceiveStockCommand;
 import com.mandi.application.port.in.dto.SavePurchaseCommand;
 import com.mandi.application.port.in.dto.UpdatePurchaseDetailsCommand;
 
@@ -49,6 +52,17 @@ public class PurchaseApiMapper {
 
     public CancelPurchaseCommand toCommand(CancelPurchaseRequest r, long actorUserId, Long firmId, UUID purchaseId) {
         return new CancelPurchaseCommand(firmId, actorUserId, purchaseId, r.reason());
+    }
+
+    public ReceiveStockCommand toCommand(ReceiveStockRequest r, long actorUserId, Long firmId, UUID purchaseId) {
+        return new ReceiveStockCommand(firmId, actorUserId, purchaseId, r.receiptDate(), r.godownId(), r.quantityKg(),
+                r.bagCount(), r.notes());
+    }
+
+    /** Cancelling a stock receipt takes the same body as cancelling a purchase: a reason. */
+    public CancelStockReceiptCommand toReceiptCommand(CancelPurchaseRequest r, long actorUserId, Long firmId, UUID purchaseId,
+                                                      UUID receiptId) {
+        return new CancelStockReceiptCommand(firmId, actorUserId, purchaseId, receiptId, r.reason());
     }
 
     public UpdatePurchaseDetailsCommand toCommand(PurchaseDetailsRequest r, long actorUserId, Long firmId, UUID purchaseId) {
@@ -104,7 +118,7 @@ public class PurchaseApiMapper {
                                 text(l.overrideAmount()), l.overrideReason())).toList()),
                 text(p.paidAmount()), text(p.outstanding()),
                 p.receipts().stream().map(r -> new PurchaseResponse.Receipt(r.id(), r.receiptDate(), godown(r.godown()),
-                        text(r.quantityKg()), r.bagCount(), r.status())).toList(),
+                        text(r.quantityKg()), r.bagCount(), r.notes(), r.status(), r.cancelReason())).toList(),
                 p.allocations().stream().map(a -> new PurchaseResponse.Allocation(a.paymentId(), a.voucherNo(),
                         a.paymentDate(), text(a.amount()), a.status())).toList(),
                 p.expenses().stream().map(e -> new PurchaseResponse.LinkedExpense(e.id(), e.voucherNo(), e.expenseDate(),

@@ -78,7 +78,7 @@ public record PurchaseResult(UUID id, String purchaseNo, String financialYear, L
     }
 
     public record Receipt(UUID id, LocalDate receiptDate, Godown godown, BigDecimal quantityKg, Integer bagCount,
-                          RecordStatus status) {
+                          String notes, RecordStatus status, String cancelReason) {
     }
 
     public record Allocation(UUID paymentId, String voucherNo, LocalDate paymentDate, BigDecimal amount,

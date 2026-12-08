@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.mandi.api.support.response.Responses;
 import com.mandi.api.support.session.SessionAuth;
 import com.mandi.api.v1.purchase.dto.request.CancelPurchaseRequest;
+import com.mandi.api.v1.purchase.dto.request.ReceiveStockRequest;
 import com.mandi.api.v1.purchase.dto.request.ConfirmPurchaseRequest;
 import com.mandi.api.v1.purchase.dto.request.PrintPurchaseRequest;
 import com.mandi.api.v1.purchase.dto.request.PurchaseDetailsRequest;
@@ -31,6 +32,8 @@ import com.mandi.api.v1.purchase.dto.response.PurchaseResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsResponse;
 import com.mandi.api.v1.purchase.mapper.PurchaseApiMapper;
 import com.mandi.application.port.in.CancelPurchaseUseCase;
+import com.mandi.application.port.in.CancelStockReceiptUseCase;
+import com.mandi.application.port.in.ReceivePurchaseStockUseCase;
 import com.mandi.application.port.in.ConfirmPurchaseUseCase;
 import com.mandi.application.port.in.CreatePurchaseDraftUseCase;
 import com.mandi.application.port.in.DeletePurchaseDraftUseCase;
@@ -74,6 +77,8 @@ public class PurchaseController {
     private final CancelPurchaseUseCase cancel;
     private final UpdatePurchaseDetailsUseCase details;
     private final RecordPurchasePrintUseCase print;
+    private final ReceivePurchaseStockUseCase receive;
+    private final CancelStockReceiptUseCase cancelReceipt;
     private final SessionAuth session;
     private final PurchaseApiMapper mapper;
 
@@ -81,7 +86,8 @@ public class PurchaseController {
                               CreatePurchaseDraftUseCase create, UpdatePurchaseDraftUseCase update,
                               DeletePurchaseDraftUseCase delete, ConfirmPurchaseUseCase confirm,
                               CancelPurchaseUseCase cancel, UpdatePurchaseDetailsUseCase details,
-                              RecordPurchasePrintUseCase print, SessionAuth session, PurchaseApiMapper mapper) {
+                              RecordPurchasePrintUseCase print, ReceivePurchaseStockUseCase receive,
+                              CancelStockReceiptUseCase cancelReceipt, SessionAuth session, PurchaseApiMapper mapper) {
         this.settings = settings;
         this.list = list;
         this.get = get;
@@ -92,6 +98,8 @@ public class PurchaseController {
         this.cancel = cancel;
         this.details = details;
         this.print = print;
+        this.receive = receive;
+        this.cancelReceipt = cancelReceipt;
         this.session = session;
         this.mapper = mapper;
     }
@@ -173,6 +181,25 @@ public class PurchaseController {
                                                                 HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(cancel.cancel(mapper.toCommand(request, userId, session.activeFirmId(http), id))));
+    }
+
+    @PostMapping("/{id}/receipts")
+    @Operation(summary = "Receive grain of a confirmed purchase into a godown, in full or in part")
+    public ResponseEntity<ApiEnvelope<PurchaseResponse>> receive(@PathVariable UUID id,
+                                                                 @Valid @RequestBody ReceiveStockRequest request,
+                                                                 HttpServletRequest http) {
+        long userId = session.requireUserId();
+        return Responses.ok(mapper.toResponse(receive.receive(mapper.toCommand(request, userId, session.activeFirmId(http), id))));
+    }
+
+    @PostMapping("/{id}/receipts/{receiptId}/cancel")
+    @Operation(summary = "Cancel one stock receipt with a reason; its stock goes back out (owner only)")
+    public ResponseEntity<ApiEnvelope<PurchaseResponse>> cancelReceipt(@PathVariable UUID id, @PathVariable UUID receiptId,
+                                                                       @Valid @RequestBody CancelPurchaseRequest request,
+                                                                       HttpServletRequest http) {
+        long userId = session.requireUserId();
+        return Responses.ok(mapper.toResponse(cancelReceipt.cancel(
+                mapper.toReceiptCommand(request, userId, session.activeFirmId(http), id, receiptId))));
     }
 
     @PutMapping("/{id}/details")

@@ -68,7 +68,7 @@ public record PurchaseResponse(UUID id, String purchaseNo, String financialYear,
     }
 
     public record Receipt(UUID id, LocalDate receiptDate, Godown godown, String quantityKg, Integer bagCount,
-                          RecordStatus status) {
+                          String notes, RecordStatus status, String cancelReason) {
     }
 
     public record Allocation(UUID paymentId, String voucherNo, LocalDate paymentDate, String amount,

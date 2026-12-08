@@ -109,7 +109,7 @@ class PurchaseViews {
         List<PurchaseResult.Receipt> receipts = p.getId() == null ? List.of() : purchases.findReceipts(firmId, p.getId())
                 .stream()
                 .map(r -> new PurchaseResult.Receipt(r.getPublicId(), r.getReceiptDate(), n.godown(r.getGodownId()),
-                        r.getQuantityKg(), r.getBagCount(), r.getStatus()))
+                        r.getQuantityKg(), r.getBagCount(), r.getNotes(), r.getStatus(), r.getCancelReason()))
                 .toList();
         List<PurchaseResult.Allocation> allocations = p.getId() == null ? List.of() : purchases.findAllocations(firmId, p.getId())
                 .stream()

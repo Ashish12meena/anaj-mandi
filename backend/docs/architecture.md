@@ -267,6 +267,8 @@ calls `PeriodGuard.recordedChange`, so a change inside a closed year is flagged.
 | `POST /api/v1/purchases`, `PUT /{id}`, `DELETE /{id}` | A draft: may be incomplete, but what it has must be well formed (`VALIDATION_FAILED`, every field at once). Not on a locked date. Only its creator or an owner changes or deletes it (`DRAFT_NOT_YOURS`); only while it is a draft (`PURCHASE_NOT_DRAFT`). Saving recalculates with the rules in force and stores the snapshot |
 | `POST /api/v1/purchases/{id}/confirm` `{expectedNetPayable, expenseMoneyAccountId, expensePaymentMode}` | Locks the draft, requires every field, an active farmer (`PARTY_INACTIVE`) and godown (`GODOWN_INACTIVE`), recalculates; `PURCHASE_TOTAL_CHANGED` if the net payable differs from what the user saw, `PURCHASE_NET_PAYABLE_NEGATIVE` below zero. Then numbers it, posts, receives the stock (`on_confirm` mode) and records firm-paid expenses |
 | `POST /api/v1/purchases/{id}/cancel` `{reason}` | Owner only, reason required, only a confirmed purchase (`PURCHASE_NOT_CONFIRMED`), not when its date or a receipt's or expense's date is locked. Reverses the stock (`STOCK_NOT_ENOUGH` once it has gone out) and every entry on the original dates, cancels the receipts, expenses and their payment, releases payments applied to it (they become advances). The number stays |
+| `POST /api/v1/purchases/{id}/receipts` `{receiptDate, godownId, quantityKg, bagCount, notes}` | Grain of a confirmed purchase arriving later, in full or in parts (PRD 11.2); any member. Not after today, not before the purchase date, not on a locked date, an active godown; at most what is still to come (`RECEIPT_MORE_THAN_PENDING`). Valued at received kg x the purchase's cost per kg; the receipt that completes the purchase takes what is left of the gross amount, so Stock in transit clears exactly. Updates the stock status |
+| `POST /api/v1/purchases/{id}/receipts/{receiptId}/cancel` `{reason}` | Owner only, reason required, not on a locked date, once (`STOCK_RECEIPT_CANCELLED`); `STOCK_NOT_ENOUGH` once the grain has gone out. Reverses the stock movement and the entry; the purchase is partly or not received again |
 | `PUT /api/v1/purchases/{id}/details` | Record-only details of a confirmed or cancelled purchase (variety, moisture, quality, lot, vehicle, weighment, notes): no amount changes; audited field by field |
 | `POST /api/v1/purchases/{id}/print` `{language, format}` | Logs a print or reprint (PRD 10.3); defaults to the firm's bill language and A4. 204 |
 
@@ -285,8 +287,10 @@ their column scales (weights 3, money 2, unrounded 6), so a response reads the s
 after a reload. Bulk updates (`releaseAllocations`, `recordedChange`) clear the persistence context,
 so confirm and cancel read the purchase again before answering.
 
-Not yet: receipts for `on_receipt` mode, applying a farmer's advance automatically, the
-idempotency filter, the offline settings bundle.
+Confirming also applies the farmer's advances (Data Model 7.8): active farmer payments not yet
+applied in full go to the new purchase, oldest first, up to its net payable, each allocation dated
+on its payment's date. The purchase row is locked first, then the payments (`FOR UPDATE`). A
+payment dated in the locked period cannot be applied again (PRD 20.4), so it stays an advance.
 
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.

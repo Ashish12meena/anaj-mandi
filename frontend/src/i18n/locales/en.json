@@ -606,6 +606,28 @@
     "snapshotNote": "Amounts as calculated when the bill was confirmed.",
     "bagsWithPart": "{{bags}} + 1 part bag"
   },
+  "receiveStock": {
+    "title": "Receive stock · {{billNo}}",
+    "description": "Still to be received: {{weight}}. Record what arrived in the godown; the rest can come later.",
+    "date": "Date received",
+    "godown": "Godown",
+    "weight": "Weight received",
+    "bags": "Bags",
+    "notes": "Notes (truck, gate pass…)",
+    "save": "Receive stock",
+    "open": "Receive stock",
+    "saved": "Stock received.",
+    "pending": "Still to be received",
+    "none": "Nothing received yet.",
+    "tooMuch": "At most {{weight}} is still to be received.",
+    "dateFuture": "The date cannot be later than today.",
+    "dateBeforePurchase": "The grain cannot arrive before the purchase date ({{date}}).",
+    "cancel": "Cancel this receipt",
+    "cancelTitle": "Cancel stock receipt",
+    "cancelBody": "{{weight}} received in {{godown}} on {{date}} goes back out of stock, and the purchase shows it as not yet received. Refused if that grain has already been sold or moved.",
+    "cancelConfirm": "Cancel receipt",
+    "cancelled": "Stock receipt cancelled."
+  },
   "purchaseDetail": {
     "title": "Purchase {{billNo}}",
     "draftTitle": "Draft purchase",
@@ -2730,7 +2752,10 @@
     "DRAFT_NOT_YOURS": "Only the person who made this draft, or an owner, can change it.",
     "PURCHASE_TOTAL_CHANGED": "The settings changed while you were entering this purchase, so the net payable is now different. Check the new figures and confirm again.",
     "PURCHASE_NET_PAYABLE_NEGATIVE": "The deductions are more than the purchase amount. Check the charges.",
-    "PARTY_INACTIVE": "This farmer or client is deactivated. Reactivate them first."
+    "PARTY_INACTIVE": "This farmer or client is deactivated. Reactivate them first.",
+    "STOCK_RECEIPT_NOT_FOUND": "Stock receipt not found.",
+    "STOCK_RECEIPT_CANCELLED": "This stock receipt is already cancelled.",
+    "RECEIPT_MORE_THAN_PENDING": "This is more than is still to be received for this purchase."
   },
   "parties": {
     "form": {

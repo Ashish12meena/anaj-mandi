@@ -1713,6 +1713,118 @@ class SignInAndFirmSetupIT {
         assertThat(code(staff.post("/api/v1/purchases", body("purchaseDate", today, "mandiId", mandi)))).isEqualTo("DATE_LOCKED");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void aPurchaseReceivedLaterInPartsTakesTheFarmersAdvances() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Receipt Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        owner.post("/api/v1/firm-users", body("name", "Staff", "mobile", staffMobile, "role", "STAFF"));
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+        jdbc.update("UPDATE firms SET stock_receipt_mode = 'on_receipt' WHERE id = ?", firmId);
+
+        // No charges; 0.5 kg a bag off the weight; the amount on the gross weight, so the cost per kg is not round
+        String mandi = defaultMandi(owner);
+        Long firmMandiId = jdbc.queryForObject("SELECT id FROM firm_mandis WHERE firm_id = ? AND is_default", Long.class, firmId);
+        jdbc.update("UPDATE firm_mandis SET amount_weight_basis = 'gross_weight' WHERE id = ?", firmMandiId);
+        String crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE public_id = ?::uuid", Long.class, crop);
+        String godown = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+        for (String table : List.of("charge_rules", "weight_deduction_rules", "rounding_rules", "mandi_crop_defaults")) {
+            jdbc.update("UPDATE " + table + " SET is_active = false WHERE firm_id = ?", firmId);
+        }
+        jdbc.update("INSERT INTO weight_deduction_rules (firm_id, firm_mandi_id, basis, value, effective_from) VALUES (?, ?, 'per_bag_kg', 0.5, ?::date)",
+                firmId, firmMandiId, today);
+        jdbc.update("INSERT INTO mandi_crop_defaults (firm_id, firm_mandi_id, crop_id, bag_weight_kg, effective_from) VALUES (?, ?, ?, 50, ?::date)",
+                firmId, firmMandiId, cropId, today);
+
+        // The farmer was paid two advances before this purchase (the payments screen comes later)
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Gurnam Singh")), ".id");
+        Long farmerId = jdbc.queryForObject("SELECT id FROM parties WHERE public_id = ?::uuid", Long.class, farmer);
+        Long cashId = jdbc.queryForObject("SELECT id FROM money_accounts WHERE firm_id = ? ORDER BY id LIMIT 1", Long.class, firmId);
+        for (String[] advance : List.of(new String[] {"PAY/T/1", "30000"}, new String[] {"PAY/T/2", "50000"})) {
+            jdbc.update("""
+                    INSERT INTO payments (firm_id, voucher_no, financial_year, payment_date, kind, money_account_id, party_id, amount, mode)
+                    VALUES (?, ?, '2026-27', ?::date, 'farmer_payment', ?, ?, ?::numeric, 'cash')""",
+                    firmId, advance[0], today, cashId, farmerId, advance[1]);
+        }
+
+        // On-receipt mode: no godown needed to confirm; nothing enters stock yet
+        String purchase = data(staff.post("/api/v1/purchases", """
+                {"purchaseDate":"%s","mandiId":"%s","farmerId":"%s","cropId":"%s","weightMode":"BAGS",
+                 "bagCount":100,"rate":"2333","rateUnit":"PER_QUINTAL","vehicleCount":1}"""
+                .formatted(today, mandi, farmer, crop)), ".id");
+        MockHttpServletResponse confirmed = staff.post("/api/v1/purchases/" + purchase + "/confirm", body("expectedNetPayable", "116650"));
+        assertThat(confirmed.getStatus()).isEqualTo(200);
+        assertThat((String) data(confirmed, ".netWeightKg.value")).isEqualTo("4950.000");
+        assertThat((String) data(confirmed, ".costPerKg")).isEqualTo("23.565657");
+        assertThat((String) data(confirmed, ".stockStatus")).isEqualTo("NOT_RECEIVED");
+        assertThat((List<?>) data(confirmed, ".receipts")).isEmpty();
+        assertThat(balance(firmId, "stock_in_transit")).isEqualByComparingTo("116650.00");
+
+        // The advances were applied to it, oldest first
+        assertThat((String) data(confirmed, ".paymentStatus")).isEqualTo("PARTIALLY_PAID");
+        assertThat((String) data(confirmed, ".paidAmount")).isEqualTo("80000.00");
+        assertThat((String) data(confirmed, ".outstanding")).isEqualTo("36650.00");
+        assertThat((List<String>) data(confirmed, ".allocations[*].voucherNo")).containsExactly("PAY/T/1", "PAY/T/2");
+
+        // Receiving: never more than is still to come, never after today
+        String receipts = "/api/v1/purchases/" + purchase + "/receipts";
+        assertThat(code(staff.post(receipts, body("receiptDate", plusDays(today, 1), "godownId", godown, "quantityKg", "100"))))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(receipts, body("receiptDate", today, "godownId", godown, "quantityKg", "4950.001"))))
+                .isEqualTo("RECEIPT_MORE_THAN_PENDING");
+        MockHttpServletResponse part = staff.post(receipts, body("receiptDate", today, "godownId", godown, "quantityKg", "2000",
+                "bagCount", 40, "notes", "First truck"));
+        assertThat(part.getStatus()).isEqualTo(200);
+        assertThat((String) data(part, ".stockStatus")).isEqualTo("PARTIALLY_RECEIVED");
+        assertThat((String) data(part, ".receipts[0].notes")).isEqualTo("First truck");
+        assertThat(balance(firmId, "stock")).isEqualByComparingTo("47131.31");
+        assertThat(balance(firmId, "stock_in_transit")).isEqualByComparingTo("69518.69");
+
+        // The last part takes what is left of the value, so stock in transit clears exactly
+        MockHttpServletResponse rest = staff.post(receipts, body("receiptDate", today, "godownId", godown, "quantityKg", "2950"));
+        assertThat((String) data(rest, ".stockStatus")).isEqualTo("RECEIVED");
+        assertThat(balance(firmId, "stock_in_transit")).isEqualByComparingTo("0");
+        assertThat(balance(firmId, "stock")).isEqualByComparingTo("116650.00");
+        assertThat(jdbc.queryForMap("SELECT quantity_kg, total_value FROM stock_balances WHERE firm_id = ?", firmId))
+                .satisfies(b -> {
+                    assertThat((java.math.BigDecimal) b.get("quantity_kg")).isEqualByComparingTo("4950");
+                    assertThat((java.math.BigDecimal) b.get("total_value")).isEqualByComparingTo("116650.00");
+                });
+        assertThat(code(staff.post(receipts, body("receiptDate", today, "godownId", godown, "quantityKg", "1"))))
+                .isEqualTo("RECEIPT_MORE_THAN_PENDING");
+
+        // Cancelling a receipt: owner only, with a reason; the purchase goes back to partly received
+        String first = data(rest, ".receipts[0].id");
+        assertThat(code(staff.post(receipts + "/" + first + "/cancel", body("reason", "Wrong godown")))).isEqualTo("OWNER_ONLY");
+        MockHttpServletResponse undone = owner.post(receipts + "/" + first + "/cancel", body("reason", "Wrong godown"));
+        assertThat((String) data(undone, ".stockStatus")).isEqualTo("PARTIALLY_RECEIVED");
+        assertThat((String) data(undone, ".receipts[0].status")).isEqualTo("CANCELLED");
+        assertThat((String) data(undone, ".receipts[0].cancelReason")).isEqualTo("Wrong godown");
+        assertThat(balance(firmId, "stock_in_transit")).isEqualByComparingTo("47131.31");
+        assertThat(code(owner.post(receipts + "/" + first + "/cancel", body("reason", "Again")))).isEqualTo("STOCK_RECEIPT_CANCELLED");
+
+        // Received again in full: in transit clears again, the books balance
+        MockHttpServletResponse again = staff.post(receipts, body("receiptDate", today, "godownId", godown, "quantityKg", "2000"));
+        assertThat((String) data(again, ".stockStatus")).isEqualTo("RECEIVED");
+        assertThat(balance(firmId, "stock_in_transit")).isEqualByComparingTo("0");
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'stock_receipt'", firmId)).isEqualTo(4);
+
+        // Cancelling the purchase cancels its receipts and frees the advances again
+        MockHttpServletResponse cancelled = owner.post("/api/v1/purchases/" + purchase + "/cancel", body("reason", "Duplicate"));
+        assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
+        assertThat(count("SELECT count(*) FROM stock_receipts WHERE firm_id = ? AND status = 'active'", firmId)).isZero();
+        assertThat(count("SELECT count(*) FROM payment_allocations WHERE firm_id = ? AND status = 'active'", firmId)).isZero();
+        assertThat(balance(firmId, "stock")).isEqualByComparingTo("0");
+    }
+
     /** Debits less credits on a system ledger account of the firm. */
     private java.math.BigDecimal balance(Long firmId, String systemKey) {
         java.math.BigDecimal b = jdbc.queryForObject("""

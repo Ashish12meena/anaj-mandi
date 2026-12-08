@@ -114,7 +114,13 @@ public enum MandiErrorCode implements ErrorCode {
             "The net payable has changed (the mandi charges may have changed). Check the calculation and confirm again."),
     PURCHASE_NET_PAYABLE_NEGATIVE("PURCHASE_NET_PAYABLE_NEGATIVE", 409, ErrorCategory.BUSINESS,
             "The deductions are more than the purchase amount. Check the charges."),
-    PARTY_INACTIVE("PARTY_INACTIVE", 409, ErrorCategory.BUSINESS, "This farmer or client is deactivated. Reactivate them first.");
+    PARTY_INACTIVE("PARTY_INACTIVE", 409, ErrorCategory.BUSINESS, "This farmer or client is deactivated. Reactivate them first."),
+
+    // ---- stock receipts (PRD 11.2) ------------------------------------------------
+    STOCK_RECEIPT_NOT_FOUND("STOCK_RECEIPT_NOT_FOUND", 404, ErrorCategory.CLIENT, "Stock receipt not found."),
+    STOCK_RECEIPT_CANCELLED("STOCK_RECEIPT_CANCELLED", 409, ErrorCategory.BUSINESS, "This stock receipt is already cancelled."),
+    RECEIPT_MORE_THAN_PENDING("RECEIPT_MORE_THAN_PENDING", 409, ErrorCategory.BUSINESS,
+            "This is more than is still to be received for this purchase.");
 
     private final String code;
     private final int httpStatus;

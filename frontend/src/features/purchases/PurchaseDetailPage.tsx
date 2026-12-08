@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Ban, FileText, HandCoins, Pencil, Printer } from 'lucide-react'
+import { ArrowLeft, Ban, FileText, HandCoins, PackageCheck, Pencil, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
@@ -13,14 +13,16 @@ import { DocumentStatusBadge, PaymentStatusBadge, StockStatusBadge } from '@/com
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { USE_BACKEND } from '@/app/config'
-import { formatDate, formatDateTime, formatRupees } from '@/utils/format'
+import { formatDate, formatDateTime, formatKg, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { errorText } from '@/services/api/errorText'
 import { deductionRequests } from '@/mocks/transactions'
 import { PurchaseBill } from './components/PurchaseBill'
 import { payBillPath } from '@/features/payments/partyMoney'
 import { CancelPurchaseDialog } from './components/CancelPurchaseDialog'
-import { purchasesApi, usePurchase } from './purchases'
+import { ReceiveStockDialog } from './components/ReceiveStockDialog'
+import { CancelRecordDialog } from '@/components/feedback/CancelRecordDialog'
+import { purchasesApi, usePurchase, type ReceiveInput, type StockReceipt } from './purchases'
 
 /**
  * Purchase detail with bill preview - guideline 8.23, PRD 10.1-10.3.
@@ -36,6 +38,8 @@ export function PurchaseDetailPage() {
   const [language, setLanguage] = useState<'en' | 'hi'>(params.get('billLang') === 'hi' ? 'hi' : params.get('billLang') === 'en' ? 'en' : firm.defaultBillLanguage)
   const [format, setFormat] = useState<'a4' | 'receipt'>(params.get('paper') === 'receipt' ? 'receipt' : 'a4')
   const [cancelling, setCancelling] = useState(false)
+  const [receiving, setReceiving] = useState(false)
+  const [undoing, setUndoing] = useState<StockReceipt | null>(null)
 
   if (query.isPending) return <PageHeader title={t('nav.purchases')} />
   if (query.isError) {
@@ -60,6 +64,19 @@ export function PurchaseDetailPage() {
     // PRD 10.3: every print and reprint is logged; a failed log does not stop the print.
     purchasesApi.printed(purchase.id, language, format).catch(() => {})
     if (!USE_BACKEND) toast(t('purchaseDetail.printLogged'))
+  }
+
+  const isLocked = (date: string) => Boolean(firm.lockDate && date <= firm.lockDate)
+
+  const receive = async (input: ReceiveInput) => {
+    if (!USE_BACKEND) { toast(t('common.notSaved')); return }
+    await purchasesApi.receive(firm.id, purchase.id, input)
+    toast.success(t('receiveStock.saved'))
+  }
+
+  const cancelReceipt = async (reason: string) => {
+    await purchasesApi.cancelReceipt(firm.id, purchase.id, undoing!.id, reason)
+    toast.success(t('receiveStock.cancelled'))
   }
 
   const cancel = async (reason: string) => {
@@ -149,10 +166,33 @@ export function PurchaseDetailPage() {
 
           {purchase.status === 'confirmed' && (
             <Panel>
-              <PanelHeader title={t('purchaseDetail.stockTitle')} />
-              <PanelBody className="flex items-center justify-between gap-3">
-                <span className="text-sm">{purchase.godown && `${t('purchaseDetail.godown')}: ${purchase.godown.name}`}</span>
-                <StockStatusBadge status={purchase.stockStatus} />
+              <PanelHeader title={t('purchaseDetail.stockTitle')} actions={<StockStatusBadge status={purchase.stockStatus} />} />
+              <PanelBody className="space-y-3">
+                {purchase.receipts.length === 0 && <p className="text-sm text-ink-secondary">{t('receiveStock.none')}</p>}
+                {purchase.receipts.map((r) => (
+                  <div key={r.id} className={cn('text-sm', r.cancelled && 'text-ink-secondary')}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className={cn(r.cancelled && 'line-through')}>{formatDate(r.date)} · {r.godown?.name}</span>
+                      <span className={cn('tabular shrink-0', r.cancelled && 'line-through')}>{formatKg(r.quantityKg, t('common.kg'))}</span>
+                    </div>
+                    {r.notes && <p className="text-ink-secondary">{r.notes}</p>}
+                    {r.cancelled && r.cancelReason && <p className="text-danger">{t('purchaseDetail.cancelledNote', { reason: r.cancelReason })}</p>}
+                    {!r.cancelled && isOwner && (
+                      <button type="button" disabled={isLocked(r.date)} onClick={() => setUndoing(r)}
+                        className="text-xs font-medium text-danger hover:underline disabled:cursor-not-allowed disabled:text-ink-secondary disabled:no-underline">
+                        {t('receiveStock.cancel')}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {purchase.pendingKg.gt(0) && (
+                  <div className="space-y-2 border-t border-line pt-3">
+                    <Sum strong label={t('receiveStock.pending')} value={formatKg(purchase.pendingKg, t('common.kg'))} />
+                    <Button variant="secondary" className="w-full" onClick={() => setReceiving(true)}>
+                      <PackageCheck aria-hidden="true" />{t('receiveStock.open')}
+                    </Button>
+                  </div>
+                )}
               </PanelBody>
             </Panel>
           )}
@@ -221,6 +261,18 @@ export function PurchaseDetailPage() {
 
       <CancelPurchaseDialog purchase={cancelling ? purchase : null} onClose={() => setCancelling(false)}
         onConfirm={USE_BACKEND ? cancel : undefined} />
+      {purchase.status === 'confirmed' && purchase.pendingKg.gt(0) && (
+        <ReceiveStockDialog purchase={purchase} open={receiving} onClose={() => setReceiving(false)} onSave={receive} />
+      )}
+      <CancelRecordDialog
+        open={undoing !== null}
+        onClose={() => setUndoing(null)}
+        title={t('receiveStock.cancelTitle')}
+        description={undoing ? t('receiveStock.cancelBody', { weight: formatKg(undoing.quantityKg, t('common.kg')),
+          godown: undoing.godown?.name ?? '', date: formatDate(undoing.date) }) : ''}
+        confirmLabel={t('receiveStock.cancelConfirm')}
+        onConfirm={USE_BACKEND ? cancelReceipt : undefined}
+      />
     </div>
   )
 }

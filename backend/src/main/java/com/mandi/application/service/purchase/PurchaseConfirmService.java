@@ -44,6 +44,7 @@ import com.mandi.domain.entity.ledger.MoneyAccount;
 import com.mandi.domain.entity.masters.Crop;
 import com.mandi.domain.entity.money.Expense;
 import com.mandi.domain.entity.money.Payment;
+import com.mandi.domain.entity.money.PaymentAllocation;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.PurchaseChargeLine;
@@ -77,10 +78,11 @@ import com.mandi.domain.enums.WeightInputMode;
  *       Cr Stock in transit at the gross amount, stock in at that value;</li>
  *   <li>firm-paid lines: one expense each, Dr its category, Cr Expenses payable - or the cash or bank
  *       account when they were paid, with one expense payment voucher for them all;</li>
+ *   <li>the farmer's advances: payments not yet applied in full go to this purchase, oldest first
+ *       (PRD 12.3), up to its net payable. A payment dated in the locked period cannot be applied
+ *       again, so it stays an advance;</li>
  *   <li>the audit log: the confirmation and each removed or overridden line.</li>
  * </ol>
- *
- * Applying the farmer's advances comes with the payments module.
  */
 @Service
 class PurchaseConfirmService implements ConfirmPurchaseUseCase {
@@ -215,6 +217,7 @@ class PurchaseConfirmService implements ConfirmPurchaseUseCase {
             receiveAll(saved, actor);
         }
         firmPaidExpenses(saved, rules, paidFrom, c.expensePaymentMode(), actor);
+        applyAdvances(saved, actor);
         saved = purchases.save(saved);
 
         periods.recordedChange(firmId, date);
@@ -370,6 +373,48 @@ class PurchaseConfirmService implements ConfirmPurchaseUseCase {
             journal.post(firmId, date, JournalSourceType.EXPENSE, e.getId(), e.getDescription(), actor, List.of(
                     JournalPoster.Line.debit(category.getLedgerAccountId(), null, l.getFinalAmount()),
                     JournalPoster.Line.credit(creditAccount, null, l.getFinalAmount())));
+        }
+    }
+
+    /**
+     * Data Model 7.8: the farmer's unapplied payments settle this purchase, oldest first. The
+     * purchase row is already locked; the payments are locked next (sql/v1/11_money.sql order).
+     */
+    private void applyAdvances(Purchase p, Long actor) {
+        long firmId = p.getFirmId();
+        BigDecimal outstanding = p.getNetPayable();
+        if (outstanding.signum() <= 0) {
+            return;
+        }
+        List<Payment> payments = money.lockFarmerPayments(firmId, p.getFarmerId());
+        if (payments.isEmpty()) {
+            return;
+        }
+        Map<Long, BigDecimal> allocated = money.allocatedAmounts(firmId, payments.stream().map(Payment::getId).toList());
+        BigDecimal applied = BigDecimal.ZERO;
+        for (Payment pay : payments) {
+            if (outstanding.signum() <= 0) {
+                break;
+            }
+            BigDecimal free = pay.getAmount().subtract(allocated.getOrDefault(pay.getId(), BigDecimal.ZERO));
+            if (free.signum() <= 0 || periods.isLocked(firmId, pay.getPaymentDate())) {
+                continue;
+            }
+            BigDecimal amount = free.min(outstanding);
+            PaymentAllocation a = new PaymentAllocation();
+            a.setFirmId(firmId);
+            a.setPaymentId(pay.getId());
+            a.setPurchaseId(p.getId());
+            a.setAmount(amount);
+            a.setAllocationDate(pay.getPaymentDate());
+            a.setCreatedBy(actor);
+            a.setUpdatedBy(actor);
+            money.saveAllocation(a);
+            outstanding = outstanding.subtract(amount);
+            applied = applied.add(amount);
+        }
+        if (applied.signum() > 0) {
+            p.paid(applied);
         }
     }
 

@@ -55,6 +55,10 @@ export type PurchaseRecord = {
   /** The charge changes as saved: a draft opens again as it was left. */
   choices: { addedRuleIds: string[]; oneOffs: ChargeRule[]; lines: ChargeLineInput[] }
   payments: { id: string; voucherNo: string; date: string; amount: Decimal }[]
+  /** Stock received into godowns (PRD 11.2), oldest first, cancelled ones too. */
+  receipts: StockReceipt[]
+  /** Net weight still to be received (confirmed purchases; 0 otherwise). */
+  pendingKg: Decimal
   expenses: { id: string; voucherNo: string; category: string; amount: Decimal; paid: boolean; cancelled: boolean }[]
   createdBy: string
   confirmedBy: string | null
@@ -64,6 +68,12 @@ export type PurchaseRecord = {
   /** A draft this user may change or delete (its creator, or an owner). */
   editable: boolean
 }
+
+export type StockReceipt = {
+  id: string; date: string; godown: { id: string; name: string } | null; quantityKg: Decimal; bagCount: number | null
+  notes: string; cancelled: boolean; cancelReason: string | null
+}
+export type ReceiveInput = { date: string; godownId: string; quantityKg: string; bagCount: string; notes: string }
 
 export type PurchaseFilters = {
   from: string; to: string; mandi: string; crop: string; q: string; status: string; payment: string; stock: string
@@ -127,6 +137,11 @@ export const purchasesApi = {
   confirm: (firmId: string, id: string, input: ConfirmInput) => changed(firmId, source.confirm(id, input)),
   cancel: (firmId: string, id: string, reason: string) => changed(firmId, source.cancel(id, reason)),
   remove: (firmId: string, id: string) => changed(firmId, source.remove(id)),
+  /** PRD 11.2: grain of a confirmed purchase arriving in a godown, in full or in part. */
+  receive: (firmId: string, id: string, input: ReceiveInput) => changed(firmId, source.receive(id, input)),
+  /** Owner only, with a reason: the receipt's stock goes back out. */
+  cancelReceipt: (firmId: string, id: string, receiptId: string, reason: string) =>
+    changed(firmId, source.cancelReceipt(id, receiptId, reason)),
   /** PRD 10.3: every print and reprint is logged. */
   printed: (id: string, language: 'en' | 'hi', format: 'a4' | 'receipt') => source.printed(id, language, format),
 }
@@ -139,6 +154,8 @@ type Source = {
   confirm(id: string, input: ConfirmInput): Promise<PurchaseRecord>
   cancel(id: string, reason: string): Promise<PurchaseRecord>
   remove(id: string): Promise<void>
+  receive(id: string, input: ReceiveInput): Promise<PurchaseRecord>
+  cancelReceipt(id: string, receiptId: string, reason: string): Promise<PurchaseRecord>
   printed(id: string, language: 'en' | 'hi', format: 'a4' | 'receipt'): Promise<void>
 }
 
@@ -174,6 +191,8 @@ type PurchaseWire = {
   }
   paidAmount: string; outstanding: string | null
   allocations: { paymentId: string; voucherNo: string; paymentDate: string; amount: string; status: string }[]
+  receipts: { id: string; receiptDate: string; godown: { id: string; name: string } | null; quantityKg: string
+    bagCount: number | null; notes: string | null; status: string; cancelReason: string | null }[]
   expenses: { id: string; voucherNo: string; categoryNameEn: string | null; amount: string; paymentStatus: string; status: string }[]
   createdByName: string | null; confirmedByName: string | null; confirmedAt: string | null; cancelReason: string | null
   editable: boolean
@@ -230,6 +249,10 @@ function fromWire(w: PurchaseWire): PurchaseRecord {
     netPayable: rounded(w.netPayable),
   }
   const paid = new Decimal(w.paidAmount)
+  const receipts: StockReceipt[] = w.receipts.map((r) => ({ id: r.id, date: r.receiptDate, godown: r.godown,
+    quantityKg: new Decimal(r.quantityKg), bagCount: r.bagCount, notes: blank(r.notes), cancelled: r.status === 'CANCELLED',
+    cancelReason: r.cancelReason }))
+  const receivedKg = receipts.filter((r) => !r.cancelled).reduce((sum, r) => sum.plus(r.quantityKg), new Decimal(0))
   return {
     id: w.id, billNo: w.purchaseNo, date: w.purchaseDate, status: lower(w.status), stockStatus: lower(w.stockStatus),
     paymentStatus: lower(w.paymentStatus), mandi: ref(w.mandi), crop: ref(w.crop),
@@ -256,6 +279,8 @@ function fromWire(w: PurchaseWire): PurchaseRecord {
     },
     payments: w.allocations.filter((a) => a.status === 'ACTIVE')
       .map((a) => ({ id: a.paymentId, voucherNo: a.voucherNo, date: a.paymentDate, amount: new Decimal(a.amount) })),
+    receipts,
+    pendingKg: w.status === 'CONFIRMED' && preview.netWeight ? Decimal.max(0, preview.netWeight.value.minus(receivedKg)) : new Decimal(0),
     expenses: w.expenses.map((e) => ({ id: e.id, voucherNo: e.voucherNo, category: blank(e.categoryNameEn), amount: new Decimal(e.amount),
       paid: e.paymentStatus === 'PAID', cancelled: e.status === 'CANCELLED' })),
     createdBy: blank(w.createdByName), confirmedBy: w.confirmedByName, confirmedAt: w.confirmedAt, cancelReason: w.cancelReason,
@@ -318,7 +343,7 @@ const listItem = (w: {
   netWeightKg: w.netWeightKg === null ? null : { unrounded: w.netWeightKg, value: w.netWeightKg }, amountWeightKg: null,
   grossAmount: w.grossAmount === null ? null : { unrounded: w.grossAmount, value: w.grossAmount }, firmChargesTotal: null,
   netPayable: w.netPayable === null ? null : { unrounded: w.netPayable, value: w.netPayable }, partBagCounted: false,
-  chargeBagCount: null, lines: [], choices: { addedRuleIds: [], oneOffs: [], lines: [] }, paidAmount: '0', allocations: [],
+  chargeBagCount: null, lines: [], choices: { addedRuleIds: [], oneOffs: [], lines: [] }, paidAmount: '0', allocations: [], receipts: [],
   expenses: [], createdByName: null, confirmedByName: null, confirmedAt: null, cancelReason: null,
 })
 
@@ -340,6 +365,11 @@ const backend: Source = {
     { expectedNetPayable: i.expectedNetPayable, expenseMoneyAccountId: i.expenseAccountId })),
   cancel: async (id, reason) => fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/cancel`, { reason })),
   remove: async (id) => { await apiSend<void>('DELETE', `/api/v1/purchases/${id}`) },
+  receive: async (id, i) => fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/receipts`, {
+    receiptDate: i.date, godownId: i.godownId, quantityKg: i.quantityKg.trim(), bagCount: whole(i.bagCount), notes: orNull(i.notes),
+  })),
+  cancelReceipt: async (id, receiptId, reason) =>
+    fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/receipts/${receiptId}/cancel`, { reason })),
   printed: async (id, language, format) => {
     await apiSend<void>('POST', `/api/v1/purchases/${id}/print`, { language: language.toUpperCase(), format: format.toUpperCase() })
   },
@@ -369,6 +399,13 @@ function fromSample(p: SamplePurchase): PurchaseRecord {
     payments: farmerPayments.filter((x) => x.allocations.some((a) => a.purchaseId === p.id))
       .map((x) => ({ id: x.id, voucherNo: x.voucherNo, date: x.date, amount: x.allocations.find((a) => a.purchaseId === p.id)!.amount })),
     expenses: [],
+    receipts: p.status === 'confirmed' && p.stockStatus !== 'not_received' && godown
+      ? [{ id: `${p.id}-r1`, date: p.date, godown: { id: godown.id, name: godown.name_en },
+          quantityKg: p.stockStatus === 'received' ? p.netWeightKg : p.netWeightKg.div(2).toDecimalPlaces(3),
+          bagCount: null, notes: '', cancelled: false, cancelReason: null }]
+      : [],
+    pendingKg: p.status !== 'confirmed' || p.stockStatus === 'received' ? new Decimal(0)
+      : p.stockStatus === 'not_received' ? p.netWeightKg : p.netWeightKg.minus(p.netWeightKg.div(2).toDecimalPlaces(3)),
     createdBy: p.createdBy, confirmedBy: p.confirmedBy ?? null, confirmedAt: p.confirmedAt ?? null, cancelReason: p.cancelReason ?? null,
     editable: p.status === 'draft',
   }
@@ -410,6 +447,8 @@ const demo: Source = {
     return fromSample(p)
   },
   remove: async () => {},
+  receive: async (id) => demo.get(id),
+  cancelReceipt: async (id) => demo.get(id),
   printed: async () => {},
 }
 

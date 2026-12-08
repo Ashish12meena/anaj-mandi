@@ -207,9 +207,20 @@ confirmed purchase with a reason: everything it did is reversed, and payments
 applied to it become advances. The screen and the server calculate from the
 same test cases (`calc-test-cases/purchase`), so they agree to the paisa.
 
-Still to do for purchases: receiving stock later (firms that receive on a
-separate step), applying a farmer's advance automatically, double-tap
-protection, and saving purchases while offline.
+**Built (8 Dec 2026):** receiving stock later. A firm that receives stock as
+a separate step records each arrival on the purchase page (date, godown,
+weight, bags), in full or in parts; the purchase shows what is still to
+come. An owner can cancel a receipt with a reason, unless that grain has been
+sold or moved. Confirming a purchase now also applies the farmer's advances
+(payments not yet applied to a purchase), oldest first; this starts to
+matter once farmer payments are built.
+
+Open question for the owner: an advance paid on a date that is now locked
+cannot be applied to a new purchase (nothing in a locked period may be
+re-allocated), so it stays an advance. Say if it should be applied anyway.
+
+Still to do for purchases: double-tap protection and the offline settings
+for the purchase calculator.
 
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
