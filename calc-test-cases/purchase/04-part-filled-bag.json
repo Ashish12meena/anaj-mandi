@@ -1,0 +1,92 @@
+[
+  {
+    "name": "Part-filled bag of 30 kg, mandi counts it from 10 kg: one more bag for the bag charge, not for the weight deduction",
+    "settings": {
+      "bagWeightDefault": { "value": "50", "source": "mandi_crop" },
+      "weightDeductions": [{ "basis": "per_bag_kg", "value": "0.5" }],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "bag", "nameEn": "Bag charge", "basis": "per_bag", "rate": "5", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {},
+      "partBag": { "mode": "from_kg", "minKg": "10" }
+    },
+    "input": { "weightMode": "bags", "bagCount": "60", "extraWeightKg": "30", "rate": "2000", "rateUnit": "per_quintal" },
+    "expected": {
+      "extraWeight": "30",
+      "partBagCounted": true,
+      "chargeBagCount": "61",
+      "grossWeight": { "value": "3030" },
+      "weightDeduction": { "value": "30" },
+      "netWeight": { "value": "3000" },
+      "grossAmount": { "value": "60000.00" },
+      "farmerLines": [{ "id": "bag", "base": "61", "final": "305.00", "includesPartBag": true }],
+      "netPayable": { "value": "59695.00" }
+    }
+  },
+  {
+    "name": "Part-filled bag of 8 kg, below the 10 kg minimum: not counted",
+    "settings": {
+      "bagWeightDefault": { "value": "50", "source": "mandi_crop" },
+      "weightDeductions": [{ "basis": "per_bag_kg", "value": "0.5" }],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "bag", "nameEn": "Bag charge", "basis": "per_bag", "rate": "5", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {},
+      "partBag": { "mode": "from_kg", "minKg": "10" }
+    },
+    "input": { "weightMode": "bags", "bagCount": "60", "extraWeightKg": "8", "rate": "2000", "rateUnit": "per_quintal" },
+    "expected": {
+      "extraWeight": "8",
+      "partBagCounted": false,
+      "chargeBagCount": "60",
+      "grossWeight": { "value": "3008" },
+      "netWeight": { "value": "2978" },
+      "grossAmount": { "value": "59560.00" },
+      "farmerLines": [{ "id": "bag", "base": "60", "final": "300.00", "includesPartBag": false }],
+      "netPayable": { "value": "59260.00" }
+    }
+  },
+  {
+    "name": "Part-filled bag at a mandi that never counts it; no rule given means never",
+    "settings": {
+      "bagWeightDefault": { "value": "50", "source": "crop" },
+      "weightDeductions": [],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "bag", "nameEn": "Bag charge", "basis": "per_bag", "rate": "5", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {}
+    },
+    "input": { "weightMode": "bags", "bagCount": "60", "extraWeightKg": "30", "rate": "2000", "rateUnit": "per_quintal" },
+    "expected": {
+      "bagWeight": { "value": "50", "source": "crop" },
+      "partBagCounted": false,
+      "chargeBagCount": "60",
+      "grossWeight": { "value": "3030" },
+      "farmerLines": [{ "id": "bag", "final": "300.00" }],
+      "netPayable": { "value": "60300.00" }
+    }
+  },
+  {
+    "name": "Any weight counts: a few grams are one more bag",
+    "settings": {
+      "bagWeightDefault": { "value": "50", "source": "mandi_crop" },
+      "weightDeductions": [],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "bag", "nameEn": "Bag charge", "basis": "per_bag", "rate": "5", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {},
+      "partBag": { "mode": "any_weight" }
+    },
+    "input": { "weightMode": "bags", "bagCount": "10", "extraWeightKg": "0.05", "rate": "2000", "rateUnit": "per_quintal" },
+    "expected": {
+      "partBagCounted": true,
+      "chargeBagCount": "11",
+      "grossWeight": { "value": "500.05" },
+      "farmerLines": [{ "id": "bag", "final": "55.00" }]
+    }
+  }
+]

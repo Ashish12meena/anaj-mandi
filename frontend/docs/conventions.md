@@ -131,6 +131,16 @@ the backend.
   the Mandis & Charges screen return the mandi's whole rule set, which replaces the cached one;
   list changes (add a mandi, default, options) refetch the mandi list and the firm settings.
   Dates on rule forms start at today, or the day after the lock date, the same check the backend makes.
+- **Purchases are connected** (8 Dec 2026): `features/purchases/purchases.ts` for New Purchase,
+  `/purchases/<id>/edit` (a saved draft, for its creator or an owner), the Purchases list (filters
+  in the URL, paged on the server, 25 a page) and the purchase page with its bill. Every screen
+  reads one shape, `PurchaseRecord`; its `preview` is the saved calculation in the engine's shape,
+  so the bill prints from the snapshot. The calculation panel previews with the rules from
+  `GET /purchases/settings` for the chosen mandi, crop and date, the same ones the server uses;
+  Confirm sends the net payable the user saw, and a `PURCHASE_TOTAL_CHANGED` refusal reloads the
+  rules. The farmer picker and Add farmer use the real farmers under `npm run dev`. In the demo
+  the sample purchases stay and nothing is saved. Business dates come from `businessToday()`
+  (India time; the sample date in the demo).
 - Actions that would save something work as a design preview: the button shows its loading and
   confirmation steps, then a toast says **"Design preview: nothing was saved."** No action
   pretends to have stored data.
@@ -177,7 +187,7 @@ show error messages through translation keys.
 | What | Where |
 |---|---|
 | Unit tests | `src/**/*.test.ts`, run with `npm test` (example: `src/lib/format.test.ts`) |
-| Shared calculation cases | `calc-test-cases/*.json`, run by both Java and TypeScript tests (Step 2) |
+| Shared calculation cases | `calc-test-cases/purchase/*.json`, run by `SharedPurchaseCasesTest` (Java) and `sharedCases.test.ts` (loaded with `import.meta.glob`, as the app's TypeScript has no Node types) |
 | End-to-end | Playwright, added when the first full flow exists |
 
 ## 7. Known issues

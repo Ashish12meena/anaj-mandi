@@ -1,0 +1,129 @@
+[
+  {
+    "name": "Nothing typed yet: bag count, bag weight (no default) and rate are missing; nothing is worked out",
+    "settings": {
+      "bagWeightDefault": null,
+      "weightDeductions": [],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "fee", "nameEn": "Mandi fee", "basis": "percent", "rate": "1", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {}
+    },
+    "input": { "weightMode": "bags", "rateUnit": "per_quintal" },
+    "expected": {
+      "missing": ["bagCount", "bagWeight", "rate"],
+      "bagWeight": null,
+      "chargeBagCount": null,
+      "grossWeight": null,
+      "weightDeduction": null,
+      "netWeight": null,
+      "amountWeight": null,
+      "grossAmount": null,
+      "farmerLines": [],
+      "firmLines": [],
+      "farmerDeductionsTotal": "0",
+      "firmChargesTotal": "0",
+      "netPayable": null
+    }
+  },
+  {
+    "name": "Bag weight typed where there is no default (manual); the rate is still missing",
+    "settings": {
+      "bagWeightDefault": null,
+      "weightDeductions": [],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "fee", "nameEn": "Mandi fee", "basis": "percent", "rate": "1", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {}
+    },
+    "input": { "weightMode": "bags", "bagCount": "10", "bagWeightKg": "40", "rateUnit": "per_quintal" },
+    "expected": {
+      "missing": ["rate"],
+      "bagWeight": { "value": "40", "source": "manual" },
+      "grossWeight": { "value": "400" },
+      "netWeight": { "value": "400" },
+      "grossAmount": null,
+      "farmerLines": [{ "id": "fee", "base": "0", "final": "0" }],
+      "netPayable": null
+    }
+  },
+  {
+    "name": "A typed bag weight replaces the default (transaction)",
+    "settings": {
+      "bagWeightDefault": { "value": "50", "source": "mandi_crop" },
+      "weightDeductions": [],
+      "amountWeightBasis": "net_weight",
+      "charges": [],
+      "rounding": {}
+    },
+    "input": { "weightMode": "bags", "bagCount": "10", "bagWeightKg": "60", "rate": "2000", "rateUnit": "per_quintal" },
+    "expected": {
+      "bagWeight": { "value": "60", "source": "transaction" },
+      "grossWeight": { "value": "600" },
+      "netPayable": { "value": "12000.00" }
+    }
+  },
+  {
+    "name": "Actual weight with an automatic per-bag charge: the bag count is needed",
+    "settings": {
+      "bagWeightDefault": null,
+      "weightDeductions": [],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "bag", "nameEn": "Bag charge", "basis": "per_bag", "rate": "5", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {}
+    },
+    "input": { "weightMode": "actual", "actualWeightKg": "2500", "rate": "2400", "rateUnit": "per_quintal" },
+    "expected": {
+      "missing": ["bagCountForRules"],
+      "chargeBagCount": null,
+      "grossWeight": { "value": "2500" },
+      "grossAmount": { "value": "60000.00" },
+      "farmerLines": [{ "id": "bag", "base": "0", "final": "0" }],
+      "netPayable": { "value": "60000.00" }
+    }
+  },
+  {
+    "name": "Actual weight with a per-bag charge that is optional and not added: no bag count needed",
+    "settings": {
+      "bagWeightDefault": null,
+      "weightDeductions": [],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "bag", "nameEn": "Bag charge", "basis": "per_bag", "rate": "5", "treatment": "deduct_from_farmer", "autoApply": false }
+      ],
+      "rounding": {}
+    },
+    "input": { "weightMode": "actual", "actualWeightKg": "2500", "rate": "2400", "rateUnit": "per_quintal" },
+    "expected": {
+      "missing": [],
+      "farmerLines": [],
+      "netPayable": { "value": "60000.00" }
+    }
+  },
+  {
+    "name": "Actual weight with the bag count given: the per-bag charge uses it",
+    "settings": {
+      "bagWeightDefault": null,
+      "weightDeductions": [{ "basis": "per_bag_kg", "value": "0.5" }],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "bag", "nameEn": "Bag charge", "basis": "per_bag", "rate": "5", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {}
+    },
+    "input": { "weightMode": "actual", "actualWeightKg": "2500", "bagCount": "50", "rate": "2400", "rateUnit": "per_quintal" },
+    "expected": {
+      "missing": [],
+      "chargeBagCount": "50",
+      "weightDeduction": { "value": "25" },
+      "netWeight": { "value": "2475" },
+      "grossAmount": { "value": "59400.00" },
+      "farmerLines": [{ "id": "bag", "base": "50", "final": "250.00" }],
+      "netPayable": { "value": "59150.00" }
+    }
+  }
+]

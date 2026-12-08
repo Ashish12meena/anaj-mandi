@@ -458,7 +458,12 @@
         "any_weight": "",
         "from_kg": "Counts only from {{kg}} kg (mandi setting)"
       }
-    }
+    },
+    "editTitle": "Edit draft purchase",
+    "savedDraft": "Draft saved.",
+    "confirmedNo": "Purchase {{billNo}} confirmed.",
+    "notEditable": "This purchase can no longer be changed here.",
+    "loadingSettings": "Loading the mandi rules…"
   },
   "farmers": {
     "title": "Farmers",
@@ -625,7 +630,12 @@
     "printLogged": "Print recorded. Design preview: not stored.",
     "deductionsTitle": "Additional deductions",
     "deductionPending": "Awaiting approval",
-    "payBill": "Pay this bill"
+    "payBill": "Pay this bill",
+    "expensesTitle": "Paid by the firm",
+    "expensePaid": "Paid",
+    "expenseUnpaid": "Unpaid",
+    "deleted": "Draft deleted.",
+    "cancelled": "Purchase cancelled."
   },
   "farmerDetail": {
     "tabs": {
@@ -2713,7 +2723,14 @@
     "OPENING_NOT_FOUND": "This opening balance was not found.",
     "OPENING_ALREADY_ENTERED": "An opening balance is already entered for this. Cancel it first to enter it again.",
     "OPENING_ALREADY_CANCELLED": "This opening balance is already cancelled.",
-    "STOCK_NOT_ENOUGH": "Not enough stock in this godown. Some of it has already been sold or moved."
+    "STOCK_NOT_ENOUGH": "Not enough stock in this godown. Some of it has already been sold or moved.",
+    "PURCHASE_NOT_FOUND": "Purchase not found.",
+    "PURCHASE_NOT_DRAFT": "This purchase is already confirmed or cancelled, so it can no longer be changed.",
+    "PURCHASE_NOT_CONFIRMED": "Only a confirmed purchase can do this.",
+    "DRAFT_NOT_YOURS": "Only the person who made this draft, or an owner, can change it.",
+    "PURCHASE_TOTAL_CHANGED": "The settings changed while you were entering this purchase, so the net payable is now different. Check the new figures and confirm again.",
+    "PURCHASE_NET_PAYABLE_NEGATIVE": "The deductions are more than the purchase amount. Check the charges.",
+    "PARTY_INACTIVE": "This farmer or client is deactivated. Reactivate them first."
   },
   "parties": {
     "form": {

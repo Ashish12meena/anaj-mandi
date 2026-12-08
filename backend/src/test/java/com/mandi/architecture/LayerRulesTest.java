@@ -14,12 +14,15 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.persistence.Entity;
 
+import com.mandi.application.port.out.FirmRepositoryPort;
 import com.mandi.application.port.out.JournalRepositoryPort;
 import com.mandi.application.port.out.StockRepositoryPort;
 import com.mandi.domain.entity.base.BaseEntity;
+import com.mandi.domain.entity.firm.DocumentSequence;
 import com.mandi.domain.entity.ledger.JournalEntry;
 import com.mandi.domain.entity.stock.StockBalance;
 import com.mandi.domain.entity.stock.StockMovement;
+import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.policy.RuleDates;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -193,6 +196,14 @@ class LayerRulesTest {
             .should().callMethod(StockRepositoryPort.class, "saveMovement", StockMovement.class)
             .orShould().callMethod(StockRepositoryPort.class, "saveBalance", StockBalance.class)
             .orShould().callMethod(StockRepositoryPort.class, "lockBalance", long.class, long.class, long.class);
+
+    // 16. DocumentNumberAllocator alone takes document numbers (one series per firm, type and year)
+    @ArchTest
+    static final ArchRule only_the_allocator_takes_numbers = noClasses()
+            .that().doNotHaveFullyQualifiedName("com.mandi.application.service.firm.DocumentNumberAllocator")
+            .should().callMethod(FirmRepositoryPort.class, "lockDocumentSequence", long.class, DocumentType.class,
+                    String.class, String.class)
+            .orShould().callMethod(FirmRepositoryPort.class, "saveDocumentSequence", DocumentSequence.class);
 
     private static ArchCondition<JavaClass> haveExactlyOneMethod() {
         return new ArchCondition<>("have exactly one method") {

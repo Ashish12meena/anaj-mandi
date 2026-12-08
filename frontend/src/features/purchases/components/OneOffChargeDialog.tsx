@@ -12,8 +12,10 @@ const CATEGORIES = ['labour', 'transport', 'loading', 'mandi_fee', 'weighment', 
  * PRD 9.5: a one-off line for this purchase only; the settings are not changed. A line paid by
  * the firm needs an expense category, like a configured "paid by firm" charge (PRD 5.4).
  */
-export function OneOffChargeDialog({ open, onOpenChange, onAdd, sale }: {
+export function OneOffChargeDialog({ open, onOpenChange, onAdd, sale, categories }: {
   open: boolean
+  /** The firm's expense categories; the chosen one's id is passed on. Left out: the category keys. */
+  categories?: { id: string; systemKey: string | null; name: string }[]
   /** Sale lines: deducted from the client bill, paid by the firm or paid by another party (PRD 14.3). */
   sale?: boolean
   onOpenChange: (open: boolean) => void
@@ -24,10 +26,13 @@ export function OneOffChargeDialog({ open, onOpenChange, onAdd, sale }: {
   const [amount, setAmount] = useState('')
   const first: ChargeTreatment = sale ? 'deduct_from_invoice' : 'deduct_from_farmer'
   const [treatment, setTreatment] = useState<ChargeTreatment>(first)
-  const [category, setCategory] = useState('misc')
+  const options = categories?.map((c) => ({ value: c.id, key: c.systemKey, name: c.name }))
+    ?? CATEGORIES.map((k) => ({ value: k as string, key: k as string | null, name: k as string }))
+  const firstCategory = options.find((o) => o.key === 'misc')?.value ?? options[0]?.value ?? ''
+  const [category, setCategory] = useState(firstCategory)
   const [tried, setTried] = useState(false)
   const amountValid = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && Number(amount) > 0
-  const close = () => { setName(''); setAmount(''); setTreatment(first); setCategory('misc'); setTried(false); onOpenChange(false) }
+  const close = () => { setName(''); setAmount(''); setTreatment(first); setCategory(firstCategory); setTried(false); onOpenChange(false) }
 
   return (
     <Dialog
@@ -66,7 +71,7 @@ export function OneOffChargeDialog({ open, onOpenChange, onAdd, sale }: {
         {treatment === 'firm_pays' && (
           <Field label={t('oneOff.category')} required>
             <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-              {CATEGORIES.map((c) => <option key={c} value={c}>{t(`expenseCategory.${c}`)}</option>)}
+              {options.map((c) => <option key={c.value} value={c.value}>{c.key ? t(`expenseCategory.${c.key}`) : c.name}</option>)}
             </Select>
           </Field>
         )}

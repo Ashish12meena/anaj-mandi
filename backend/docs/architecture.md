@@ -257,6 +257,37 @@ Dr Stock / Cr equity (and `StockLedger.stockIn`, which sets the weighted-average
 expense Dr equity / Cr Expenses payable; a negative amount swaps the sides. Adding or cancelling
 calls `PeriodGuard.recordedChange`, so a change inside a closed year is flagged.
 
+**Purchases** (8 Dec 2026, PRD 9, 10, 20; Data Model 12; any member drafts and confirms, owners cancel):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/purchases/settings?mandiId&cropId&date` | The rules in force for that mandi, crop and date, in the calculation engine's shape: bag weight (mandi crop default, else the firm's crop default), weight deductions, charges (crop-specific first, with their expense category), rounding, part-bag mode. The screen previews with exactly these |
+| `GET /api/v1/purchases` | Filters `from`, `to`, `mandiId`, `cropId`, `farmerId`, `q` (farmer name or bill number), `status`, `paymentStatus`, `stockStatus`; `page` from 1, `size` 25 (at most 100). Each row says whether this user may still change it (`editable`) and what is outstanding. An unknown filter id gives an empty page |
+| `GET /api/v1/purchases/{id}` | Everything, from the saved snapshot: weights and amounts (rounded and unrounded), charge lines, the user's charge changes, receipts, payments applied, firm-paid expenses, who made and confirmed it |
+| `POST /api/v1/purchases`, `PUT /{id}`, `DELETE /{id}` | A draft: may be incomplete, but what it has must be well formed (`VALIDATION_FAILED`, every field at once). Not on a locked date. Only its creator or an owner changes or deletes it (`DRAFT_NOT_YOURS`); only while it is a draft (`PURCHASE_NOT_DRAFT`). Saving recalculates with the rules in force and stores the snapshot |
+| `POST /api/v1/purchases/{id}/confirm` `{expectedNetPayable, expenseMoneyAccountId, expensePaymentMode}` | Locks the draft, requires every field, an active farmer (`PARTY_INACTIVE`) and godown (`GODOWN_INACTIVE`), recalculates; `PURCHASE_TOTAL_CHANGED` if the net payable differs from what the user saw, `PURCHASE_NET_PAYABLE_NEGATIVE` below zero. Then numbers it, posts, receives the stock (`on_confirm` mode) and records firm-paid expenses |
+| `POST /api/v1/purchases/{id}/cancel` `{reason}` | Owner only, reason required, only a confirmed purchase (`PURCHASE_NOT_CONFIRMED`), not when its date or a receipt's or expense's date is locked. Reverses the stock (`STOCK_NOT_ENOUGH` once it has gone out) and every entry on the original dates, cancels the receipts, expenses and their payment, releases payments applied to it (they become advances). The number stays |
+| `PUT /api/v1/purchases/{id}/details` | Record-only details of a confirmed or cancelled purchase (variety, moisture, quality, lot, vehicle, weighment, notes): no amount changes; audited field by field |
+| `POST /api/v1/purchases/{id}/print` `{language, format}` | Logs a print or reprint (PRD 10.3); defaults to the firm's bill language and A4. 204 |
+
+Posting on confirm (`JournalPoster`, source `PURCHASE`): Dr Stock in transit for the gross amount;
+Cr Farmer payable (with the party) for the net payable; the difference, gross − net payable, is the
+farmer's deductions plus the rounding of the net payable, and goes to Farmer deductions recovered
+(credit; a debit if negative; no line if zero). In `on_confirm` mode a stock receipt is made at
+once: Dr Stock / Cr Stock in transit (source `STOCK_RECEIPT`) and `StockLedger.stockIn` with the
+gross amount as the total cost. Each firm-paid line becomes an expense (source `EXPENSE`): Dr its
+category's account, Cr the chosen money account if paid, else Expenses payable; the paid ones share
+one `EXPENSE_PAYMENT` voucher.
+
+The snapshot (`calculation_snapshot`, JSON) is `{version, purchaseDate, inputs, choices, settings,
+result}`: the bill and every later read come from it, never from today's rules. Stored values keep
+their column scales (weights 3, money 2, unrounded 6), so a response reads the same before and
+after a reload. Bulk updates (`releaseAllocations`, `recordedChange`) clear the persistence context,
+so confirm and cancel read the purchase again before answering.
+
+Not yet: receipts for `on_receipt` mode, applying a farmer's advance automatically, the
+idempotency filter, the offline settings bundle.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 
@@ -354,7 +385,8 @@ its own rule in `LayerRulesTest` when its class is written.
 
 Written so far: `PeriodGuard` (rule 14), `JournalPoster` and `StockLedger` (rule 15: only they call
 `JournalRepositoryPort.saveEntry` and `StockRepositoryPort.saveMovement` / `saveBalance` /
-`lockBalance`), and `AuditRecorder`. `JournalPoster` throws `IllegalArgumentException` on an
+`lockBalance`), `AuditRecorder`, and `DocumentNumberAllocator` (rule 16: only it calls
+`FirmRepositoryPort.lockDocumentSequence` / `saveDocumentSequence`). `JournalPoster` throws `IllegalArgumentException` on an
 unbalanced or malformed entry, a programming error rather than a user error; `reverse` posts the
 mirror entry on the original date. `StockLedger.reverse` refuses with `STOCK_NOT_ENOUGH`.
 
@@ -677,6 +709,7 @@ explicit SQL in adapters.
 | 13 | No `*Utils`, `*Util`, `*ServiceImpl`, `*Helper` |
 | 14 | Only `PeriodGuard` reads `RuleDates.locked` |
 | 15 | Only `JournalPoster` saves journal entries; only `StockLedger` saves stock movements and balances |
+| 16 | Only `DocumentNumberAllocator` locks and saves document sequences |
 
 Added with each door: "only `JournalPoster` inserts journal rows" and the like (§3.4).
 Checked: putting a Spring annotation on a `domain` class fails the build.

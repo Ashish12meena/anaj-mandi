@@ -4,8 +4,9 @@ import Decimal from 'decimal.js'
  * Purchase calculation preview - PRD 9.4, step by step, with exact decimals.
  *
  * This is a PREVIEW (design guideline 7.4): the server recalculates on confirmation and is
- * the authority. It will move to the shared engine `packages/calc` in PRD Step 2, checked
- * against the same JSON test cases as the Java engine.
+ * the authority. Its twin is backend `domain/calculation/PurchaseCalculator.java`; both pass
+ * every case in `calc-test-cases/purchase` (sharedCases.test.ts here), so a purchase gives the
+ * same figures on the screen and on the server.
  *
  * Rate per bag is not supported yet: PRD 9.4 step 6 ("weight converted to the rate unit")
  * does not say how weight converts to bags. Open question, see docs/conventions.md.
@@ -171,8 +172,10 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
     if (!bagWeight) missing.push('bagWeight')
     if (bags && bagWeight) grossWeight = round(bags.times(bagWeight.value).plus(extraWeight ?? 0), 'gross_weight', settings)
   }
+  // Only charges that apply to this purchase count: an optional per-bag charge not added needs no bags (PRD 9.3).
+  const applied = settings.charges.filter((c) => c.autoApply || input.addedRuleIds?.includes(c.id))
   const needsBags = settings.weightDeductions.some((r) => r.basis === 'per_bag_kg')
-    || settings.charges.some((c) => c.basis === 'per_bag')
+    || applied.some((c) => c.basis === 'per_bag')
   if (input.weightMode === 'actual' && needsBags && !bags) missing.push('bagCountForRules')
 
   // Part-filled bag: one more bag for per-bag charges when the mandi rule says so.
@@ -208,7 +211,6 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
     : null
 
   // 7. Charge lines
-  const applied = settings.charges.filter((c) => c.autoApply || input.addedRuleIds?.includes(c.id))
   const lines: ChargeLineResult[] = applied.map((rule) => {
     const r = new Decimal(rule.rate)
     let base: Decimal | null = null

@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -35,6 +36,11 @@ class PartyRepositoryAdapter implements PartyRepositoryPort {
     @Override
     public List<Party> findAll(long firmId, PartyType type) {
         return query.findAll(firmId, Objects.requireNonNull(type, "type"));
+    }
+
+    @Override
+    public List<Party> findAllById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : query.findAllById(firmId, ids);
     }
 
     @Override

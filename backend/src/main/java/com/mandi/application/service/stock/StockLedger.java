@@ -40,8 +40,25 @@ public class StockLedger {
     public StockMovement stockIn(long firmId, long godownId, long cropId, LocalDate date, MovementType type,
                                  BigDecimal quantityKg, Integer bagCount, BigDecimal costPerKg,
                                  StockSourceType sourceType, long sourceId, Long userId) {
+        if (quantityKg == null || costPerKg == null) {
+            throw new IllegalArgumentException("Stock in needs a quantity and a cost");
+        }
+        return stockIn(firmId, godownId, cropId, date, type, quantityKg, bagCount, costPerKg, value(quantityKg, costPerKg),
+                sourceType, sourceId, userId);
+    }
+
+    /**
+     * Stock coming in at an exact value, e.g. a purchase received in full enters at its gross amount
+     * (PRD 11.3), not at quantity x a cost per kg rounded to 6 places, so the stock in transit it
+     * clears comes to exactly zero.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StockMovement stockIn(long firmId, long godownId, long cropId, LocalDate date, MovementType type,
+                                 BigDecimal quantityKg, Integer bagCount, BigDecimal costPerKg, BigDecimal totalCost,
+                                 StockSourceType sourceType, long sourceId, Long userId) {
         Objects.requireNonNull(date, "date");
-        if (quantityKg == null || quantityKg.signum() <= 0 || costPerKg == null || costPerKg.signum() < 0) {
+        if (quantityKg == null || quantityKg.signum() <= 0 || costPerKg == null || costPerKg.signum() < 0
+                || totalCost == null || totalCost.signum() < 0) {
             throw new IllegalArgumentException("Stock in needs a quantity above zero and a cost of zero or more");
         }
         StockBalance balance = stock.lockBalance(firmId, godownId, cropId);
@@ -54,7 +71,7 @@ public class StockLedger {
         movement.setQuantityKg(quantityKg);
         movement.setBagCount(bagCount);
         movement.setCostPerKg(costPerKg);
-        movement.setTotalCost(value(quantityKg, costPerKg));
+        movement.setTotalCost(totalCost.setScale(2, RoundingMode.UNNECESSARY));
         movement.setSourceType(sourceType);
         movement.setSourceId(sourceId);
         movement.setCreatedBy(userId);

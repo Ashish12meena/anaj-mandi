@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence.jpa;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,9 @@ public interface PartyQueryRepository extends Repository<Party, Long> {
     @Query("select p from Party p where p.firmId = :firmId and p.partyType = :type and p.publicId = :publicId")
     Optional<Party> findByPublicId(@Param("firmId") Long firmId, @Param("type") PartyType type,
                                    @Param("publicId") UUID publicId);
+
+    @Query("select p from Party p where p.firmId = :firmId and p.id in :ids")
+    List<Party> findAllById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Party p where p.firmId = :firmId and p.partyType = :type and p.publicId = :publicId")

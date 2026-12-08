@@ -1,0 +1,69 @@
+[
+  {
+    "name": "A rounding rule on every value: bag weight 0.5 half up, gross 1 kg down, deduction 0.1 kg up, gross amount Rs 1 half up, each charge Rs 1 half down, net payable Rs 10 half up",
+    "settings": {
+      "bagWeightDefault": { "value": "50.3", "source": "mandi_crop" },
+      "weightDeductions": [{ "basis": "per_quintal_kg", "value": "0.25" }],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "fee", "nameEn": "Mandi fee", "basis": "percent", "rate": "1.5", "treatment": "deduct_from_farmer", "autoApply": true },
+        { "id": "fixed", "nameEn": "Parchi", "basis": "fixed", "rate": "10.5", "treatment": "deduct_from_farmer", "autoApply": true },
+        { "id": "kg", "nameEn": "Hamali", "basis": "per_kg", "rate": "0.05", "treatment": "deduct_from_farmer", "autoApply": true },
+        { "id": "truck", "nameEn": "Truck entry", "basis": "per_vehicle", "rate": "12.5", "treatment": "firm_pays", "autoApply": true, "expenseCategory": "transport" }
+      ],
+      "rounding": {
+        "bag_weight": { "precision": "0.5", "mode": "half_up" },
+        "gross_weight": { "precision": "1", "mode": "down" },
+        "weight_deduction": { "precision": "0.1", "mode": "up" },
+        "gross_amount": { "precision": "1", "mode": "half_up" },
+        "charge_amount": { "precision": "1", "mode": "half_down" },
+        "net_payable": { "precision": "10", "mode": "half_up" }
+      }
+    },
+    "input": { "weightMode": "bags", "bagCount": "37", "rate": "2333.33", "rateUnit": "per_quintal", "vehicleCount": "2" },
+    "expected": {
+      "missing": [],
+      "bagWeight": { "value": "50.5", "source": "mandi_crop" },
+      "grossWeight": { "value": "1868", "unrounded": "1868.5" },
+      "weightDeduction": { "value": "4.7", "unrounded": "4.67" },
+      "netWeight": { "value": "1863.3", "unrounded": "1863.3" },
+      "amountWeight": "1863.3",
+      "grossAmount": { "value": "43477", "unrounded": "43476.93789" },
+      "farmerLines": [
+        { "id": "fee", "base": "43477", "calculated": { "value": "652", "unrounded": "652.155" }, "final": "652" },
+        { "id": "fixed", "base": null, "calculated": { "value": "10", "unrounded": "10.5" }, "final": "10" },
+        { "id": "kg", "base": "1863.3", "calculated": { "value": "93", "unrounded": "93.165" }, "final": "93" }
+      ],
+      "firmLines": [
+        { "id": "truck", "base": "2", "calculated": { "value": "25", "unrounded": "25" }, "final": "25" }
+      ],
+      "farmerDeductionsTotal": "755",
+      "firmChargesTotal": "25",
+      "netPayable": { "value": "42720", "unrounded": "42722" }
+    }
+  },
+  {
+    "name": "Rate per kg on the gross weight, deduction as a percent of gross",
+    "settings": {
+      "bagWeightDefault": null,
+      "weightDeductions": [{ "basis": "percent_of_gross", "value": "1" }],
+      "amountWeightBasis": "gross_weight",
+      "charges": [
+        { "id": "load", "nameEn": "Loading", "basis": "per_quintal", "rate": "3", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {}
+    },
+    "input": { "weightMode": "actual", "actualWeightKg": "1000", "rate": "24.5", "rateUnit": "per_kg" },
+    "expected": {
+      "missing": [],
+      "bagWeight": null,
+      "grossWeight": { "value": "1000" },
+      "weightDeduction": { "value": "10" },
+      "netWeight": { "value": "990" },
+      "amountWeight": "1000",
+      "grossAmount": { "value": "24500.00" },
+      "farmerLines": [{ "id": "load", "base": "10", "final": "30.00" }],
+      "netPayable": { "value": "24470.00" }
+    }
+  }
+]

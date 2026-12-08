@@ -1,0 +1,133 @@
+package com.mandi.application.service.purchase;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.mandi.application.port.in.GetPurchaseSettingsUseCase;
+import com.mandi.application.port.in.GetPurchaseUseCase;
+import com.mandi.application.port.in.ListPurchasesUseCase;
+import com.mandi.application.port.in.dto.PurchaseListResult;
+import com.mandi.application.port.in.dto.PurchaseQuery;
+import com.mandi.application.port.in.dto.PurchaseResult;
+import com.mandi.application.port.in.dto.PurchaseSettingsQuery;
+import com.mandi.application.port.in.dto.PurchaseSettingsResult;
+import com.mandi.application.port.in.dto.PurchasesQuery;
+import com.mandi.application.port.out.CropRepositoryPort;
+import com.mandi.application.port.out.CropView;
+import com.mandi.application.port.out.PartyRepositoryPort;
+import com.mandi.application.port.out.PurchasePage;
+import com.mandi.application.port.out.PurchaseRepositoryPort;
+import com.mandi.application.port.out.PurchaseSearchCriteria;
+import com.mandi.application.service.firm.FirmAccess;
+import com.mandi.application.service.firm.MandiSettingsAccess;
+import com.mandi.common.error.ApiException;
+import com.mandi.common.error.MandiErrorCode;
+import com.mandi.domain.calculation.PurchaseSettings;
+import com.mandi.domain.entity.parties.Party;
+import com.mandi.domain.entity.purchase.Purchase;
+import com.mandi.domain.entity.settings.FirmMandi;
+import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.PartyType;
+
+/**
+ * Reading purchases (PRD 9, 19.2): the rules a new purchase calculates with, the register and
+ * one purchase. Any member of the firm, owner or staff.
+ */
+@Service
+class PurchaseQueryService implements GetPurchaseSettingsUseCase, ListPurchasesUseCase, GetPurchaseUseCase {
+
+    private static final int DEFAULT_PAGE_SIZE = 25;
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final FirmAccess access;
+    private final MandiSettingsAccess mandiAccess;
+    private final CropRepositoryPort crops;
+    private final PartyRepositoryPort parties;
+    private final PurchaseRepositoryPort purchases;
+    private final PurchaseCalculations calculations;
+    private final PurchaseViews views;
+
+    PurchaseQueryService(FirmAccess access, MandiSettingsAccess mandiAccess, CropRepositoryPort crops,
+                         PartyRepositoryPort parties, PurchaseRepositoryPort purchases, PurchaseCalculations calculations,
+                         PurchaseViews views) {
+        this.access = access;
+        this.mandiAccess = mandiAccess;
+        this.crops = crops;
+        this.parties = parties;
+        this.purchases = purchases;
+        this.calculations = calculations;
+        this.views = views;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PurchaseSettingsResult get(PurchaseSettingsQuery q) {
+        Long firmId = q.firmId();
+        access.roleOf(firmId, q.actorUserId());
+        if (q.mandiId() == null) {
+            throw ApiException.of(MandiErrorCode.MANDI_NOT_FOUND);
+        }
+        FirmMandi firmMandi = mandiAccess.firmMandi(firmId, q.mandiId());
+        Long cropId = q.cropId() == null ? null : crops.findForFirm(firmId, q.cropId()).map(CropView::cropId)
+                .orElseThrow(() -> ApiException.of(MandiErrorCode.CROP_NOT_FOUND));
+        LocalDate date = q.date() == null ? mandiAccess.today() : q.date();
+
+        PurchaseCalculations.Rules rules = calculations.rules(firmId, firmMandi, cropId, date);
+        PurchaseSettings s = rules.settings();
+        List<PurchaseSettingsResult.Charge> charges = s.charges().stream()
+                .map(c -> new PurchaseSettingsResult.Charge(rules.chargeRules().get(c.id()).getPublicId(), c.nameEn(),
+                        c.nameHi(), c.basis(), c.rate(), c.treatment(), c.autoApply(),
+                        c.expenseCategory() == null ? null : UUID.fromString(c.expenseCategory())))
+                .toList();
+        List<PurchaseSettingsResult.Rounding> rounding = s.rounding().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(e -> new PurchaseSettingsResult.Rounding(e.getKey(), e.getValue().precision(), e.getValue().method()))
+                .toList();
+        return new PurchaseSettingsResult(q.mandiId(), q.cropId(), date,
+                s.bagWeightDefault() == null ? null
+                        : new PurchaseSettingsResult.BagWeightDefault(s.bagWeightDefault().value(), s.bagWeightDefault().source()),
+                s.weightDeductions().stream().map(w -> new PurchaseSettingsResult.WeightDeduction(w.basis(), w.value())).toList(),
+                s.amountWeightBasis(), charges, rounding, s.partBag().mode(), s.partBag().minKg());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PurchaseListResult list(PurchasesQuery q) {
+        Long firmId = q.firmId();
+        MembershipRole role = access.roleOf(firmId, q.actorUserId());
+        int page = q.page() == null || q.page() < 1 ? 1 : q.page();
+        int size = q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
+
+        // A filter on something the firm does not have matches nothing.
+        Optional<Long> firmMandiId = q.mandiId() == null ? Optional.empty()
+                : mandiAccess.findFirmMandi(firmId, q.mandiId()).map(FirmMandi::getId);
+        Optional<Long> cropId = q.cropId() == null ? Optional.empty()
+                : crops.findForFirm(firmId, q.cropId()).map(CropView::cropId);
+        Optional<Long> farmerId = q.farmerId() == null ? Optional.empty()
+                : parties.find(firmId, PartyType.FARMER, q.farmerId()).map(Party::getId);
+        if ((q.mandiId() != null && firmMandiId.isEmpty()) || (q.cropId() != null && cropId.isEmpty())
+                || (q.farmerId() != null && farmerId.isEmpty())) {
+            return new PurchaseListResult(role, List.of(), 0, page, size);
+        }
+        String search = q.search() == null || q.search().isBlank() ? null : q.search().strip();
+        PurchasePage found = purchases.search(firmId, new PurchaseSearchCriteria(q.from(), q.to(), firmMandiId.orElse(null),
+                cropId.orElse(null), farmerId.orElse(null), search, q.status(), q.paymentStatus(), q.stockStatus(), page - 1, size));
+        return new PurchaseListResult(role, views.items(firmId, found.items(), role, q.actorUserId()), found.total(),
+                page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PurchaseResult get(PurchaseQuery q) {
+        MembershipRole role = access.roleOf(q.firmId(), q.actorUserId());
+        Purchase p = purchases.find(q.firmId(), q.purchaseId())
+                .orElseThrow(() -> ApiException.of(MandiErrorCode.PURCHASE_NOT_FOUND));
+        return views.detail(p, role, q.actorUserId());
+    }
+}

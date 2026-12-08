@@ -1,8 +1,46 @@
 package com.mandi.application.port.out;
 
-/** Purchases (sql/v1/07_purchase.sql). Grows with the purchase module. */
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.mandi.domain.entity.purchase.Purchase;
+import com.mandi.domain.entity.purchase.StockReceipt;
+
+/** Purchases, their charge lines and stock receipts (sql/v1/07_purchase.sql), and what settles them. */
 public interface PurchaseRepositoryPort {
 
     /** Confirmed purchases whose stock is not fully received yet (PRD 11.2). */
     long countAwaitingStock(long firmId);
+
+    /** Saves the purchase with its charge lines and flushes, so a database rule fails here. */
+    Purchase save(Purchase purchase);
+
+    void delete(Purchase purchase);
+
+    Optional<Purchase> find(long firmId, UUID publicId);
+
+    /** The purchase, locked until the transaction ends: confirm, cancel and draft edits take turns. */
+    Optional<Purchase> findForUpdate(long firmId, UUID publicId);
+
+    /** One page of the firm's purchases, newest first. */
+    PurchasePage search(long firmId, PurchaseSearchCriteria criteria);
+
+    StockReceipt saveReceipt(StockReceipt receipt);
+
+    /** The purchase's receipts, active and cancelled, oldest first. */
+    List<StockReceipt> findReceipts(long firmId, long purchaseId);
+
+    /** Amount settled by active payment allocations, per purchase (missing = nothing paid). */
+    Map<Long, BigDecimal> paidAmounts(long firmId, Collection<Long> purchaseIds);
+
+    /** The payments applied to this purchase (active and released), oldest first. */
+    List<AllocationView> findAllocations(long firmId, long purchaseId);
+
+    /** Cancelling the purchase: what was applied to it goes back to the payments as advance (PRD 20.3). */
+    int releaseAllocations(long firmId, long purchaseId, long userId, Instant at);
 }

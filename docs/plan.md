@@ -192,10 +192,30 @@ which posts the reverse; it cannot be cancelled once the go-live date is
 locked, or once that stock has been sold. New bank accounts can be added from
 the same dialog. Owners only; staff see the entries.
 
+**Built (8 Dec 2026):** purchases, first part, connected to New Purchase, the
+Purchases list and the purchase page with its bill. A purchase is saved as a
+draft (incomplete is fine) and opened again from the list to finish it; only
+the person who made it, or an owner, changes or deletes it. Confirming
+recalculates on the server with the mandi rules in force on the purchase
+date: if the net payable differs from what the screen showed, nothing is
+saved and the screen says so. Confirming gives the bill number, posts the
+amount owed to the farmer, receives the stock straight away when the firm
+receives on confirm, and records charges the firm pays (paid now from cash or
+a bank, or left unpaid). The bill prints from what was saved, in English or
+Hindi, on A4 or receipt paper, and every print is logged. Owners cancel a
+confirmed purchase with a reason: everything it did is reversed, and payments
+applied to it become advances. The screen and the server calculate from the
+same test cases (`calc-test-cases/purchase`), so they agree to the paisa.
+
+Still to do for purchases: receiving stock later (firms that receive on a
+separate step), applying a farmer's advance automatically, double-tap
+protection, and saving purchases while offline.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
 Then lock date ✓ and opening balances ✓ (7 Dec 2026).
+Then purchases (8 Dec 2026, first part ✓).
 
 **Next for this area**
 

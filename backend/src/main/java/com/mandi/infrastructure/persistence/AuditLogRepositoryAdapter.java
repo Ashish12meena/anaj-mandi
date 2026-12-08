@@ -9,17 +9,26 @@ import tools.jackson.databind.json.JsonMapper;
 import com.mandi.application.port.out.AuditEntry;
 import com.mandi.application.port.out.AuditLogRepositoryPort;
 import com.mandi.domain.entity.audit.AuditLog;
+import com.mandi.domain.entity.audit.PrintLog;
 import com.mandi.infrastructure.persistence.jpa.AuditLogCommandRepository;
+import com.mandi.infrastructure.persistence.jpa.PrintLogCommandRepository;
 
 @Component
 class AuditLogRepositoryAdapter implements AuditLogRepositoryPort {
 
     private final AuditLogCommandRepository auditLog;
+    private final PrintLogCommandRepository printLog;
     private final JsonMapper json;
 
-    AuditLogRepositoryAdapter(AuditLogCommandRepository auditLog, JsonMapper json) {
+    AuditLogRepositoryAdapter(AuditLogCommandRepository auditLog, PrintLogCommandRepository printLog, JsonMapper json) {
         this.auditLog = auditLog;
+        this.printLog = printLog;
         this.json = json;
+    }
+
+    @Override
+    public void appendPrint(PrintLog print) {
+        printLog.save(print);
     }
 
     @Override

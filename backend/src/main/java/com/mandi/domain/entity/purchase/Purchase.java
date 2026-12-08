@@ -36,9 +36,11 @@ import com.mandi.domain.enums.WeightInputMode;
  *
  * <p>Table {@code purchases} - sql/v1/07_purchase.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
- * Setters are open for now: when this table's feature is built, fields that must not
- * change after confirmation lose their setters in favour of business methods
- * (docs/architecture.md section 4.4).
+ *
+ * <p>The number, the statuses and who confirmed or cancelled change only through
+ * {@link #confirm}, {@link #cancel}, {@link #received} and {@link #paid}. Inputs and results
+ * still have setters: only the purchase use cases write them, and only on a draft (a confirmed
+ * purchase's charge lines cannot change at all, see {@link #addChargeLine}).
  */
 @Entity
 @Table(name = "purchases")
@@ -55,9 +57,11 @@ public class Purchase extends AuditableEntity {
     @Column(name = "firm_id", nullable = false)
     private Long firmId;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "purchase_no")
     private String purchaseNo;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "financial_year")
     private String financialYear;
 
@@ -174,30 +178,38 @@ public class Purchase extends AuditableEntity {
     @Column(name = "calc_snapshot")
     private String calcSnapshot;
 
+    @Setter(AccessLevel.NONE)
     @Convert(converter = DocumentStatus.JpaConverter.class)
     @Column(name = "status", nullable = false)
     private DocumentStatus status = DocumentStatus.DRAFT;
 
+    @Setter(AccessLevel.NONE)
     @Convert(converter = StockStatus.JpaConverter.class)
     @Column(name = "stock_status", nullable = false)
     private StockStatus stockStatus = StockStatus.NOT_RECEIVED;
 
+    @Setter(AccessLevel.NONE)
     @Convert(converter = PaymentStatus.JpaConverter.class)
     @Column(name = "payment_status", nullable = false)
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "confirmed_by")
     private Long confirmedBy;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_by")
     private Long cancelledBy;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancel_reason")
     private String cancelReason;
 
@@ -206,12 +218,90 @@ public class Purchase extends AuditableEntity {
     private List<PurchaseChargeLine> chargeLines = new ArrayList<>();
 
     public void addChargeLine(PurchaseChargeLine chargeLine) {
+        requireDraft();
         chargeLines.add(chargeLine);
         chargeLine.setPurchase(this);
     }
 
-    public void removeChargeLine(PurchaseChargeLine chargeLine) {
-        chargeLines.remove(chargeLine);
-        chargeLine.setPurchase(null);
+    /** A draft's lines are worked out again on every save; a confirmed purchase's never change. */
+    public void clearChargeLines() {
+        requireDraft();
+        chargeLines.forEach(l -> l.setPurchase(null));
+        chargeLines.clear();
+    }
+
+    public boolean isDraft() {
+        return status == DocumentStatus.DRAFT;
+    }
+
+    public boolean isConfirmed() {
+        return status == DocumentStatus.CONFIRMED;
+    }
+
+    /**
+     * Draft -> confirmed (PRD 9.8): the bill number, its financial year, who and when. The use case
+     * has already saved the final calculation on the draft.
+     */
+    public void confirm(String purchaseNo, String financialYear, Long userId, Instant at) {
+        requireDraft();
+        if (purchaseNo == null || financialYear == null || userId == null || at == null) {
+            throw new IllegalArgumentException("A confirmed purchase has a number, a year, a user and a time");
+        }
+        this.purchaseNo = purchaseNo;
+        this.financialYear = financialYear;
+        this.confirmedBy = userId;
+        this.confirmedAt = at;
+        this.status = DocumentStatus.CONFIRMED;
+    }
+
+    /**
+     * Confirmed -> cancelled (PRD 20.3): the record stays, with who, when and why. Its stock and
+     * payments have been taken back by the use case, so both statuses return to the start.
+     */
+    public void cancel(Long userId, Instant at, String reason) {
+        if (status != DocumentStatus.CONFIRMED) {
+            throw new IllegalStateException("Only a confirmed purchase can be cancelled, this one is " + status);
+        }
+        if (userId == null || at == null || reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A cancellation has a user, a time and a reason");
+        }
+        this.cancelledBy = userId;
+        this.cancelledAt = at;
+        this.cancelReason = reason;
+        this.status = DocumentStatus.CANCELLED;
+        this.stockStatus = StockStatus.NOT_RECEIVED;
+        this.paymentStatus = PaymentStatus.UNPAID;
+    }
+
+    /** Stock status from the kg received so far (PRD 11.2); never more than the net weight. */
+    public void received(BigDecimal receivedKg) {
+        if (status != DocumentStatus.CONFIRMED) {
+            throw new IllegalStateException("Stock is received only for a confirmed purchase");
+        }
+        int compared = receivedKg.compareTo(netWeightKg);
+        if (receivedKg.signum() < 0 || compared > 0) {
+            throw new IllegalArgumentException("Received " + receivedKg + " kg of " + netWeightKg + " kg");
+        }
+        this.stockStatus = receivedKg.signum() == 0 ? StockStatus.NOT_RECEIVED
+                : compared == 0 ? StockStatus.RECEIVED : StockStatus.PARTIALLY_RECEIVED;
+    }
+
+    /** Payment status from the amount settled by payments (PRD 12.3); never more than the net payable. */
+    public void paid(BigDecimal paidAmount) {
+        if (status != DocumentStatus.CONFIRMED) {
+            throw new IllegalStateException("Only a confirmed purchase is paid");
+        }
+        int compared = paidAmount.compareTo(netPayable);
+        if (paidAmount.signum() < 0 || compared > 0) {
+            throw new IllegalArgumentException("Paid " + paidAmount + " of " + netPayable);
+        }
+        this.paymentStatus = paidAmount.signum() == 0 ? PaymentStatus.UNPAID
+                : compared == 0 ? PaymentStatus.PAID : PaymentStatus.PARTIALLY_PAID;
+    }
+
+    private void requireDraft() {
+        if (status != DocumentStatus.DRAFT) {
+            throw new IllegalStateException("Only a draft changes its calculation, this purchase is " + status);
+        }
     }
 }

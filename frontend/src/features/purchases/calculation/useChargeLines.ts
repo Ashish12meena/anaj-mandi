@@ -7,10 +7,14 @@ import type { ChargeLineInput, ChargeLineResult, ChargeRule, ChargeTreatment } f
  * the settings. Shared by New Purchase and the offline calculator so both behave identically
  * (PRD 9.10: same calculation, same inputs).
  */
-export function useChargeLines<S extends { charges: ChargeRule[] }>(base: S) {
-  const [lines, setLines] = useState<ChargeLineInput[]>([])
-  const [added, setAdded] = useState<string[]>([])
-  const [oneOffs, setOneOffs] = useState<ChargeRule[]>([])
+export function useChargeLines<S extends { charges: ChargeRule[] }>(
+  base: S,
+  /** A saved draft's changes, to start from (read once). */
+  initial?: { lines: ChargeLineInput[]; addedRuleIds: string[]; oneOffs: ChargeRule[] },
+) {
+  const [lines, setLines] = useState<ChargeLineInput[]>(initial?.lines ?? [])
+  const [added, setAdded] = useState<string[]>(initial?.addedRuleIds ?? [])
+  const [oneOffs, setOneOffs] = useState<ChargeRule[]>(initial?.oneOffs ?? [])
 
   const settings = useMemo<S>(() => ({ ...base, charges: [...base.charges, ...oneOffs] }), [base, oneOffs])
 
@@ -22,6 +26,7 @@ export function useChargeLines<S extends { charges: ChargeRule[] }>(base: S) {
     settings,
     lines,
     addedRuleIds: added,
+    oneOffs,
     changed: lines.length > 0 || added.length > 0 || oneOffs.length > 0,
     optionalRules: base.charges.filter((c) => !c.autoApply && !added.includes(c.id)),
     addOptional: (ruleId: string) => setAdded((a) => [...a, ruleId]),

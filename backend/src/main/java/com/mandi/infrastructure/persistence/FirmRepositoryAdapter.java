@@ -13,8 +13,10 @@ import com.mandi.application.port.out.UserFirmView;
 import com.mandi.domain.entity.firm.DocumentSequence;
 import com.mandi.domain.entity.firm.Firm;
 import com.mandi.domain.entity.identity.FirmMembership;
+import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MembershipStatus;
+import com.mandi.infrastructure.persistence.jpa.DocumentSequenceCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.DocumentSequenceQueryRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmMembershipCommandRepository;
@@ -28,12 +30,14 @@ class FirmRepositoryAdapter implements FirmRepositoryPort {
     private final FirmMembershipCommandRepository memberships;
     private final FirmMembershipQueryRepository membershipQuery;
     private final DocumentSequenceQueryRepository sequenceQuery;
+    private final DocumentSequenceCommandRepository sequences;
     private final FirmQueryRepository firmQuery;
 
     FirmRepositoryAdapter(FirmCommandRepository firms, FirmMembershipCommandRepository memberships,
                           FirmMembershipQueryRepository membershipQuery, DocumentSequenceQueryRepository sequenceQuery,
-                          FirmQueryRepository firmQuery) {
+                          DocumentSequenceCommandRepository sequences, FirmQueryRepository firmQuery) {
         this.firms = firms;
+        this.sequences = sequences;
         this.firmQuery = firmQuery;
         this.memberships = memberships;
         this.membershipQuery = membershipQuery;
@@ -110,5 +114,18 @@ class FirmRepositoryAdapter implements FirmRepositoryPort {
     @Override
     public List<DocumentSequence> findDocumentSequences(long firmId, String financialYear) {
         return sequenceQuery.findForYear(firmId, financialYear);
+    }
+
+    @Override
+    public DocumentSequence lockDocumentSequence(long firmId, DocumentType type, String financialYear, String defaultPrefix) {
+        String docType = type.name().toLowerCase(java.util.Locale.ROOT);
+        sequences.ensureRow(firmId, docType, financialYear, defaultPrefix);
+        return sequences.lock(firmId, type, financialYear).orElseThrow();
+    }
+
+    @Override
+    public DocumentSequence saveDocumentSequence(DocumentSequence sequence) {
+        Objects.requireNonNull(sequence.getFirmId(), "firmId");
+        return sequences.saveAndFlush(sequence);
     }
 }

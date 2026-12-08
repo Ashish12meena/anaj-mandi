@@ -1,23 +1,113 @@
 package com.mandi.infrastructure.persistence;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
+import com.mandi.application.port.out.AllocationView;
+import com.mandi.application.port.out.PurchasePage;
 import com.mandi.application.port.out.PurchaseRepositoryPort;
+import com.mandi.application.port.out.PurchaseSearchCriteria;
+import com.mandi.domain.entity.purchase.Purchase;
+import com.mandi.domain.entity.purchase.StockReceipt;
+import com.mandi.domain.enums.AllocationStatus;
 import com.mandi.domain.enums.DocumentStatus;
 import com.mandi.domain.enums.StockStatus;
+import com.mandi.infrastructure.persistence.jpa.PurchaseCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.PurchaseQueryRepository;
+import com.mandi.infrastructure.persistence.jpa.StockReceiptCommandRepository;
 
 @Component
 class PurchaseRepositoryAdapter implements PurchaseRepositoryPort {
 
-    private final PurchaseQueryRepository purchases;
+    private final PurchaseCommandRepository purchases;
+    private final PurchaseQueryRepository queries;
+    private final StockReceiptCommandRepository receipts;
 
-    PurchaseRepositoryAdapter(PurchaseQueryRepository purchases) {
+    PurchaseRepositoryAdapter(PurchaseCommandRepository purchases, PurchaseQueryRepository queries,
+                              StockReceiptCommandRepository receipts) {
         this.purchases = purchases;
+        this.queries = queries;
+        this.receipts = receipts;
     }
 
     @Override
     public long countAwaitingStock(long firmId) {
-        return purchases.countByStockNot(firmId, DocumentStatus.CONFIRMED, StockStatus.RECEIVED);
+        return queries.countByStockNot(firmId, DocumentStatus.CONFIRMED, StockStatus.RECEIVED);
+    }
+
+    @Override
+    public Purchase save(Purchase purchase) {
+        Objects.requireNonNull(purchase.getFirmId(), "firmId");
+        return purchases.saveAndFlush(purchase);
+    }
+
+    @Override
+    public void delete(Purchase purchase) {
+        purchases.delete(purchase);
+        purchases.flush();
+    }
+
+    @Override
+    public Optional<Purchase> find(long firmId, UUID publicId) {
+        return queries.findByPublicId(firmId, publicId);
+    }
+
+    @Override
+    public Optional<Purchase> findForUpdate(long firmId, UUID publicId) {
+        return queries.findByPublicIdForUpdate(firmId, publicId);
+    }
+
+    @Override
+    public PurchasePage search(long firmId, PurchaseSearchCriteria c) {
+        String search = c.search() == null || c.search().isBlank() ? null
+                : "%" + c.search().strip().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        Page<Purchase> page = queries.search(firmId, c.from(), c.to(), c.firmMandiId(), c.cropId(), c.farmerId(), c.status(),
+                c.paymentStatus(), c.stockStatus(), DocumentStatus.CONFIRMED, search, PageRequest.of(c.page(), c.size()));
+        return new PurchasePage(page.getContent(), page.getTotalElements());
+    }
+
+    @Override
+    public StockReceipt saveReceipt(StockReceipt receipt) {
+        Objects.requireNonNull(receipt.getFirmId(), "firmId");
+        return receipts.saveAndFlush(receipt);
+    }
+
+    @Override
+    public List<StockReceipt> findReceipts(long firmId, long purchaseId) {
+        return queries.findReceipts(firmId, purchaseId);
+    }
+
+    @Override
+    public Map<Long, BigDecimal> paidAmounts(long firmId, Collection<Long> purchaseIds) {
+        Map<Long, BigDecimal> paid = new HashMap<>();
+        if (purchaseIds.isEmpty()) {
+            return paid;
+        }
+        for (Object[] row : queries.paidAmounts(firmId, purchaseIds, AllocationStatus.ACTIVE)) {
+            paid.put((Long) row[0], (BigDecimal) row[1]);
+        }
+        return paid;
+    }
+
+    @Override
+    public List<AllocationView> findAllocations(long firmId, long purchaseId) {
+        return queries.findAllocations(firmId, purchaseId);
+    }
+
+    @Override
+    public int releaseAllocations(long firmId, long purchaseId, long userId, Instant at) {
+        return purchases.releaseAllocations(firmId, purchaseId, userId, at, AllocationStatus.ACTIVE, AllocationStatus.RELEASED);
     }
 }

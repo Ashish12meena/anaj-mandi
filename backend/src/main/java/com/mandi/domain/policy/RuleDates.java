@@ -40,6 +40,12 @@ public final class RuleDates {
         return nextFrom.minusDays(1);
     }
 
+    /** A rule dated {@code from} to {@code to} (null = open-ended) applies on {@code date}. */
+    public static boolean inForce(LocalDate from, LocalDate to, LocalDate date) {
+        Objects.requireNonNull(date, "date");
+        return from != null && !from.isAfter(date) && (to == null || !to.isBefore(date));
+    }
+
     /** Books locked up to {@code lockDate} (inclusive): nothing dated on or before it may change. */
     public static boolean locked(LocalDate lockDate, LocalDate date) {
         Objects.requireNonNull(date, "date");

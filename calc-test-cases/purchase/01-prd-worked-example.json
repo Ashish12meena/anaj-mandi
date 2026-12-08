@@ -1,0 +1,38 @@
+[
+  {
+    "name": "PRD 9.6 worked example: 100 bags at Rs 2,500/qtl, net payable Rs 1,21,864.00",
+    "settings": {
+      "bagWeightDefault": { "value": "50", "source": "mandi_crop" },
+      "weightDeductions": [{ "basis": "per_bag_kg", "value": "0.5" }],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        { "id": "fee", "nameEn": "Mandi fee", "basis": "percent", "rate": "1", "treatment": "deduct_from_farmer", "autoApply": true },
+        { "id": "bag", "nameEn": "Bag charge", "basis": "per_bag", "rate": "5", "treatment": "deduct_from_farmer", "autoApply": true },
+        { "id": "load", "nameEn": "Loading", "basis": "per_quintal", "rate": "3", "treatment": "deduct_from_farmer", "autoApply": true }
+      ],
+      "rounding": {}
+    },
+    "input": { "weightMode": "bags", "bagCount": "100", "rate": "2500", "rateUnit": "per_quintal" },
+    "expected": {
+      "missing": [],
+      "bagWeight": { "value": "50", "source": "mandi_crop" },
+      "extraWeight": null,
+      "partBagCounted": false,
+      "chargeBagCount": "100",
+      "grossWeight": { "value": "5000", "unrounded": "5000" },
+      "weightDeduction": { "value": "50", "unrounded": "50" },
+      "netWeight": { "value": "4950", "unrounded": "4950" },
+      "amountWeight": "4950",
+      "grossAmount": { "value": "123750.00", "unrounded": "123750" },
+      "farmerLines": [
+        { "id": "fee", "base": "123750", "calculated": { "value": "1237.50", "unrounded": "1237.5" }, "removed": false, "overridden": false, "final": "1237.50" },
+        { "id": "bag", "base": "100", "calculated": { "value": "500.00" }, "final": "500.00", "includesPartBag": false },
+        { "id": "load", "base": "49.5", "calculated": { "value": "148.50", "unrounded": "148.5" }, "final": "148.50" }
+      ],
+      "firmLines": [],
+      "farmerDeductionsTotal": "1886.00",
+      "firmChargesTotal": "0",
+      "netPayable": { "value": "121864.00", "unrounded": "121864" }
+    }
+  }
+]

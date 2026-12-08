@@ -1,5 +1,6 @@
 package com.mandi.application.port.out;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +17,9 @@ public interface PartyRepositoryPort {
     List<Party> findAll(long firmId, PartyType type);
 
     Optional<Party> find(long firmId, PartyType type, UUID partyPublicId);
+
+    /** The firm's parties with these ids, of any type, active or not. */
+    List<Party> findAllById(long firmId, Collection<Long> ids);
 
     /** The party, locked until the transaction ends (deactivating waits for postings to it, and back). */
     Optional<Party> findForUpdate(long firmId, PartyType type, UUID partyPublicId);

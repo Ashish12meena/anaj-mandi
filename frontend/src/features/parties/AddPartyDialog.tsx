@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
 import { useFarmers } from '@/mocks/farmerStore'
 import { useClients } from '@/mocks/clientStore'
+import { errorText } from '@/services/api/errorText'
 
 type NewParty = { name: string; village: string; mobile: string }
 
@@ -20,7 +21,8 @@ export function AddPartyDialog({ open, onOpenChange, title, addLabel, create, on
   onOpenChange: (open: boolean) => void
   title: string
   addLabel: string
-  create: (input: NewParty) => { id: string; name: string }
+  /** May save to the server: the dialog waits, and shows a refusal without closing. */
+  create: (input: NewParty) => { id: string; name: string } | Promise<{ id: string; name: string }>
   onAdded?: (party: { id: string; name: string }) => void
   initialName?: string
 }) {
@@ -43,10 +45,20 @@ export function AddPartyDialog({ open, onOpenChange, title, addLabel, create, on
     if (open) setName(initialName)
   }
 
-  const save = () => {
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
     setSubmitted(true)
-    if (name.trim() === '') return
-    const party = create({ name: name.trim(), village: village.trim(), mobile: mobile.trim() })
+    if (name.trim() === '' || saving) return
+    let party: { id: string; name: string }
+    setSaving(true)
+    try {
+      party = await create({ name: name.trim(), village: village.trim(), mobile: mobile.trim() })
+    } catch (error) {
+      toast.error(errorText(t, error))
+      return
+    } finally {
+      setSaving(false)
+    }
     toast.success(t('farmers.added', { name: party.name }))
     onAdded?.(party)
     reset()
@@ -61,7 +73,7 @@ export function AddPartyDialog({ open, onOpenChange, title, addLabel, create, on
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
-          <Button onClick={save}>{addLabel}</Button>
+          <Button onClick={() => void save()} disabled={saving}>{addLabel}</Button>
         </>
       }
     >

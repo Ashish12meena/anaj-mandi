@@ -101,7 +101,20 @@ public enum MandiErrorCode implements ErrorCode {
     OPENING_ALREADY_CANCELLED("OPENING_ALREADY_CANCELLED", 409, ErrorCategory.BUSINESS,
             "This opening balance is already cancelled."),
     STOCK_NOT_ENOUGH("STOCK_NOT_ENOUGH", 409, ErrorCategory.BUSINESS,
-            "Not enough stock in this godown. Some of it has already been sold or moved.");
+            "Not enough stock in this godown. Some of it has already been sold or moved."),
+
+    // ---- purchases (PRD 9, 10, 20) --------------------------------------------
+    PURCHASE_NOT_FOUND("PURCHASE_NOT_FOUND", 404, ErrorCategory.CLIENT, "Purchase not found. It may belong to another firm."),
+    PURCHASE_NOT_DRAFT("PURCHASE_NOT_DRAFT", 409, ErrorCategory.BUSINESS,
+            "This purchase is no longer a draft. It may have just been confirmed."),
+    PURCHASE_NOT_CONFIRMED("PURCHASE_NOT_CONFIRMED", 409, ErrorCategory.BUSINESS, "Only a confirmed purchase can do this."),
+    DRAFT_NOT_YOURS("DRAFT_NOT_YOURS", 403, ErrorCategory.CLIENT,
+            "Only the person who made this draft, or an owner, can change it."),
+    PURCHASE_TOTAL_CHANGED("PURCHASE_TOTAL_CHANGED", 409, ErrorCategory.BUSINESS,
+            "The net payable has changed (the mandi charges may have changed). Check the calculation and confirm again."),
+    PURCHASE_NET_PAYABLE_NEGATIVE("PURCHASE_NET_PAYABLE_NEGATIVE", 409, ErrorCategory.BUSINESS,
+            "The deductions are more than the purchase amount. Check the charges."),
+    PARTY_INACTIVE("PARTY_INACTIVE", 409, ErrorCategory.BUSINESS, "This farmer or client is deactivated. Reactivate them first.");
 
     private final String code;
     private final int httpStatus;

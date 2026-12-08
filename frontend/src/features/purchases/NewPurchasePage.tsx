@@ -1,81 +1,112 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Building2, ChevronDown } from 'lucide-react'
+import { ArrowLeft, Building2, ChevronDown, FileText } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
+import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
+import { USE_BACKEND } from '@/app/config'
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
 import { pickName } from '@/i18n'
 import { formatDate, formatKg, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops, defaultGodownId, defaultMandiId, godowns, mandis, moneyAccounts, purchaseSamples, purchaseSettings, TODAY } from '@/mocks/data'
+import { errorText } from '@/services/api/errorText'
+import { purchaseSamples } from '@/mocks/data'
 import { FarmerPicker } from '@/features/farmers/components/FarmerPicker'
-import { previewPurchase, type ChargeLineResult } from './calculation/purchaseCalculation'
+import { useFirmMandis, useMandiRules } from '@/features/settings/mandis'
+import { useCrops } from '@/features/settings/crops'
+import { useGodowns } from '@/features/stock/godowns'
+import { useMoneyAccounts } from '@/features/cash-bank/moneyAccounts'
+import { previewPurchase, type ChargeLineResult, type PurchaseSettings } from './calculation/purchaseCalculation'
 import { useChargeLines } from './calculation/useChargeLines'
 import { CalculationPanel } from './components/CalculationPanel'
 import { partBagHelperText } from './components/chargeText'
 import { StickySummaryBar } from '@/components/data-display/StickySummaryBar'
 import { OverrideDialog } from './components/OverrideDialog'
 import { OneOffChargeDialog } from './components/OneOffChargeDialog'
-
-type FormValues = {
-  date: string
-  mandiId: string
-  farmerId: string
-  cropId: string
-  godownId: string
-  weightMode: 'bags' | 'actual'
-  bagCount: string
-  bagWeightKg: string
-  extraWeightKg: string
-  actualWeightKg: string
-  rate: string
-  rateUnit: 'per_quintal' | 'per_kg'
-  vehicleCount: string
-  variety: string
-  moisture: string
-  quality: string
-  lotRef: string
-  vehicleNo: string
-  weighmentRef: string
-  notes: string
-}
+import { businessToday, purchasesApi, usePurchase, usePurchaseSettings, type PurchaseForm, type PurchaseRecord } from './purchases'
 
 const DECIMAL = /^\d+(\.\d+)?$/
+const NO_RULES: PurchaseSettings = { bagWeightDefault: null, weightDeductions: [], amountWeightBasis: 'net_weight', charges: [], rounding: {} }
 
 /**
- * Guideline 8.3 + 7: details -> weight and rate -> live calculation -> additional details.
- * Save Draft / Confirm Purchase are clearly different; leaving with unsaved input asks first.
- * Design phase: settings and farmers come from src/mocks; nothing is stored.
+ * New purchase, or a saved draft opened again (/purchases/:id/edit). Guideline 8.3 + 7: details ->
+ * weight and rate -> live calculation -> additional details. Save Draft / Confirm Purchase are
+ * clearly different; leaving with unsaved input asks first.
  */
 export function NewPurchasePage() {
+  const { id } = useParams()
+  const { t } = useTranslation()
+  const { firm } = useFirm()
+  const draft = usePurchase(firm.id, id)
+
+  if (!id) return <PurchaseEditor />
+  if (draft.isPending) return <PageHeader title={t('newPurchase.editTitle')} />
+  if (draft.isError || !draft.data.editable) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('newPurchase.editTitle')} />
+        <Panel><EmptyState icon={FileText} message={draft.isError ? errorText(t, draft.error) : t('newPurchase.notEditable')}
+          action={<Link to={`/purchases/${id}`} className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} /></Panel>
+      </div>
+    )
+  }
+  return <PurchaseEditor key={draft.data.id} draft={draft.data} />
+}
+
+function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
   const { t, i18n } = useTranslation()
   const { firm } = useFirm()
   const [params] = useSearchParams()
-  const sample = purchaseSamples[params.get('sample') ?? '']   // design preview only (src/mocks)
+  const sample = draft || USE_BACKEND ? undefined : purchaseSamples[params.get('sample') ?? '']   // design preview only (src/mocks)
 
-  const { register, control, setValue, formState: { isDirty, touchedFields } } = useForm<FormValues>({
-    defaultValues: {
-      date: TODAY, mandiId: defaultMandiId, farmerId: sample?.farmerId ?? '', cropId: 'c1', godownId: defaultGodownId,
+  const mandiList = useFirmMandis(firm.id).data?.mandis ?? []
+  const cropList = (useCrops(firm.id).data?.crops ?? []).filter((c) => c.isActive || c.id === draft?.crop?.id)
+  const godownList = (useGodowns(firm.id).data?.godowns ?? []).filter((g) => g.isActive || g.id === draft?.godown?.id)
+  const accounts = (useMoneyAccounts(firm.id).data ?? []).filter((a) => a.isActive)
+
+  const { register, control, setValue, getValues, formState: { isDirty, touchedFields } } = useForm<PurchaseForm>({
+    defaultValues: draft ? {
+      date: draft.date, mandiId: draft.mandi?.id ?? '', farmerId: draft.farmer?.id ?? '', cropId: draft.crop?.id ?? '',
+      godownId: draft.godown?.id ?? '', weightMode: draft.weightMode, bagCount: draft.bagCount, bagWeightKg: draft.bagWeightKg,
+      extraWeightKg: draft.extraWeightKg, actualWeightKg: draft.actualWeightKg, rate: draft.rate, rateUnit: draft.rateUnit,
+      vehicleCount: draft.vehicleCount, variety: draft.details.variety, moisture: draft.details.moisture, quality: draft.details.quality,
+      lotRef: draft.details.lotRef, vehicleNo: draft.details.vehicleNo, weighmentRef: draft.details.weighmentRef, notes: draft.details.notes,
+    } : {
+      date: businessToday(), mandiId: '', farmerId: sample?.farmerId ?? '', cropId: USE_BACKEND ? '' : 'c1', godownId: '',
       weightMode: 'bags', bagCount: sample?.bagCount ?? '', bagWeightKg: '', extraWeightKg: '', actualWeightKg: '', rate: sample?.rate ?? '', rateUnit: 'per_quintal', vehicleCount: '1',
       variety: '', moisture: '', quality: '', lotRef: '', vehicleNo: '', weighmentRef: '', notes: '',
     },
     mode: 'onBlur',
   })
-  const v = useWatch({ control }) as FormValues
+  const v = useWatch({ control }) as PurchaseForm
 
-  const charges = useChargeLines(purchaseSettings)
+  // The firm's default mandi and godown, once they are known (not a change by the user).
+  const defaultMandi = mandiList.find((m) => m.isDefault)?.id ?? mandiList[0]?.id
+  const defaultGodown = godownList.find((g) => g.isDefault && g.isActive)?.id
+  useEffect(() => { if (!getValues('mandiId') && defaultMandi) setValue('mandiId', defaultMandi) }, [defaultMandi, getValues, setValue])
+  useEffect(() => { if (!getValues('godownId') && defaultGodown) setValue('godownId', defaultGodown) }, [defaultGodown, getValues, setValue])
+
+  const rules = usePurchaseSettings(firm.id, v.mandiId, v.cropId, v.date)
+  const categories = (useMandiRules(firm.id, v.mandiId || undefined).data?.expenseCategories ?? [])
+    .filter((c) => c.isActive).map((c) => ({ id: c.id, systemKey: c.systemKey, name: c.name_en }))
+  const charges = useChargeLines(rules.data ?? NO_RULES, draft?.choices && {
+    lines: draft.choices.lines, addedRuleIds: draft.choices.addedRuleIds, oneOffs: draft.choices.oneOffs,
+  })
   const [addingOneOff, setAddingOneOff] = useState(false)
   const [overriding, setOverriding] = useState<ChargeLineResult | null>(null)
   const [tried, setTried] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const [expensePaidFrom, setExpensePaidFrom] = useState<string>('unpaid')
+  const [draftId, setDraftId] = useState<string | null>(draft?.id ?? null)
+  const [busy, setBusy] = useState(false)
 
   const preview = useMemo(() => previewPurchase({
     weightMode: v.weightMode, bagCount: v.bagCount, bagWeightKg: v.bagWeightKg, extraWeightKg: v.extraWeightKg, actualWeightKg: v.actualWeightKg,
@@ -83,14 +114,14 @@ export function NewPurchasePage() {
   }, charges.settings), [v.weightMode, v.bagCount, v.bagWeightKg, v.extraWeightKg, v.actualWeightKg, v.rate, v.rateUnit, v.vehicleCount, charges.addedRuleIds, charges.lines, charges.settings])
 
   const dirty = isDirty || charges.changed
-
   const { leave, dialog: unsavedDialog } = useUnsavedGuard(dirty)
 
   // ---- validation (shown after a field is left, or after Confirm is pressed)
   const locked = Boolean(firm.lockDate && v.date && v.date <= firm.lockDate)
-  const errors: Partial<Record<keyof FormValues, string>> = {}
+  const errors: Partial<Record<keyof PurchaseForm, string>> = {}
   if (!v.date) errors.date = t('newPurchase.required')
   else if (locked) errors.date = t('newPurchase.fields.dateLocked', { date: formatDate(firm.lockDate!) })
+  if (!v.mandiId) errors.mandiId = t('newPurchase.required')
   if (!v.farmerId) errors.farmerId = t('newPurchase.required')
   if (!v.cropId) errors.cropId = t('newPurchase.required')
   if (firm.stockReceiptMode === 'on_confirm' && !v.godownId) errors.godownId = t('newPurchase.required')
@@ -99,19 +130,68 @@ export function NewPurchasePage() {
   if (preview.missing.includes('bagWeight')) errors.bagWeightKg = t('newPurchase.missing.bagWeight')
   if (preview.missing.includes('actualWeight')) errors.actualWeightKg = t('newPurchase.missing.actualWeight')
   if (preview.missing.includes('rate')) errors.rate = t('newPurchase.missing.rate')
+  const formatErrors: (keyof PurchaseForm)[] = []
   for (const k of ['bagCount', 'bagWeightKg', 'extraWeightKg', 'actualWeightKg', 'rate', 'vehicleCount', 'moisture'] as const) {
-    if (v[k] && !DECIMAL.test(v[k].trim())) errors[k] = t('common.invalidNumber')
+    if (v[k] && !DECIMAL.test(v[k].trim())) { errors[k] = t('common.invalidNumber'); formatErrors.push(k) }
   }
-  const show = (k: keyof FormValues) => (tried || touchedFields[k] ? errors[k] : undefined)
-  const canConfirm = Object.keys(errors).length === 0 && preview.netPayable !== null
+  for (const k of ['bagCount', 'vehicleCount'] as const) {
+    if (v[k] && DECIMAL.test(v[k].trim()) && !/^\d+$/.test(v[k].trim())) { errors[k] = t('common.invalidNumber'); formatErrors.push(k) }
+  }
+  const show = (k: keyof PurchaseForm) => (tried || touchedFields[k] ? errors[k] : undefined)
+  const canConfirm = Object.keys(errors).length === 0 && preview.netPayable !== null && rules.data !== undefined
+  // A draft may be incomplete, but what it has must be well formed.
+  const canSaveDraft = !!v.date && !locked && !!v.mandiId && formatErrors.length === 0
 
-  const crop = crops.find((c) => c.id === v.cropId)
-  const godown = godowns.find((g) => g.id === v.godownId)
+  const crop = cropList.find((c) => c.id === v.cropId)
+  const godown = godownList.find((g) => g.id === v.godownId)
+  const choices = () => ({ addedRuleIds: charges.addedRuleIds, oneOffs: charges.oneOffs, lines: charges.lines })
+
+  /** Save the draft (create or change); keeps its id so a retry changes the same draft. */
+  const saveDraft = async () => {
+    const saved = await purchasesApi.save(firm.id, draftId, getValues(), choices())
+    setDraftId(saved.id)
+    return saved
+  }
+
+  const onSaveDraft = async () => {
+    setTried(true)
+    if (!canSaveDraft || busy) return
+    setBusy(true)
+    try {
+      await saveDraft()
+      leave('/purchases', t(USE_BACKEND ? 'newPurchase.savedDraft' : 'newPurchase.draftSaved'))
+    } catch (error) {
+      toast.error(errorText(t, error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onConfirm = async () => {
+    if (!preview.netPayable || busy) return
+    setBusy(true)
+    try {
+      const saved = await saveDraft()
+      const confirmed = await purchasesApi.confirm(firm.id, saved.id, {
+        expectedNetPayable: preview.netPayable.value.toFixed(2),
+        expenseAccountId: expensePaidFrom === 'unpaid' ? null : expensePaidFrom,
+      })
+      setReviewing(false)
+      if (USE_BACKEND) leave(`/purchases/${confirmed.id}`, t('newPurchase.confirmedNo', { billNo: confirmed.billNo }))
+      else leave('/purchases', t('newPurchase.confirmed'))
+    } catch (error) {
+      setReviewing(false)
+      toast.error(errorText(t, error))
+      void rules.refetch()
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t('newPurchase.title')}
+        title={draft ? t('newPurchase.editTitle') : t('newPurchase.title')}
         context={
           <span className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-sm text-ink">
             <Building2 className="size-4 text-primary" aria-hidden="true" />{t('newPurchase.firmContext', { firm: firm.name })}
@@ -128,9 +208,9 @@ export function NewPurchasePage() {
               <Field label={t('newPurchase.fields.date')} required error={show('date')}>
                 <Input type="date" {...register('date')} />
               </Field>
-              <Field label={t('newPurchase.fields.mandi')} required>
+              <Field label={t('newPurchase.fields.mandi')} required error={show('mandiId')}>
                 <Select {...register('mandiId')}>
-                  {mandis.map((m) => <option key={m.id} value={m.id}>{pickName(m, i18n.language)}</option>)}
+                  {mandiList.map((m) => <option key={m.id} value={m.id}>{pickName(m, i18n.language)}</option>)}
                 </Select>
               </Field>
               <Field label={t('newPurchase.fields.farmer')} required error={show('farmerId')} className="md:col-span-2">
@@ -138,13 +218,15 @@ export function NewPurchasePage() {
               </Field>
               <Field label={t('newPurchase.fields.crop')} required error={show('cropId')}>
                 <Select {...register('cropId')}>
-                  {crops.map((c) => <option key={c.id} value={c.id}>{pickName(c, i18n.language)}</option>)}
+                  <option value="" disabled>–</option>
+                  {cropList.map((c) => <option key={c.id} value={c.id}>{pickName(c, i18n.language)}</option>)}
                 </Select>
               </Field>
               {firm.stockReceiptMode === 'on_confirm' && (
                 <Field label={t('newPurchase.fields.godown')} required helper={t('newPurchase.fields.godownHelper')} error={show('godownId')}>
                   <Select {...register('godownId')}>
-                    {godowns.map((g) => <option key={g.id} value={g.id}>{g.name_en}</option>)}
+                    <option value="" disabled>–</option>
+                    {godownList.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                   </Select>
                 </Field>
               )}
@@ -174,7 +256,7 @@ export function NewPurchasePage() {
                 {v.weightMode === 'bags' ? (
                   <Field label={t('newPurchase.fields.bagWeight')} required error={show('bagWeightKg')}
                     helper={preview.bagWeight ? t(`newPurchase.fields.bagWeightSource.${preview.bagWeight.source}`) : undefined}>
-                    <Input inputMode="decimal" unit={t('common.kg')} placeholder={purchaseSettings.bagWeightDefault?.value} {...register('bagWeightKg')} />
+                    <Input inputMode="decimal" unit={t('common.kg')} placeholder={charges.settings.bagWeightDefault?.value} {...register('bagWeightKg')} />
                   </Field>
                 ) : (
                   <Field label={t('newPurchase.fields.actualWeight')} required error={show('actualWeightKg')}>
@@ -206,7 +288,7 @@ export function NewPurchasePage() {
           </Panel>
 
           <Panel>
-            <details className="group">
+            <details className="group" open={Boolean(draft && Object.values(draft.details).some(Boolean))}>
               <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 [&::-webkit-details-marker]:hidden">
                 <span>
                   <span className="block text-base font-semibold text-ink">{t('newPurchase.sections.additional')}</span>
@@ -243,9 +325,10 @@ export function NewPurchasePage() {
           onAddOneOff={() => setAddingOneOff(true)}
           actions={
             <>
+              {rules.isPending && v.mandiId && <p role="status" className="mr-auto self-center text-xs text-ink-secondary">{t('newPurchase.loadingSettings')}</p>}
               {tried && !canConfirm && <p role="alert" className="mr-auto self-center text-xs font-medium text-danger">{t('newPurchase.fixErrors')}</p>}
-              <Button variant="secondary" onClick={() => leave('/purchases', t('newPurchase.draftSaved'))}>{t('newPurchase.saveDraft')}</Button>
-              <Button onClick={() => { setTried(true); if (canConfirm) setReviewing(true) }}>{t('newPurchase.confirm')}</Button>
+              <Button variant="secondary" disabled={busy} onClick={() => void onSaveDraft()}>{t('newPurchase.saveDraft')}</Button>
+              <Button disabled={busy} onClick={() => { setTried(true); if (canConfirm) setReviewing(true) }}>{t('newPurchase.confirm')}</Button>
             </>
           }
         />
@@ -263,18 +346,19 @@ export function NewPurchasePage() {
         onClose={() => setOverriding(null)}
         onApply={(amount, reason) => overriding && charges.override(overriding.rule.id, amount, reason)}
       />
-      <OneOffChargeDialog open={addingOneOff} onOpenChange={setAddingOneOff} onAdd={charges.addOneOff} />
+      <OneOffChargeDialog open={addingOneOff} onOpenChange={setAddingOneOff} onAdd={charges.addOneOff}
+        categories={categories.length > 0 ? categories : undefined} />
 
       {/* Guideline 8.3 / 9.3: say exactly what confirming will change. */}
       <Dialog
         open={reviewing}
-        onOpenChange={setReviewing}
+        onOpenChange={(o) => !busy && setReviewing(o)}
         title={t('newPurchase.confirmTitle')}
         description={t('newPurchase.confirmBody')}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setReviewing(false)}>{t('common.back')}</Button>
-            <Button onClick={() => { setReviewing(false); leave('/purchases', t('newPurchase.confirmed')) }}>{t('newPurchase.confirm')}</Button>
+            <Button variant="secondary" disabled={busy} onClick={() => setReviewing(false)}>{t('common.back')}</Button>
+            <Button disabled={busy} onClick={() => void onConfirm()}>{t('newPurchase.confirm')}</Button>
           </>
         }
       >
@@ -285,7 +369,7 @@ export function NewPurchasePage() {
               <Effect>{t('newPurchase.effects.billNo')}</Effect>
               <Effect>{t('newPurchase.effects.payable', { amount: formatRupees(preview.netPayable.value) })}</Effect>
               <Effect>{firm.stockReceiptMode === 'on_confirm' && crop && godown
-                ? t('newPurchase.effects.stock', { weight: formatKg(preview.netWeight!.value, t('common.kg')), crop: pickName(crop, i18n.language), godown: godown.name_en })
+                ? t('newPurchase.effects.stock', { weight: formatKg(preview.netWeight!.value, t('common.kg')), crop: pickName(crop, i18n.language), godown: godown.name })
                 : t('newPurchase.effects.stockLater')}</Effect>
               {preview.firmChargesTotal.gt(0) && <Effect>{t('newPurchase.effects.expenses', { amount: formatRupees(preview.firmChargesTotal) })}</Effect>}
               <Effect muted>{t('newPurchase.effects.noCash')}</Effect>
@@ -294,7 +378,7 @@ export function NewPurchasePage() {
               <Field label={t('newPurchase.expensePaid')}>
                 <Select value={expensePaidFrom} onChange={(e) => setExpensePaidFrom(e.target.value)}>
                   <option value="unpaid">{t('newPurchase.expenseUnpaid')}</option>
-                  {moneyAccounts.map((a) => <option key={a.id} value={a.id}>{t('newPurchase.expensePaidFrom', { account: a.name })}</option>)}
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{t('newPurchase.expensePaidFrom', { account: a.name })}</option>)}
                 </Select>
               </Field>
             )}

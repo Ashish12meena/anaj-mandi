@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -83,6 +84,11 @@ public class MandiSettingsAccess {
     public FirmMandi firmMandi(Long firmId, UUID mandiId) {
         Mandi mandi = mandis.findByPublicId(mandiId).orElseThrow(() -> ApiException.of(MandiErrorCode.MANDI_NOT_FOUND));
         return settings.findFirmMandi(firmId, mandi.getId()).orElseThrow(() -> ApiException.of(MandiErrorCode.MANDI_NOT_FOUND));
+    }
+
+    /** The firm's active row for this mandi, if the firm has added it. */
+    public Optional<FirmMandi> findFirmMandi(Long firmId, UUID mandiId) {
+        return mandis.findByPublicId(mandiId).flatMap(m -> settings.findFirmMandi(firmId, m.getId()));
     }
 
     /** Owner check, then the firm mandi locked for the rest of the transaction. */

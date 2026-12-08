@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.mandi.domain.entity.firm.DocumentSequence;
 import com.mandi.domain.entity.firm.Firm;
 import com.mandi.domain.entity.identity.FirmMembership;
+import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.MembershipRole;
 
 /** Firms, memberships and document numbering (sql/v1/02_firm.sql). Godowns: GodownRepositoryPort. */
@@ -49,4 +50,13 @@ public interface FirmRepositoryPort {
 
     /** The firm's numbering rows for one financial year (may be fewer than five, or none). */
     List<DocumentSequence> findDocumentSequences(long firmId, String financialYear);
+
+    /**
+     * The numbering row of a type and year, created with {@code defaultPrefix} if missing, locked until
+     * the transaction ends. Only {@code DocumentNumberAllocator} calls it (LayerRulesTest rule 16).
+     */
+    DocumentSequence lockDocumentSequence(long firmId, DocumentType type, String financialYear, String defaultPrefix);
+
+    /** Only {@code DocumentNumberAllocator} calls it (LayerRulesTest rule 16). */
+    DocumentSequence saveDocumentSequence(DocumentSequence sequence);
 }

@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { pickName } from '@/i18n'
 import { formatDate, formatKg, formatNumber, formatQtl, formatRate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops, mandis, TODAY, type Firm } from '@/mocks/data'
-import type { Purchase } from '@/mocks/transactions'
-import type { Farmer } from '@/mocks/farmerStore'
+import type { Firm } from '@/mocks/data'
+import { businessToday, type PurchaseRecord } from '../purchases'
 import { chargeBasisText } from './chargeText'
 
 /**
@@ -13,9 +12,8 @@ import { chargeBasisText } from './chargeText'
  * Built ONLY from the saved calculation snapshot (purchase.preview), so a reprint matches the
  * original even after settings change. Bill language is independent of the screen language.
  */
-export function PurchaseBill({ purchase, farmer, firm, language, format }: {
-  purchase: Purchase
-  farmer: Farmer | undefined
+export function PurchaseBill({ purchase, firm, language, format }: {
+  purchase: PurchaseRecord
   firm: Firm
   language: 'en' | 'hi'
   format: 'a4' | 'receipt'
@@ -26,10 +24,10 @@ export function PurchaseBill({ purchase, farmer, firm, language, format }: {
   const kg = t('common.kg')
   const qtl = t('common.qtl')
   const receipt = format === 'receipt'
-  const crop = crops.find((c) => c.id === purchase.cropId)!
-  const mandi = mandis.find((m) => m.id === purchase.mandiId)!
-  const d = purchase.details ?? {}
+  const { farmer, crop, mandi, details: d } = purchase
   const cancelled = purchase.status === 'cancelled'
+  const perUnit = purchase.rateUnit === 'per_kg' ? t('common.perKg') : t('common.perQtl')
+  const today = businessToday()
 
   return (
     <article
@@ -71,9 +69,9 @@ export function PurchaseBill({ purchase, farmer, firm, language, format }: {
       {/* Farmer and lot details */}
       <section className={cn('grid gap-x-6 gap-y-1 border-b border-line py-3', receipt ? 'grid-cols-1' : 'grid-cols-2')}>
         <Info label={t('bill.farmer')}><strong>{farmer?.name}</strong></Info>
-        <Info label={t('bill.mandi')}>{pickName(mandi, language)}</Info>
+        <Info label={t('bill.mandi')}>{mandi && pickName(mandi, language)}</Info>
         <Info label={t('bill.village')}>{farmer?.village}</Info>
-        <Info label={t('bill.crop')}>{pickName(crop, language)}{d.variety ? ` · ${t('bill.variety')} ${d.variety}` : ''}</Info>
+        <Info label={t('bill.crop')}>{crop && pickName(crop, language)}{d.variety ? ` · ${t('bill.variety')} ${d.variety}` : ''}</Info>
         <Info label={t('bill.mobile')}>{farmer?.mobile}</Info>
         {d.moisture && <Info label={t('bill.moisture')}>{d.moisture}%</Info>}
         {d.quality && <Info label={t('bill.quality')}>{d.quality}</Info>}
@@ -84,19 +82,23 @@ export function PurchaseBill({ purchase, farmer, firm, language, format }: {
 
       {/* Weights */}
       <section className="border-b border-line py-3">
-        <Line label={t('bill.bags')} value={s.partBagCounted ? t('bill.bagsWithPart', { bags: formatNumber(purchase.bagCount, 0) }) : formatNumber(purchase.bagCount, 0)} />
-        <Line label={t('bill.bagWeight')} value={formatKg(s.bagWeight!.value, kg)} />
-        {s.extraWeight && <Line label={t('bill.extraWeight')} value={`+ ${formatKg(s.extraWeight, kg)}`} />}
+        {purchase.bagCount && (
+          <Line label={t('bill.bags')} value={s.partBagCounted ? t('bill.bagsWithPart', { bags: formatNumber(purchase.bagCount, 0) }) : formatNumber(purchase.bagCount, 0)} />
+        )}
+        {purchase.weightMode === 'bags' && s.bagWeight && <Line label={t('bill.bagWeight')} value={formatKg(s.bagWeight.value, kg)} />}
+        {s.extraWeight && !s.extraWeight.isZero() && <Line label={t('bill.extraWeight')} value={`+ ${formatKg(s.extraWeight, kg)}`} />}
         <Line label={t('bill.grossWeight')} value={formatKg(s.grossWeight!.value, kg)} />
-        <Line label={t('bill.weightDeduction')} value={`− ${formatKg(s.weightDeduction!.value, kg)}`} />
+        {s.weightDeduction && !s.weightDeduction.value.isZero() && (
+          <Line label={t('bill.weightDeduction')} value={`− ${formatKg(s.weightDeduction.value, kg)}`} />
+        )}
         <Line strong label={t('bill.netWeight')} value={`${formatKg(s.netWeight!.value, kg)} (${formatQtl(s.netWeight!.value, qtl)})`} />
       </section>
 
       {/* Amount and deductions */}
       <section className="border-b border-line py-3">
-        <Line label={t('bill.rate')} value={`${formatRate(purchase.rate)}${t('common.perQtl')}`} />
+        <Line label={t('bill.rate')} value={`${formatRate(purchase.rate)}${perUnit}`} />
         <Line strong label={t('bill.grossAmount')} value={formatRupees(s.grossAmount!.value)}
-          note={`${formatQtl(s.amountWeight!, qtl)} × ${formatRate(purchase.rate)}${t('common.perQtl')}`} />
+          note={s.amountWeight ? `${purchase.rateUnit === 'per_kg' ? formatKg(s.amountWeight, kg) : formatQtl(s.amountWeight, qtl)} × ${formatRate(purchase.rate)}${perUnit}` : undefined} />
         <p className="mt-2 mb-1 font-semibold">{t('bill.deductions')}</p>
         {s.farmerLines.filter((l) => !l.removed).map((l) => (
           <Line key={l.rule.id} label={pickName({ name_en: l.rule.nameEn, name_hi: l.rule.nameHi }, language)}
@@ -109,7 +111,7 @@ export function PurchaseBill({ purchase, farmer, firm, language, format }: {
         <Line strong large label={t('bill.netPayable')} value={formatRupees(s.netPayable!.value)} />
         {purchase.paidAmount.gt(0) && (
           <>
-            <Line label={t('bill.paymentsApplied', { date: formatDate(TODAY) })} value={`− ${formatRupees(purchase.paidAmount)}`} />
+            <Line label={t('bill.paymentsApplied', { date: formatDate(today) })} value={`− ${formatRupees(purchase.paidAmount)}`} />
             <Line strong label={t('bill.balanceDue')} value={formatRupees(purchase.outstanding)} />
           </>
         )}
@@ -120,7 +122,7 @@ export function PurchaseBill({ purchase, farmer, firm, language, format }: {
         <Signature>{t('bill.firmSignature', { firm: firm.name })}</Signature>
       </footer>
       <p className="mt-6 text-[10px] text-ink-secondary">
-        {t('bill.snapshotNote')} {t('bill.printed', { date: formatDate(TODAY) })}
+        {t('bill.snapshotNote')} {t('bill.printed', { date: formatDate(today) })}
       </p>
     </article>
   )

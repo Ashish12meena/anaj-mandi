@@ -12,54 +12,59 @@ import { PageHeader } from '@/components/data-display/PageHeader'
 import { DocumentStatusBadge, PaymentStatusBadge, StockStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
-import { formatDate, formatRupees } from '@/utils/format'
+import { USE_BACKEND } from '@/app/config'
+import { formatDate, formatDateTime, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { currentUser, godowns } from '@/mocks/data'
-import { deductionRequests, farmerPayments, findPurchase } from '@/mocks/transactions'
-import { findFarmer } from '@/mocks/farmerStore'
+import { errorText } from '@/services/api/errorText'
+import { deductionRequests } from '@/mocks/transactions'
 import { PurchaseBill } from './components/PurchaseBill'
 import { payBillPath } from '@/features/payments/partyMoney'
 import { CancelPurchaseDialog } from './components/CancelPurchaseDialog'
-
-/** "2026-11-28T16:05:00+05:30" -> "28-11-2026 16:05" (stored in India time). */
-const formatDateTime = (iso: string) => `${formatDate(iso.slice(0, 10))} ${iso.slice(11, 16)}`
+import { purchasesApi, usePurchase } from './purchases'
 
 /**
  * Purchase detail with bill preview - guideline 8.23, PRD 10.1-10.3.
- * The bill can be printed in English or Hindi, on A4 or an 80 mm receipt printer.
+ * The bill can be printed in English or Hindi, on A4 or an 80 mm receipt printer; every print is logged.
  */
 export function PurchaseDetailPage() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
-  const { firm } = useFirm()
-  const purchase = findPurchase(id)
+  const { firm, role } = useFirm()
+  const query = usePurchase(firm.id, id)
   const [params] = useSearchParams()
   // ?billLang=hi&paper=receipt opens a specific bill layout directly; default: firm's bill language, A4
   const [language, setLanguage] = useState<'en' | 'hi'>(params.get('billLang') === 'hi' ? 'hi' : params.get('billLang') === 'en' ? 'en' : firm.defaultBillLanguage)
   const [format, setFormat] = useState<'a4' | 'receipt'>(params.get('paper') === 'receipt' ? 'receipt' : 'a4')
   const [cancelling, setCancelling] = useState(false)
 
-  if (!purchase) {
+  if (query.isPending) return <PageHeader title={t('nav.purchases')} />
+  if (query.isError) {
     return (
       <div className="space-y-6">
         <PageHeader title={t('nav.purchases')} />
-        <Panel><EmptyState icon={FileText} message={t('purchaseDetail.notFound')}
+        <Panel><EmptyState icon={FileText} message={errorText(t, query.error)}
           action={<Link to="/purchases" className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} /></Panel>
       </div>
     )
   }
 
-  const farmer = findFarmer(purchase.farmerId)
-  const godown = godowns.find((g) => g.id === purchase.godownId)
-  const payments = farmerPayments.filter((p) => p.allocations.some((a) => a.purchaseId === purchase.id))
-  const deductions = deductionRequests.filter((d) => d.purchaseId === purchase.id)
-  const isOwner = currentUser.role === 'owner'
+  const purchase = query.data
+  const deductions = USE_BACKEND ? [] : deductionRequests.filter((d) => d.purchaseId === purchase.id)
+  const isOwner = role === 'owner'
   const locked = Boolean(firm.lockDate && purchase.date <= firm.lockDate)
   const isDraft = purchase.status === 'draft'
+  const editLink = `/purchases/${purchase.id}/edit`
 
   const print = () => {
     window.print()
-    toast(t('purchaseDetail.printLogged'))   // PRD 10.3: reprints are logged
+    // PRD 10.3: every print and reprint is logged; a failed log does not stop the print.
+    purchasesApi.printed(purchase.id, language, format).catch(() => {})
+    if (!USE_BACKEND) toast(t('purchaseDetail.printLogged'))
+  }
+
+  const cancel = async (reason: string) => {
+    await purchasesApi.cancel(firm.id, purchase.id, reason)
+    toast.success(t('purchaseDetail.cancelled'))
   }
 
   return (
@@ -72,19 +77,19 @@ export function PurchaseDetailPage() {
               <DocumentStatusBadge status={purchase.status} />
               {purchase.status === 'confirmed' && <PaymentStatusBadge status={purchase.paymentStatus} />}
               {purchase.status === 'confirmed' && <StockStatusBadge status={purchase.stockStatus} />}
-              <span className="text-sm text-ink-secondary">{farmer?.name} · {formatDate(purchase.date)}</span>
+              <span className="text-sm text-ink-secondary">{purchase.farmer?.name}{purchase.farmer && ' · '}{formatDate(purchase.date)}</span>
             </span>
           }
           actions={
             <>
               <Link to="/purchases" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.purchases')}</Link>
-              {purchase.status === 'confirmed' && purchase.outstanding.gt(0) && (
-                <Link to={payBillPath('farmer', purchase.farmerId, purchase.id, purchase.outstanding)} className={buttonVariants({ variant: 'secondary' })}>
+              {purchase.status === 'confirmed' && purchase.outstanding.gt(0) && purchase.farmer && (
+                <Link to={payBillPath('farmer', purchase.farmer.id, purchase.id, purchase.outstanding)} className={buttonVariants({ variant: 'secondary' })}>
                   <HandCoins aria-hidden="true" />{t('purchaseDetail.payBill')}
                 </Link>
               )}
               {isDraft
-                ? <Link to="/purchases/new" className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link>
+                ? purchase.editable && <Link to={editLink} className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link>
                 : <Button onClick={print}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}
             </>
           }
@@ -117,10 +122,10 @@ export function PurchaseDetailPage() {
 
           {isDraft ? (
             <Panel><EmptyState icon={FileText} message={t('purchaseDetail.draftNoBill')}
-              action={<Link to="/purchases/new" className={buttonVariants()}>{t('common.editDraft')}</Link>} /></Panel>
+              action={purchase.editable ? <Link to={editLink} className={buttonVariants()}>{t('common.editDraft')}</Link> : undefined} /></Panel>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-line bg-white print:overflow-visible print:border-0">
-              <PurchaseBill purchase={purchase} farmer={farmer} firm={firm} language={language} format={format} />
+              <PurchaseBill purchase={purchase} firm={firm} language={language} format={format} />
             </div>
           )}
         </div>
@@ -130,12 +135,11 @@ export function PurchaseDetailPage() {
             <Panel>
               <PanelHeader title={t('purchaseDetail.paymentsTitle')} />
               <PanelBody className="space-y-3">
-                <Sum label={t('purchaseDetail.netPayable')} value={formatRupees(purchase.netPayable)} />
-                {payments.map((p) => (
-                  <Sum key={p.id} muted label={`${p.voucherNo} · ${formatDate(p.date)}`}
-                    value={`− ${formatRupees(p.allocations.find((a) => a.purchaseId === purchase.id)!.amount)}`} />
+                <Sum label={t('purchaseDetail.netPayable')} value={purchase.netPayable ? formatRupees(purchase.netPayable) : '–'} />
+                {purchase.payments.map((p) => (
+                  <Sum key={p.id} muted label={`${p.voucherNo} · ${formatDate(p.date)}`} value={`− ${formatRupees(p.amount)}`} />
                 ))}
-                {payments.length === 0 && <p className="text-sm text-ink-secondary">{t('purchaseDetail.noPayments')}</p>}
+                {purchase.payments.length === 0 && <p className="text-sm text-ink-secondary">{t('purchaseDetail.noPayments')}</p>}
                 <div className="border-t border-line pt-3">
                   <Sum strong label={t('purchaseDetail.outstanding')} value={formatRupees(purchase.outstanding)} />
                 </div>
@@ -147,8 +151,25 @@ export function PurchaseDetailPage() {
             <Panel>
               <PanelHeader title={t('purchaseDetail.stockTitle')} />
               <PanelBody className="flex items-center justify-between gap-3">
-                <span className="text-sm">{t('purchaseDetail.godown')}: {godown?.name_en}</span>
+                <span className="text-sm">{purchase.godown && `${t('purchaseDetail.godown')}: ${purchase.godown.name}`}</span>
                 <StockStatusBadge status={purchase.stockStatus} />
+              </PanelBody>
+            </Panel>
+          )}
+
+          {purchase.expenses.length > 0 && (
+            <Panel>
+              <PanelHeader title={t('purchaseDetail.expensesTitle')} />
+              <PanelBody className="space-y-2">
+                {purchase.expenses.map((e) => (
+                  <div key={e.id} className={cn('flex items-baseline justify-between gap-3 text-sm', e.cancelled && 'text-ink-secondary line-through')}>
+                    <span>{e.voucherNo} · {e.category}</span>
+                    <span className="flex items-baseline gap-2">
+                      <span className="tabular">{formatRupees(e.amount)}</span>
+                      {!e.cancelled && <Badge tone={e.paid ? 'success' : 'warning'}>{t(e.paid ? 'purchaseDetail.expensePaid' : 'purchaseDetail.expenseUnpaid')}</Badge>}
+                    </span>
+                  </div>
+                ))}
               </PanelBody>
             </Panel>
           )}
@@ -176,7 +197,7 @@ export function PurchaseDetailPage() {
             <PanelHeader title={t('purchaseDetail.historyTitle')} />
             <PanelBody>
               <ul className="space-y-2 text-sm">
-                <li>{t('purchaseDetail.created', { name: purchase.createdBy })}</li>
+                {purchase.createdBy && <li>{t('purchaseDetail.created', { name: purchase.createdBy })}</li>}
                 {purchase.confirmedBy && purchase.confirmedAt && (
                   <li>{t('purchaseDetail.confirmed', { name: purchase.confirmedBy, date: formatDateTime(purchase.confirmedAt) })}</li>
                 )}
@@ -198,7 +219,8 @@ export function PurchaseDetailPage() {
         </aside>
       </div>
 
-      <CancelPurchaseDialog purchase={cancelling ? purchase : null} onClose={() => setCancelling(false)} />
+      <CancelPurchaseDialog purchase={cancelling ? purchase : null} onClose={() => setCancelling(false)}
+        onConfirm={USE_BACKEND ? cancel : undefined} />
     </div>
   )
 }
