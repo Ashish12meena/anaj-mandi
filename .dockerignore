@@ -1,0 +1,14 @@
+# Docker build context is the repository root (see backend/Dockerfile).
+# Only backend/ and sql/ are needed; leave everything else out.
+.git
+frontend
+docs
+prd
+guides
+build
+calc-test-cases
+**/node_modules
+**/target
+**/.env
+**/.env.*
+!**/.env.example
