@@ -1,7 +1,9 @@
 package com.mandi.application.port.out;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,4 +41,7 @@ public interface LedgerRepositoryPort {
 
     /** True if the firm has a cash or bank account with this name, ignoring case. */
     boolean moneyAccountNameTaken(long firmId, String name);
+
+    /** Debits minus credits posted to each of these ledger accounts (missing = nothing posted). */
+    Map<Long, BigDecimal> balances(long firmId, Collection<Long> ledgerAccountIds);
 }

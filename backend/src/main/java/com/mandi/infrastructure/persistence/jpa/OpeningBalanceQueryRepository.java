@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence.jpa;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 import com.mandi.domain.entity.opening.OpeningBalanceEntry;
+import com.mandi.domain.enums.AllocationStatus;
 import com.mandi.domain.enums.OpeningEntryType;
 import com.mandi.domain.enums.RecordStatus;
 
@@ -38,4 +40,35 @@ public interface OpeningBalanceQueryRepository extends Repository<OpeningBalance
     boolean existsForStock(@Param("firmId") Long firmId, @Param("type") OpeningEntryType type,
                            @Param("status") RecordStatus status, @Param("godownId") Long godownId,
                            @Param("cropId") Long cropId);
+
+    @Query("""
+            select e from OpeningBalanceEntry e
+            where e.firmId = :firmId and e.entryType = :type and e.status = :status and e.amount > 0
+              and (:partyId is null or e.partyId = :partyId)
+            order by e.asOfDate, e.id""")
+    List<OpeningBalanceEntry> findPartyDues(@Param("firmId") Long firmId, @Param("partyId") Long partyId,
+                                            @Param("type") OpeningEntryType type, @Param("status") RecordStatus status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select e from OpeningBalanceEntry e
+            where e.firmId = :firmId and e.entryType = :type and e.status = :status and e.amount > 0
+              and e.partyId = :partyId
+            order by e.id""")
+    List<OpeningBalanceEntry> lockPartyDues(@Param("firmId") Long firmId, @Param("partyId") Long partyId,
+                                            @Param("type") OpeningEntryType type, @Param("status") RecordStatus status);
+
+    @Query("select e from OpeningBalanceEntry e where e.firmId = :firmId and e.id in :ids")
+    List<OpeningBalanceEntry> findAllById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from OpeningBalanceEntry e where e.firmId = :firmId and e.id in :ids order by e.id")
+    List<OpeningBalanceEntry> lockAllById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
+
+    @Query("""
+            select a.openingBalanceEntryId, sum(a.amount) from PaymentAllocation a
+            where a.firmId = :firmId and a.openingBalanceEntryId in :ids and a.status = :active
+            group by a.openingBalanceEntryId""")
+    List<Object[]> paidAmounts(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids,
+                               @Param("active") AllocationStatus active);
 }

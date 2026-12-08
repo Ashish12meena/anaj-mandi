@@ -1,7 +1,11 @@
 package com.mandi.infrastructure.persistence;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -54,5 +58,37 @@ class OpeningBalanceRepositoryAdapter implements OpeningBalanceRepositoryPort {
     @Override
     public int releaseAllocations(long firmId, long entryId, long userId, Instant at) {
         return entries.releaseAllocations(firmId, entryId, userId, at, AllocationStatus.ACTIVE, AllocationStatus.RELEASED);
+    }
+
+    @Override
+    public List<OpeningBalanceEntry> findFarmerDues(long firmId, Long farmerId) {
+        return queries.findPartyDues(firmId, farmerId, OpeningEntryType.FARMER, RecordStatus.ACTIVE);
+    }
+
+    @Override
+    public List<OpeningBalanceEntry> lockFarmerDues(long firmId, long farmerId) {
+        return queries.lockPartyDues(firmId, farmerId, OpeningEntryType.FARMER, RecordStatus.ACTIVE);
+    }
+
+    @Override
+    public List<OpeningBalanceEntry> findAllById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.findAllById(firmId, ids);
+    }
+
+    @Override
+    public List<OpeningBalanceEntry> lockAllById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.lockAllById(firmId, ids);
+    }
+
+    @Override
+    public Map<Long, BigDecimal> paidAmounts(long firmId, Collection<Long> entryIds) {
+        Map<Long, BigDecimal> paid = new HashMap<>();
+        if (entryIds.isEmpty()) {
+            return paid;
+        }
+        for (Object[] row : queries.paidAmounts(firmId, entryIds, AllocationStatus.ACTIVE)) {
+            paid.put((Long) row[0], (BigDecimal) row[1]);
+        }
+        return paid;
     }
 }

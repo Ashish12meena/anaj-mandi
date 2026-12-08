@@ -91,4 +91,28 @@ public interface PurchaseQueryRepository extends Repository<Purchase, Long> {
             where a.firmId = :firmId and a.purchaseId = :purchaseId
             order by p.paymentDate, a.id""")
     List<AllocationView> findAllocations(@Param("firmId") Long firmId, @Param("purchaseId") Long purchaseId);
+
+    @Query("""
+            select p from Purchase p
+            where p.firmId = :firmId and (:farmerId is null or p.farmerId = :farmerId)
+              and p.status = :confirmed and p.paymentStatus <> :paid and p.netPayable > 0
+            order by p.purchaseDate, p.id""")
+    List<Purchase> findUnpaid(@Param("firmId") Long firmId, @Param("farmerId") Long farmerId,
+                              @Param("confirmed") DocumentStatus confirmed, @Param("paid") PaymentStatus paid);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select p from Purchase p
+            where p.firmId = :firmId and p.farmerId = :farmerId
+              and p.status = :confirmed and p.paymentStatus <> :paid and p.netPayable > 0
+            order by p.id""")
+    List<Purchase> lockUnpaid(@Param("firmId") Long firmId, @Param("farmerId") Long farmerId,
+                              @Param("confirmed") DocumentStatus confirmed, @Param("paid") PaymentStatus paid);
+
+    @Query("select p from Purchase p where p.firmId = :firmId and p.id in :ids")
+    List<Purchase> findAllById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Purchase p where p.firmId = :firmId and p.id in :ids order by p.id")
+    List<Purchase> lockAllById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
 }

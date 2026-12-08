@@ -77,6 +77,8 @@ export type ReceiveInput = { date: string; godownId: string; quantityKg: string;
 
 export type PurchaseFilters = {
   from: string; to: string; mandi: string; crop: string; q: string; status: string; payment: string; stock: string
+  /** One farmer's purchases (the farmer page). */
+  farmer?: string
 }
 export type PurchasePage = { items: PurchaseRecord[]; total: number; page: number; size: number }
 
@@ -332,6 +334,7 @@ const query = (f: PurchaseFilters, page: number) => {
   if (f.status) p.set('status', f.status.toUpperCase())
   if (f.payment) p.set('paymentStatus', f.payment.toUpperCase())
   if (f.stock) p.set('stockStatus', f.stock.toUpperCase())
+  if (f.farmer) p.set('farmerId', f.farmer)
   return p.toString()
 }
 
@@ -425,7 +428,7 @@ const demo: Source = {
     const found = samplePurchases.filter((p) => (!f.from || p.date >= f.from) && (!f.to || p.date <= f.to)
       && (!f.mandi || p.mandiId === f.mandi) && (!f.crop || p.cropId === f.crop)
       && (!f.status || p.status === f.status) && (!f.payment || p.paymentStatus === f.payment)
-      && (!f.stock || p.stockStatus === f.stock)
+      && (!f.stock || p.stockStatus === f.stock) && (!f.farmer || p.farmerId === f.farmer)
       && (!q || name(p.farmerId).includes(q) || (p.billNo ?? '').toLowerCase().includes(q)))
     return { items: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(fromSample), total: found.length, page, size: PAGE_SIZE }
   },

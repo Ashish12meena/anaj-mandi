@@ -1,7 +1,10 @@
 package com.mandi.infrastructure.persistence;
 
+import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -93,5 +96,17 @@ class LedgerRepositoryAdapter implements LedgerRepositoryPort {
     @Override
     public boolean moneyAccountNameTaken(long firmId, String name) {
         return ledgerQuery.moneyAccountNameTaken(firmId, name);
+    }
+
+    @Override
+    public Map<Long, BigDecimal> balances(long firmId, Collection<Long> ledgerAccountIds) {
+        Map<Long, BigDecimal> result = new HashMap<>();
+        if (ledgerAccountIds.isEmpty()) {
+            return result;
+        }
+        for (Object[] row : ledgerQuery.balances(firmId, ledgerAccountIds)) {
+            result.put((Long) row[0], (BigDecimal) row[1]);
+        }
+        return result;
     }
 }

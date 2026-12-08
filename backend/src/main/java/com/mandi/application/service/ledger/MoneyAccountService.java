@@ -1,5 +1,6 @@
 package com.mandi.application.service.ledger;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -61,9 +62,12 @@ class MoneyAccountService implements ListMoneyAccountsUseCase, AddMoneyAccountUs
     @Transactional(readOnly = true)
     public MoneyAccountListResult list(MoneyAccountsQuery query) {
         access.roleOf(query.firmId(), query.actorUserId());
-        return new MoneyAccountListResult(ledger.findMoneyAccounts(query.firmId()).stream()
+        List<MoneyAccount> accounts = ledger.findMoneyAccounts(query.firmId());
+        Map<Long, BigDecimal> balances = ledger.balances(query.firmId(),
+                accounts.stream().map(MoneyAccount::getLedgerAccountId).toList());
+        return new MoneyAccountListResult(accounts.stream()
                 .sorted(Comparator.comparing((MoneyAccount m) -> m.getType() != MoneyAccountType.CASH))
-                .map(MoneyAccountService::toResult)
+                .map(m -> toResult(m, balances.getOrDefault(m.getLedgerAccountId(), BigDecimal.ZERO)))
                 .toList());
     }
 
@@ -131,12 +135,12 @@ class MoneyAccountService implements ListMoneyAccountsUseCase, AddMoneyAccountUs
         after.put("accountNoLast4", money.getAccountNoLast4());
         after.put("ifsc", money.getIfsc());
         audit.record(firmId, actor, ENTITY, money.getId(), AuditAction.CREATE, null, after, null);
-        return toResult(money);
+        return toResult(money, BigDecimal.ZERO);
     }
 
-    static MoneyAccountResult toResult(MoneyAccount m) {
+    static MoneyAccountResult toResult(MoneyAccount m, BigDecimal balance) {
         return new MoneyAccountResult(m.getPublicId(), m.getName(), m.getType(), m.getBankName(), m.getAccountNoLast4(),
-                m.getIfsc(), m.isActive());
+                m.getIfsc(), m.isActive(), balance.setScale(2));
     }
 
     private static String tidy(String text) {

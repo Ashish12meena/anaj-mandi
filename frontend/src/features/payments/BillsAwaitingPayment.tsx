@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import Decimal from 'decimal.js'
@@ -8,10 +8,9 @@ import { Badge } from '@/components/ui/badge'
 import { Panel, PanelHeader } from '@/components/ui/panel'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { formatDate, formatRupees } from '@/utils/format'
-import { TODAY } from '@/mocks/data'
-import { useFarmers } from '@/mocks/farmerStore'
-import { useClients } from '@/mocks/clientStore'
+import { businessToday } from '@/features/purchases/purchases'
 import { OPENING_REF, partyMoney, payBillPath, type PartyKind } from './partyMoney'
+import { usePartyBills } from './partyMoneyData'
 
 /** Bills older than this many days are marked, so the counter sees who has waited long. */
 const LONG_WAIT_DAYS = 30
@@ -26,16 +25,12 @@ const daysBetween = (from: string, to: string) => Math.max(0, Math.round((Date.p
 export function BillsAwaitingPayment({ kind, limit, id }: { kind: PartyKind; limit?: number; id?: string }) {
   const { t } = useTranslation()
   const cfg = partyMoney[kind]
-  const farmers = useFarmers()
-  const clients = useClients()
-  const parties = kind === 'farmer' ? farmers : clients
+  const { bills } = usePartyBills(kind)
+  const today = businessToday()
   const [expanded, setExpanded] = useState(false)
   const { hash } = useLocation()
   useEffect(() => { if (id && hash === `#${id}`) document.getElementById(id)?.scrollIntoView({ block: 'start' }) }, [id, hash])
 
-  const bills = useMemo(() => parties
-    .flatMap((p) => cfg.openBills(p.id).map((b) => ({ ...b, party: p })))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.ref.localeCompare(b.ref)), [parties, cfg])
   if (bills.length === 0) return null
 
   const total = bills.reduce((s, b) => s.plus(b.outstanding), new Decimal(0))
@@ -64,7 +59,7 @@ export function BillsAwaitingPayment({ kind, limit, id }: { kind: PartyKind; lim
         </THead>
         <TBody>
           {shown.map((b) => {
-            const days = daysBetween(b.date, TODAY)
+            const days = daysBetween(b.date, today)
             return (
               <Tr key={b.id}>
                 <Td primary className="whitespace-nowrap">

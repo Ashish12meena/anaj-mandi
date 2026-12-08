@@ -32,4 +32,10 @@ public interface LedgerQueryRepository extends Repository<LedgerAccount, Long> {
 
     @Query("select count(m) > 0 from MoneyAccount m where m.firmId = :firmId and lower(m.name) = lower(:name)")
     boolean moneyAccountNameTaken(@Param("firmId") Long firmId, @Param("name") String name);
+
+    @Query("""
+            select l.ledgerAccountId, sum(l.debit - l.credit) from JournalLine l
+            where l.firmId = :firmId and l.ledgerAccountId in :ids
+            group by l.ledgerAccountId""")
+    List<Object[]> balances(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
 }

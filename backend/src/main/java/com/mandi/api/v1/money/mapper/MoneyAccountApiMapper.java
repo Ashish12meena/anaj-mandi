@@ -21,6 +21,7 @@ public class MoneyAccountApiMapper {
     }
 
     public MoneyAccountResponse toResponse(MoneyAccountResult m) {
-        return new MoneyAccountResponse(m.id(), m.name(), m.type(), m.bankName(), m.accountNoLast4(), m.ifsc(), m.isActive());
+        return new MoneyAccountResponse(m.id(), m.name(), m.type(), m.bankName(), m.accountNoLast4(), m.ifsc(), m.isActive(),
+                m.balance().toPlainString());
     }
 }

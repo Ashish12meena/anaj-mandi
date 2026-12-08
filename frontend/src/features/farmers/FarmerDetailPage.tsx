@@ -19,8 +19,9 @@ import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
 import { formatDate, formatQtl, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops } from '@/mocks/data'
-import { accountName, deductionRequests, farmerLedger, farmerPayments, purchases } from '@/mocks/transactions'
+import { deductionRequests } from '@/mocks/transactions'
+import { usePurchases } from '@/features/purchases/purchases'
+import { useFarmerPayments, useFarmerStatement, type FarmerStatementEntry } from '@/features/payments/farmerPayments'
 import { BalanceBanner } from '@/features/parties/PartyBalance'
 import { PartyStatement } from '@/features/parties/PartyStatement'
 import { farmersApi, useFarmer, type Farmer } from './farmers'
@@ -29,13 +30,16 @@ import { PartyStatusDialog } from '@/features/parties/PartyStatusDialog'
 import { PartyContactPanel, PartyDeactivatedNote, PartyHeaderContext, PartyQueryState } from '@/features/parties/PartyDetailParts'
 
 const TABS = ['overview', 'ledger', 'purchases', 'payments', 'deductions'] as const
+const NO_FILTERS = { from: '', to: '', mandi: '', crop: '', q: '', status: '', payment: '', stock: '' }
+const NO_PAYMENT_FILTERS = { from: '', to: '', q: '', account: '', mode: '' }
 type Tab = (typeof TABS)[number]
 
 /**
  * Farmer detail - guideline 8.6. The balance always says which way it runs (PRD 12.1); the
  * statement (PRD 10.2) shows opening balance, entries and closing balance for a period.
- * Owner and staff edit the details and deactivate / reactivate (PRD 4.6, 7.5). The purchase,
- * payment and deduction tabs read the sample records until those modules are connected.
+ * Owner and staff edit the details and deactivate / reactivate (PRD 4.6, 7.5). The ledger,
+ * purchases and payments come from the server; deductions are sample records until that module
+ * is built.
  */
 export function FarmerDetailPage() {
   const { id = '' } = useParams()
@@ -58,14 +62,25 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
   const [editing, setEditing] = useState(false)
   const [changingStatus, setChangingStatus] = useState(false)
 
-  const own = purchases.filter((p) => p.farmerId === farmer.id && p.status !== 'draft')
+  const statement = useFarmerStatement(firm.id, farmer.id)
+  const entries = statement.data?.entries ?? []
+  const purchaseList = usePurchases(firm.id, { ...NO_FILTERS, farmer: farmer.id }, 1)
+  const own = (purchaseList.data?.items ?? []).filter((p) => p.status !== 'draft')
   const confirmed = own.filter((p) => p.status === 'confirmed')
-  const payments = farmerPayments.filter((p) => p.farmerId === farmer.id).sort((a, b) => b.date.localeCompare(a.date))
+  const paymentList = useFarmerPayments(firm.id, { ...NO_PAYMENT_FILTERS, farmer: farmer.id }, 1, 200)
+  const payments = paymentList.data?.items ?? []
   const deductions = deductionRequests.filter((d) => d.farmerId === farmer.id)
-  const bought = confirmed.reduce((s, p) => s.plus(p.netPayable), new Decimal(0))
-  const paid = payments.reduce((s, p) => s.plus(p.amount), new Decimal(0))
-  const billNo = (purchaseId?: string) => purchases.find((p) => p.id === purchaseId)?.billNo
+  // From the ledger, so they cover every purchase and payment, cancellations taken off.
+  const net = (source: FarmerStatementEntry['source']) => entries.filter((e) => e.source === source)
+  const purchaseCount = net('purchase').reduce((n, e) => n + (e.cancelled ? -1 : 1), 0)
+  const bought = net('purchase').reduce((s, e) => s.plus(e.change), new Decimal(0))
+  const paid = net('payment').reduce((s, e) => s.minus(e.change), new Decimal(0))
+  const billNo = (purchaseId?: string) => own.find((p) => p.id === purchaseId)?.billNo
   const isOwner = role === 'owner'
+  const entryLink = (e: FarmerStatementEntry) => !e.sourceId ? undefined
+    : e.source === 'purchase' ? `/purchases/${e.sourceId}`
+      : e.source === 'payment' ? `/farmer-payments?q=${encodeURIComponent(e.ref)}`
+        : e.source === 'opening' ? '/settings/opening-balances?section=farmers' : undefined
 
   return (
     <div className="space-y-6">
@@ -103,7 +118,7 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
 
         <TabsContent value="overview" className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label={t('farmerDetail.stats.purchases')} value={String(confirmed.length)} />
+            <Stat label={t('farmerDetail.stats.purchases')} value={String(purchaseCount)} />
             <Stat label={t('farmerDetail.stats.bought')} value={formatRupees(bought)} />
             <Stat label={t('farmerDetail.stats.paid')} value={formatRupees(paid)} />
             <Stat label={t('farmerDetail.stats.pending')} value={String(deductions.filter((d) => d.status === 'pending').length)}
@@ -113,8 +128,13 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
         </TabsContent>
 
         <TabsContent value="ledger">
+          {statement.isError ? <Panel><EmptyState message={t('mandis.loadFailed')} /></Panel> : (
           <PartyStatement
-            entries={farmerLedger(farmer.id).map((e) => ({ date: e.date, label: t(`farmerDetail.kinds.${e.kind}`), ref: e.ref, to: e.linkId ? `/purchases/${e.linkId}` : undefined, change: e.change }))}
+            entries={entries.map((e) => ({
+              date: e.date,
+              label: e.cancelled ? t('farmerDetail.kinds.cancelled', { kind: t(`farmerDetail.kinds.${e.source}`) }) : t(`farmerDetail.kinds.${e.source}`),
+              ref: e.ref, to: entryLink(e), change: e.change,
+            }))}
             title={t('farmerDetail.statementTitle', { name: farmer.name })}
             firmName={firm.name}
             increaseLabel={t('farmerDetail.columns.increase')}
@@ -122,6 +142,7 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
             words={{ positive: t('farmers.owes'), negative: t('farmers.advance'), settled: t('farmers.settled') }}
             defaultFrom={firm.goLiveDate}
           />
+          )}
         </TabsContent>
 
         <TabsContent value="purchases">
@@ -147,9 +168,9 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
                       <Td primary className="whitespace-nowrap">
                         <Link to={`/purchases/${p.id}`} className={cn('font-medium text-primary hover:underline', p.status === 'cancelled' && 'line-through')}>{p.billNo}</Link>
                       </Td>
-                      <Td>{pickName(crops.find((c) => c.id === p.cropId)!, i18n.language)}</Td>
-                      <Td numeric>{formatQtl(p.netWeightKg, t('common.qtl'))}</Td>
-                      <Td numeric>{formatRupees(p.netPayable)}</Td>
+                      <Td>{p.crop ? pickName(p.crop, i18n.language) : '–'}</Td>
+                      <Td numeric>{p.netWeightKg ? formatQtl(p.netWeightKg, t('common.qtl')) : '–'}</Td>
+                      <Td numeric>{p.netPayable ? formatRupees(p.netPayable) : '–'}</Td>
                       <Td numeric>{p.status === 'confirmed' ? formatRupees(p.paidAmount) : '–'}</Td>
                       <Td numeric className="font-medium">{p.status === 'confirmed' ? formatRupees(p.outstanding) : '–'}</Td>
                       <Td>{p.status === 'confirmed' ? <PaymentStatusBadge status={p.paymentStatus} /> : <Badge tone="danger-outline">{t('status.document.cancelled')}</Badge>}</Td>
@@ -177,21 +198,24 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
                 </THead>
                 <TBody>
                   {payments.map((p) => (
-                    <Tr key={p.id}>
+                    <Tr key={p.id} className={p.cancelled ? '[&_td]:text-ink-secondary' : undefined}>
                       <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
-                      <Td primary className="whitespace-nowrap font-medium">{p.voucherNo}</Td>
-                      <Td>{t(`farmerDetail.modes.${p.mode}`)}{p.reference && <span className="block text-xs text-ink-secondary">{p.reference}</span>}</Td>
-                      <Td>{accountName(p.accountId)}</Td>
-                      <Td>
-                        {p.allocations.length === 0
-                          ? <Badge tone="info">{t('farmerDetail.advanceNote')}</Badge>
-                          : p.allocations.map((a) => (
-                            <Link key={a.purchaseId} to={`/purchases/${a.purchaseId}`} className="block text-primary hover:underline">
-                              {billNo(a.purchaseId)} · {formatRupees(a.amount)}
-                            </Link>
-                          ))}
+                      <Td primary className="whitespace-nowrap font-medium">
+                        <span className={cn(p.cancelled && 'line-through')}>{p.voucherNo}</span>
+                        {p.cancelled && <Badge tone="danger-outline" className="ml-2">{t('status.document.cancelled')}</Badge>}
                       </Td>
-                      <Td numeric className="font-medium">{formatRupees(p.amount)}</Td>
+                      <Td>{t(`farmerDetail.modes.${p.mode}`)}{p.reference && <span className="block text-xs text-ink-secondary">{p.reference}</span>}</Td>
+                      <Td>{p.account?.name ?? '–'}</Td>
+                      <Td>
+                        {p.allocations.filter((a) => !a.released).map((a) => (
+                          <Link key={a.billId} to={a.kind === 'opening' ? '/settings/opening-balances?section=farmers' : `/purchases/${a.billId}`}
+                            className="block text-primary hover:underline">
+                            {a.kind === 'opening' ? t('openingBalances.item') : a.ref} · {formatRupees(a.amount)}
+                          </Link>
+                        ))}
+                        {!p.cancelled && p.advance.gt(0) && <Badge tone="info">{t('farmerDetail.advanceNote')}</Badge>}
+                      </Td>
+                      <Td numeric className={cn('font-medium', p.cancelled && 'line-through')}>{formatRupees(p.amount)}</Td>
                     </Tr>
                   ))}
                 </TBody>

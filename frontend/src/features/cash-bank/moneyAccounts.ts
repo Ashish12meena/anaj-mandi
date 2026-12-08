@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
+import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
 import { currentUser, moneyAccounts as sampleAccounts } from '@/mocks/data'
+import { accountsWithBalance } from '@/mocks/money'
 
 /**
  * Cash and bank accounts (PRD 13.2), for both modes (app/config.ts):
@@ -24,6 +26,8 @@ export type MoneyAccount = {
   accountNoLast4: string
   ifsc: string
   isActive: boolean
+  /** What the books say it holds (negative = overdrawn). Record-keeping only: no bank is asked. */
+  balance: Decimal
 }
 
 export type MoneyAccountInput = Pick<MoneyAccount, 'name' | 'type' | 'bankName' | 'accountNoLast4' | 'ifsc'>
@@ -56,12 +60,12 @@ const orNull = (value: string) => (value.trim() === '' ? null : value.trim())
 
 type AccountWire = {
   id: string; name: string; type: 'CASH' | 'BANK'; bankName: string | null; accountNoLast4: string | null
-  ifsc: string | null; isActive: boolean
+  ifsc: string | null; isActive: boolean; balance: string
 }
 
 const fromWire = (w: AccountWire): MoneyAccount => ({
   id: w.id, name: w.name, type: w.type === 'CASH' ? 'cash' : 'bank', bankName: w.bankName ?? '',
-  accountNoLast4: w.accountNoLast4 ?? '', ifsc: w.ifsc ?? '', isActive: w.isActive,
+  accountNoLast4: w.accountNoLast4 ?? '', ifsc: w.ifsc ?? '', isActive: w.isActive, balance: new Decimal(w.balance ?? '0'),
 })
 
 const backend: Source = {
@@ -77,6 +81,7 @@ const backend: Source = {
 const tidy = (value: string) => value.trim().replace(/\s+/g, ' ')
 const fromSample = (a: (typeof sampleAccounts)[number]): MoneyAccount => ({
   id: a.id, name: a.name, type: a.type, bankName: '', accountNoLast4: '', ifsc: '', isActive: a.active,
+  balance: accountsWithBalance.find((x) => x.id === a.id)?.balance ?? new Decimal(a.openingBalance ?? 0),
 })
 
 const demo: Source = {

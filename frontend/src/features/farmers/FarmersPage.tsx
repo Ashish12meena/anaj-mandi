@@ -17,8 +17,8 @@ import { formatDate } from '@/utils/format'
 import { shortMobile } from '@/utils/mobile'
 import { cn } from '@/utils/cn'
 import { BalanceCell } from '@/features/parties/PartyBalance'
-import { partyMoney } from '@/features/payments/partyMoney'
-import { TODAY } from '@/mocks/data'
+import { usePartyBills } from '@/features/payments/partyMoneyData'
+import { businessToday } from '@/features/purchases/purchases'
 import { PartyFormDialog } from '@/features/parties/PartyFormDialog'
 import { farmersApi, useFarmers, type Farmer } from './farmers'
 
@@ -31,6 +31,7 @@ const SAVED = 'mandi.farmers.filters'
 type Show = (typeof SHOWS)[number]
 type Period = (typeof PERIODS)[number]
 
+const TODAY = businessToday()
 const minusDays = (iso: string, days: number) => new Date(Date.parse(iso) - days * 86_400_000).toISOString().slice(0, 10)
 /** Earliest date of last activity for each period, counted back from "today". */
 const PERIOD_FROM: Record<Period, string> = {
@@ -88,10 +89,15 @@ export function FarmersPage() {
   }
 
   // The oldest unpaid bill of each farmer: "waiting longest" sort and column.
-  const oldestUnpaid = useMemo(() => new Map(farmers.map((f) => {
-    const dates = partyMoney.farmer.openBills(f.id).map((b) => b.date).sort()
-    return [f.id, dates[0] ?? '']
-  })), [farmers])
+  const { bills } = usePartyBills('farmer')
+  const oldestUnpaid = useMemo(() => {
+    const oldest = new Map<string, string>()
+    for (const b of bills) {
+      const seen = oldest.get(b.party.id)
+      if (!seen || b.date < seen) oldest.set(b.party.id, b.date)
+    }
+    return oldest
+  }, [bills])
 
   const matchesShow = (f: Farmer, s: Show) =>
     s === 'deactivated' ? !f.isActive

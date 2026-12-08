@@ -43,4 +43,19 @@ public interface PurchaseRepositoryPort {
 
     /** Cancelling the purchase: what was applied to it goes back to the payments as advance (PRD 20.3). */
     int releaseAllocations(long firmId, long purchaseId, long userId, Instant at);
+
+    /**
+     * Confirmed purchases with a net payable above zero not yet fully paid, oldest first (date, then
+     * id): the bills a farmer payment can settle (PRD 12.3). {@code farmerId} null = every farmer.
+     */
+    List<Purchase> findUnpaid(long firmId, Long farmerId);
+
+    /** {@link #findUnpaid} for one farmer, locked until the transaction ends (recording a payment). */
+    List<Purchase> lockUnpaid(long firmId, long farmerId);
+
+    /** The firm's purchases with these ids, in any status. */
+    List<Purchase> findAllById(long firmId, Collection<Long> ids);
+
+    /** The firm's purchases with these ids, locked until the transaction ends, in id order (no deadlock). */
+    List<Purchase> lockAllById(long firmId, Collection<Long> ids);
 }

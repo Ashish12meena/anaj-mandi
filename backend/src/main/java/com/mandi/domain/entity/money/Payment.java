@@ -99,4 +99,22 @@ public class Payment extends AuditableEntity {
     @Column(name = "cancel_reason")
     private String cancelReason;
 
+    public boolean isActive() {
+        return status == RecordStatus.ACTIVE;
+    }
+
+    /** Active -> cancelled (PRD 20.3): the record stays, with who, when and why. */
+    public void cancel(Long userId, Instant at, String reason) {
+        if (status != RecordStatus.ACTIVE) {
+            throw new IllegalStateException("Only an active payment can be cancelled, this one is " + status);
+        }
+        if (userId == null || at == null || reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A cancellation has a user, a time and a reason");
+        }
+        this.cancelledBy = userId;
+        this.cancelledAt = at;
+        this.cancelReason = reason;
+        this.status = RecordStatus.CANCELLED;
+        setUpdatedBy(userId);
+    }
 }

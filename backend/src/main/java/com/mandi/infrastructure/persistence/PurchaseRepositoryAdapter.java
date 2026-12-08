@@ -23,6 +23,7 @@ import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.StockReceipt;
 import com.mandi.domain.enums.AllocationStatus;
 import com.mandi.domain.enums.DocumentStatus;
+import com.mandi.domain.enums.PaymentStatus;
 import com.mandi.domain.enums.StockStatus;
 import com.mandi.infrastructure.persistence.jpa.PurchaseCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.PurchaseQueryRepository;
@@ -109,5 +110,25 @@ class PurchaseRepositoryAdapter implements PurchaseRepositoryPort {
     @Override
     public int releaseAllocations(long firmId, long purchaseId, long userId, Instant at) {
         return purchases.releaseAllocations(firmId, purchaseId, userId, at, AllocationStatus.ACTIVE, AllocationStatus.RELEASED);
+    }
+
+    @Override
+    public List<Purchase> findUnpaid(long firmId, Long farmerId) {
+        return queries.findUnpaid(firmId, farmerId, DocumentStatus.CONFIRMED, PaymentStatus.PAID);
+    }
+
+    @Override
+    public List<Purchase> lockUnpaid(long firmId, long farmerId) {
+        return queries.lockUnpaid(firmId, farmerId, DocumentStatus.CONFIRMED, PaymentStatus.PAID);
+    }
+
+    @Override
+    public List<Purchase> findAllById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.findAllById(firmId, ids);
+    }
+
+    @Override
+    public List<Purchase> lockAllById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.lockAllById(firmId, ids);
     }
 }

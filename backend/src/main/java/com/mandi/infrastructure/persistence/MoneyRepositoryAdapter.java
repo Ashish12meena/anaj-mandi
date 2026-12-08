@@ -1,15 +1,23 @@
 package com.mandi.infrastructure.persistence;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import com.mandi.application.port.out.MoneyRepositoryPort;
+import com.mandi.application.port.out.PaymentPage;
+import com.mandi.application.port.out.PaymentSearchCriteria;
 import com.mandi.domain.entity.money.Expense;
 import com.mandi.domain.entity.money.Payment;
 import com.mandi.domain.entity.money.PaymentAllocation;
@@ -80,5 +88,37 @@ class MoneyRepositoryAdapter implements MoneyRepositoryPort {
     public PaymentAllocation saveAllocation(PaymentAllocation allocation) {
         Objects.requireNonNull(allocation.getFirmId(), "firmId");
         return allocations.saveAndFlush(allocation);
+    }
+
+    @Override
+    public Optional<Payment> findPayment(long firmId, PaymentKind kind, UUID publicId) {
+        return queries.findPayment(firmId, kind, publicId);
+    }
+
+    @Override
+    public Optional<Payment> lockPayment(long firmId, PaymentKind kind, UUID publicId) {
+        return queries.lockPayment(firmId, kind, publicId);
+    }
+
+    @Override
+    public PaymentPage searchPayments(long firmId, PaymentSearchCriteria c) {
+        String search = c.search() == null || c.search().isBlank() ? null
+                : "%" + c.search().strip().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        Page<Payment> page = queries.searchPayments(firmId, c.kind(), c.from(), c.to(), c.partyId(), c.moneyAccountId(),
+                c.mode(), c.status(), search, PageRequest.of(c.page(), c.size()));
+        BigDecimal activeAmount = queries.sumPayments(firmId, c.kind(), c.from(), c.to(), c.partyId(), c.moneyAccountId(),
+                c.mode(), c.status(), search, RecordStatus.ACTIVE);
+        return new PaymentPage(page.getContent(), page.getTotalElements(),
+                activeAmount == null ? BigDecimal.ZERO.setScale(2) : activeAmount);
+    }
+
+    @Override
+    public List<PaymentAllocation> findAllocations(long firmId, Collection<Long> paymentIds) {
+        return paymentIds.isEmpty() ? List.of() : queries.findAllocations(firmId, paymentIds);
+    }
+
+    @Override
+    public int releasePaymentAllocations(long firmId, long paymentId, long userId, Instant at) {
+        return payments.releaseAllocations(firmId, paymentId, userId, at, AllocationStatus.ACTIVE, AllocationStatus.RELEASED);
     }
 }

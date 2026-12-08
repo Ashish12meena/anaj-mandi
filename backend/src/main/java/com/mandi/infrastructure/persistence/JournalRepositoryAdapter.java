@@ -1,10 +1,12 @@
 package com.mandi.infrastructure.persistence;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
 import com.mandi.application.port.out.JournalRepositoryPort;
+import com.mandi.application.port.out.PartyLedgerLine;
 import com.mandi.domain.entity.ledger.JournalEntry;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.infrastructure.persistence.jpa.JournalEntryCommandRepository;
@@ -29,5 +31,10 @@ class JournalRepositoryAdapter implements JournalRepositoryPort {
     @Override
     public Optional<JournalEntry> findPosting(long firmId, JournalSourceType sourceType, long sourceId) {
         return queries.findPosting(firmId, sourceType, sourceId);
+    }
+
+    @Override
+    public List<PartyLedgerLine> findPartyLines(long firmId, long partyId) {
+        return queries.findPartyLines(firmId, partyId);
     }
 }

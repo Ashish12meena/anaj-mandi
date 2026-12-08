@@ -1,13 +1,17 @@
 package com.mandi.application.port.out;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 import com.mandi.domain.entity.money.Expense;
 import com.mandi.domain.entity.money.Payment;
 import com.mandi.domain.entity.money.PaymentAllocation;
+import com.mandi.domain.enums.PaymentKind;
 
 /** Payments and expenses (sql/v1/11_money.sql). Grows with the money module. */
 public interface MoneyRepositoryPort {
@@ -31,4 +35,19 @@ public interface MoneyRepositoryPort {
 
     /** Saves and flushes, so a database rule fails here. */
     PaymentAllocation saveAllocation(PaymentAllocation allocation);
+
+    /** One payment of this kind, by its public id. */
+    Optional<Payment> findPayment(long firmId, PaymentKind kind, UUID publicId);
+
+    /** One payment of this kind, locked until the transaction ends (cancelling: the payment, then what it settled). */
+    Optional<Payment> lockPayment(long firmId, PaymentKind kind, UUID publicId);
+
+    /** One page of payments, newest first (date, then id). */
+    PaymentPage searchPayments(long firmId, PaymentSearchCriteria criteria);
+
+    /** The allocations of these payments, active and released, oldest first. */
+    List<PaymentAllocation> findAllocations(long firmId, Collection<Long> paymentIds);
+
+    /** Cancelling a payment: its allocations are released, so what they settled is owed again (PRD 20.3). */
+    int releasePaymentAllocations(long firmId, long paymentId, long userId, Instant at);
 }

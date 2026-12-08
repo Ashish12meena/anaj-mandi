@@ -128,7 +128,17 @@ public enum MandiErrorCode implements ErrorCode {
     STOCK_RECEIPT_NOT_FOUND("STOCK_RECEIPT_NOT_FOUND", 404, ErrorCategory.CLIENT, "Stock receipt not found."),
     STOCK_RECEIPT_CANCELLED("STOCK_RECEIPT_CANCELLED", 409, ErrorCategory.BUSINESS, "This stock receipt is already cancelled."),
     RECEIPT_MORE_THAN_PENDING("RECEIPT_MORE_THAN_PENDING", 409, ErrorCategory.BUSINESS,
-            "This is more than is still to be received for this purchase.");
+            "This is more than is still to be received for this purchase."),
+
+    // ---- payments (PRD 12.2-12.3) -------------------------------------------------
+    PAYMENT_NOT_FOUND("PAYMENT_NOT_FOUND", 404, ErrorCategory.CLIENT, "Payment not found. It may belong to another firm."),
+    PAYMENT_CANCELLED("PAYMENT_CANCELLED", 409, ErrorCategory.BUSINESS, "This payment is already cancelled."),
+    BILL_NOT_OPEN("BILL_NOT_OPEN", 409, ErrorCategory.BUSINESS,
+            "This bill cannot take a payment: it is not this farmer's, is cancelled, or is already paid."),
+    ALLOCATION_MORE_THAN_DUE("ALLOCATION_MORE_THAN_DUE", 409, ErrorCategory.BUSINESS,
+            "This is more than is still due on the bill. Someone may have just paid it: open the form again."),
+    ALLOCATION_MORE_THAN_PAYMENT("ALLOCATION_MORE_THAN_PAYMENT", 422, ErrorCategory.CLIENT,
+            "The amounts applied to bills add up to more than the payment.");
 
     private final String code;
     private final int httpStatus;

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, Building2, Info, RotateCcw } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -10,20 +11,27 @@ import { Dialog } from '@/components/ui/dialog'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
+import { USE_BACKEND } from '@/app/config'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
+import { newActionKey } from '@/services/api/client'
+import { errorText } from '@/services/api/errorText'
 import { formatDate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { TODAY } from '@/mocks/data'
-import { accountsWithBalance, nextVoucher } from '@/mocks/money'
-import { useFarmers } from '@/mocks/farmerStore'
+import { nextVoucher } from '@/mocks/money'
+import { useFarmers as useSampleFarmers } from '@/mocks/farmerStore'
 import { useClients } from '@/mocks/clientStore'
+import { useFarmers } from '@/features/farmers/farmers'
 import { FarmerPicker } from '@/features/farmers/components/FarmerPicker'
 import { ClientPicker } from '@/features/clients/components/ClientPicker'
+import { useMoneyAccounts } from '@/features/cash-bank/moneyAccounts'
+import { businessToday } from '@/features/purchases/purchases'
 import { BalanceBanner } from '@/features/parties/PartyBalance'
 import { balanceInWords } from '@/features/parties/balanceInWords'
 import { allocateOldestFirst, isAmount, summarizeAllocation } from './allocation'
 import { OPENING_REF, partyMoney, type PartyKind } from './partyMoney'
+import { usePartyBills } from './partyMoneyData'
+import { farmerPaymentsApi } from './farmerPayments'
 import { NegativeBalanceCheck } from './NegativeBalanceCheck'
 
 const MODES = ['cash', 'upi', 'neft_rtgs', 'cheque', 'other'] as const
@@ -38,11 +46,16 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
   const { firm } = useFirm()
   const cfg = partyMoney[kind]
   const ns = cfg.ns
-  const farmers = useFarmers()
+  // Farmer payments are saved on the server (or the design preview); client receipts wait for sales.
+  const saves = USE_BACKEND && kind === 'farmer'
+  const sampleFarmers = useSampleFarmers()
+  const serverFarmers = useFarmers(USE_BACKEND && kind === 'farmer' ? firm.id : undefined)
   const clients = useClients()
-  const parties = kind === 'farmer' ? farmers : clients
+  const parties = kind === 'client' ? clients : USE_BACKEND ? (serverFarmers.data ?? []) : sampleFarmers
   const [params] = useSearchParams()
-  const accounts = accountsWithBalance.filter((a) => a.active)
+  const accountsQuery = useMoneyAccounts(firm.id)
+  const accounts = (accountsQuery.data ?? []).filter((a) => a.isActive)
+  const today = businessToday()
 
   const [partyId, setPartyId] = useState(params.get(cfg.partyParam) ?? '')
   // "Pay this bill" (from the bill page, the waiting list, or a bill-number search): settle that bill first.
@@ -54,20 +67,24 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
     return owed && owed.gt(0) && isAmount(amount) && new Decimal(amount).gt(owed) ? owed.toFixed(2) : amount
   }
   const [v, setV] = useState({
-    date: TODAY, amount: params.get('bill') ? capToBalance(params.get('amount') ?? '', params.get(cfg.partyParam) ?? '') : params.get('amount') ?? '', accountId: cfg.defaultAccountId,
-    mode: (cfg.defaultAccountId === 'a1' ? 'cash' : 'neft_rtgs') as string, reference: '', notes: '',
+    date: today, amount: params.get('bill') ? capToBalance(params.get('amount') ?? '', params.get(cfg.partyParam) ?? '') : params.get('amount') ?? '',
+    accountId: USE_BACKEND ? '' : cfg.defaultAccountId, mode: 'cash' as string, reference: '', notes: '',
   })
   const party = parties.find((p) => p.id === partyId)
-  const bills = useMemo(() => (partyId ? cfg.openBills(partyId) : []), [cfg, partyId])
-  const [allocation, setAllocation] = useState<Record<string, string>>(() => allocateOldestFirst(v.amount, bills, firstBillId))
-  const [allocationEdited, setAllocationEdited] = useState(false)
+  const allBills = usePartyBills(kind)
+  const bills = useMemo(() => allBills.bills.filter((b) => b.party.id === partyId), [allBills.bills, partyId])
+  // Until the user edits a line, the allocation follows the amount: oldest bill first (PRD 12.3).
+  const [editedAllocation, setEditedAllocation] = useState<Record<string, string> | null>(null)
+  const allocation = editedAllocation ?? allocateOldestFirst(v.amount, bills, firstBillId)
   const [tried, setTried] = useState(false)
   const [reviewing, setReviewing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [actionKey, setActionKey] = useState(newActionKey)   // renewed each time the review opens
   const [negativeOk, setNegativeOk] = useState(false)
   const [edited, setEdited] = useState(false)
 
-  // Until the user edits a line, the allocation follows the amount: oldest bill first (PRD 12.3).
-  const autoAllocate = (amount: string, forBills = bills) => { if (!allocationEdited) setAllocation(allocateOldestFirst(amount, forBills, firstBillId)) }
+  // The account chosen, or the cash account until one is chosen.
+  const accountId = v.accountId || (accounts.find((a) => a.type === 'cash') ?? accounts[0])?.id || ''
   const set = (key: keyof typeof v) => (e: { target: { value: string } }) => {
     const value = e.target.value
     setV((s) => {
@@ -75,19 +92,16 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
       if (key === 'accountId') next.mode = accounts.find((a) => a.id === value)?.type === 'cash' ? 'cash' : s.mode === 'cash' ? 'neft_rtgs' : s.mode
       return next
     })
-    if (key === 'amount') autoAllocate(value)
     setEdited(true)
   }
   /** `via.billId`: the party was found by typing a bill number; pay that bill (its outstanding amount) first. */
   const choose = (id: string, via?: { billId: string }) => {
-    const open = cfg.openBills(id)
-    const bill = via && open.find((b) => b.id === via.billId)
+    const bill = via && allBills.bills.find((b) => b.id === via.billId && b.party.id === id)
     const amount = bill && !v.amount ? capToBalance(bill.outstanding.toFixed(2), id) : v.amount
     setPartyId(id)
     setFirstBillId(bill ? bill.id : undefined)
     if (amount !== v.amount) setV((s) => ({ ...s, amount }))
-    setAllocationEdited(false)
-    setAllocation(allocateOldestFirst(amount, open, bill ? bill.id : undefined))
+    setEditedAllocation(null)
     setEdited(true)
   }
 
@@ -95,8 +109,9 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
   const amount = s.amount
   const balance = party?.balance ?? new Decimal(0)
   const balanceAfter = amount ? balance.minus(amount) : balance
-  const account = accounts.find((a) => a.id === v.accountId)!
-  const accountAfter = amount ? account.balance.plus(amount.times(cfg.moneySign)) : account.balance
+  const account = accounts.find((a) => a.id === accountId)
+  const accountBalance = account?.balance ?? new Decimal(0)
+  const accountAfter = amount ? accountBalance.plus(amount.times(cfg.moneySign)) : accountBalance
   const goesNegative = accountAfter.isNegative()
   const excess = amount && balance.gt(0) && amount.gt(balance) ? amount.minus(balance) : null
   const allAdvance = Boolean(amount && party && !balance.gt(0))
@@ -105,14 +120,35 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
 
   const errors: Record<string, string | undefined> = {
     party: !partyId ? t('money.required') : undefined,
-    date: !v.date ? t('money.required') : locked ? t('newPurchase.fields.dateLocked', { date: formatDate(firm.lockDate!) }) : undefined,
+    date: !v.date ? t('money.required') : v.date > today ? t('money.dateFuture') : locked ? t('newPurchase.fields.dateLocked', { date: formatDate(firm.lockDate!) }) : undefined,
     amount: !v.amount ? t('money.required') : !isAmount(v.amount) ? t('money.amountInvalid') : undefined,
+    account: !account ? t('money.required') : undefined,
   }
   const allocationOk = !s.overApplied && Object.keys(s.lineErrors).length === 0
-  const canSave = Object.values(errors).every((e) => !e) && allocationOk && (!goesNegative || negativeOk)
+  const canSave = Object.values(errors).every((e) => !e) && allocationOk && (!goesNegative || negativeOk) && !allBills.isLoading
   const show = (k: string) => (tried ? errors[k] : undefined)
   const { leave, dialog: unsavedDialog } = useUnsavedGuard(edited)
   const appliedBills = bills.filter((b) => (allocation[b.id] ?? '').trim() && Number(allocation[b.id]) > 0)
+
+  async function save() {
+    if (!saves) { setReviewing(false); leave(cfg.basePath, t(`${ns}.saved`)); return }
+    setSaving(true)
+    try {
+      await farmerPaymentsApi.record(firm.id, {
+        farmerId: partyId, date: v.date, amount: v.amount, accountId, mode: v.mode, reference: v.reference, notes: v.notes,
+        // What the summary showed, so the server applies exactly that (it checks it again).
+        allocations: appliedBills.map((b) => ({ billId: b.id, amount: allocation[b.id] })),
+      }, actionKey)
+      setReviewing(false)
+      leave(cfg.basePath, t(`${ns}.saved`))
+    } catch (error) {
+      setReviewing(false)
+      toast.error(errorText(t, error))
+      void allBills.refetch()
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -142,13 +178,14 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
             <PanelHeader title={t(`${ns}.detailsTitle`)} />
             <PanelBody className="grid gap-4 md:grid-cols-3">
               <Field label={t('money.fields.date')} required error={show('date')}>
-                <Input type="date" value={v.date} max={TODAY} onChange={set('date')} />
+                <Input type="date" value={v.date} max={today} onChange={set('date')} />
               </Field>
               <Field label={t('money.fields.amount')} required error={show('amount')}>
                 <Input inputMode="decimal" unit="₹" value={v.amount} onChange={set('amount')} />
               </Field>
-              <Field label={t('money.fields.account')} required helper={`${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}`}>
-                <Select value={v.accountId} onChange={set('accountId')}>
+              <Field label={t('money.fields.account')} required error={show('account')}
+                helper={account ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined}>
+                <Select value={accountId} onChange={set('accountId')}>
                   {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </Select>
               </Field>
@@ -171,13 +208,15 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
               title={t('money.allocation.title')}
               description={t('money.allocation.helper')}
               actions={bills.length > 0 && (
-                <Button size="sm" variant="ghost" onClick={() => { setAllocationEdited(false); setFirstBillId(undefined); setAllocation(allocateOldestFirst(v.amount, bills)) }}>
+                <Button size="sm" variant="ghost" onClick={() => { setEditedAllocation(null); setFirstBillId(undefined) }}>
                   <RotateCcw aria-hidden="true" />{t('money.allocation.reset')}
                 </Button>
               )}
             />
             {!party ? (
               <PanelBody><p className="text-sm text-ink-secondary">{t('money.allocation.pickParty')}</p></PanelBody>
+            ) : allBills.isLoading ? (
+              <PanelBody><p className="text-sm text-ink-secondary">{t('common.loading')}</p></PanelBody>
             ) : bills.length === 0 ? (
               <PanelBody><p className="text-sm text-ink-secondary">{t('money.allocation.none')}</p></PanelBody>
             ) : (
@@ -203,7 +242,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
                         <Td numeric className="align-top">
                           <Input aria-label={`${t('money.allocation.apply')} ${b.ref}`} inputMode="decimal" unit="₹" className="h-9 text-right"
                             value={allocation[b.id] ?? ''} aria-invalid={err ? true : undefined}
-                            onChange={(e) => { setAllocation((x) => ({ ...x, [b.id]: e.target.value })); setAllocationEdited(true); setEdited(true) }} />
+                            onChange={(e) => { setEditedAllocation({ ...allocation, [b.id]: e.target.value }); setEdited(true) }} />
                           {err && <p className="mt-1 text-left text-xs text-danger">{err === 'invalid' ? t('money.allocation.invalid') : t('money.allocation.overOutstanding', { amount: formatRupees(b.outstanding) })}</p>}
                         </Td>
                       </Tr>
@@ -223,7 +262,9 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
 
         {/* Summary - guideline 8.12: allocation, resulting advance and both balance effects before saving */}
         <Panel className="xl:sticky xl:top-20">
-          <PanelHeader title={t('money.summary.title')} description={t('money.voucher', { no: kind === 'farmer' ? nextVoucher.farmerPayment : nextVoucher.clientReceipt })} />
+          <PanelHeader title={t('money.summary.title')} description={USE_BACKEND
+            ? (kind === 'farmer' ? t('money.voucherOnSave') : undefined)
+            : t('money.voucher', { no: kind === 'farmer' ? nextVoucher.farmerPayment : nextVoucher.clientReceipt })} />
           <dl className="divide-y divide-line text-sm">
             <Block>
               <Line label={t('money.summary.amount')} value={amount ? formatRupees(amount) : '–'} strong />
@@ -241,17 +282,17 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
               <Line label={t('money.summary.balanceAfter')} value={party ? balanceInWords(balanceAfter, words) : '–'} strong />
             </Block>
             <Block>
-              <p className="text-xs text-ink-secondary">{t(`${ns}.moneyDirection`)} {account.name}</p>
-              <Line label={t('money.summary.accountNow', { account: account.name })} value={formatRupees(account.balance)} />
-              <Line label={t('money.summary.accountAfter', { account: account.name })} value={formatRupees(accountAfter)} strong tone={goesNegative ? 'danger' : undefined} />
+              <p className="text-xs text-ink-secondary">{t(`${ns}.moneyDirection`)} {account?.name ?? '–'}</p>
+              <Line label={t('money.summary.accountNow', { account: account?.name ?? '' })} value={formatRupees(accountBalance)} />
+              <Line label={t('money.summary.accountAfter', { account: account?.name ?? '' })} value={formatRupees(accountAfter)} strong tone={goesNegative ? 'danger' : undefined} />
             </Block>
-            <NegativeBalanceCheck accountName={account.name} after={accountAfter} checked={negativeOk} onChange={setNegativeOk} className="rounded-none px-5" />
+            {account && <NegativeBalanceCheck accountName={account.name} after={accountAfter} checked={negativeOk} onChange={setNegativeOk} className="rounded-none px-5" />}
             <p className="px-5 py-3 text-xs text-ink-secondary">{t('money.recordOnly')}</p>
           </dl>
           <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4">
             {tried && !canSave && <p role="alert" className="mr-auto self-center text-xs font-medium text-danger">{t('money.fixErrors')}</p>}
             <Button variant="secondary" onClick={() => leave(cfg.basePath)}>{t('common.cancel')}</Button>
-            <Button onClick={() => { setTried(true); if (canSave) setReviewing(true) }}>{t(`${ns}.confirm`)}</Button>
+            <Button onClick={() => { setTried(true); if (canSave) { setActionKey(newActionKey()); setReviewing(true) } }}>{t(`${ns}.confirm`)}</Button>
           </div>
         </Panel>
       </div>
@@ -263,17 +304,17 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
         description={t('money.noMoneyMoved')}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setReviewing(false)}>{t('common.back')}</Button>
-            <Button onClick={() => { setReviewing(false); leave(cfg.basePath, t(`${ns}.saved`)) }}>{t(`${ns}.confirm`)}</Button>
+            <Button variant="secondary" onClick={() => setReviewing(false)} disabled={saving}>{t('common.back')}</Button>
+            <Button onClick={() => void save()} disabled={saving}>{saving ? t('common.saving') : t(`${ns}.confirm`)}</Button>
           </>
         }
       >
-        {party && amount && (
+        {party && amount && account && (
           <div className="space-y-3">
             <p className="text-sm font-semibold text-ink">{t('money.effectsTitle')}</p>
             <ul className="space-y-2 text-sm text-ink">
               <Effect>{t(`${ns}.effects.balance`, { name: party.name, before: balanceInWords(balance, words), after: balanceInWords(balanceAfter, words) })}</Effect>
-              <Effect>{t(`${ns}.effects.money`, { account: account.name, before: formatRupees(account.balance), after: formatRupees(accountAfter) })}</Effect>
+              <Effect>{t(`${ns}.effects.money`, { account: account.name, before: formatRupees(accountBalance), after: formatRupees(accountAfter) })}</Effect>
               {appliedBills.length > 0 && <Effect>{t(`${ns}.effects.applied`, { bills: appliedBills.map((b) => `${b.ref === OPENING_REF ? t('openingBalances.item') : b.ref} ${formatRupees(allocation[b.id])}`).join(', ') })}</Effect>}
               {s.advance.gt(0) && <Effect>{t(`${ns}.effects.advance`, { amount: formatRupees(s.advance), name: party.name })}</Effect>}
             </ul>

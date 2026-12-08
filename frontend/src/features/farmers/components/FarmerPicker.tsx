@@ -5,7 +5,8 @@ import { useFirm } from '@/app/providers/FirmProvider'
 import { useFarmers as useSampleFarmers } from '@/mocks/farmerStore'
 import { useFarmers } from '../farmers'
 import { PartyPicker } from '@/features/parties/PartyPicker'
-import { OPENING_REF, partyMoney } from '@/features/payments/partyMoney'
+import { OPENING_REF } from '@/features/payments/partyMoney'
+import { usePartyBills } from '@/features/payments/partyMoneyData'
 import { AddFarmerDialog } from './AddFarmerDialog'
 
 /** Searchable farmer selector with "Add new farmer" (guideline 5.3). Deactivated farmers are not offered (PRD 7.5). */
@@ -23,9 +24,18 @@ export const FarmerPicker = forwardRef<HTMLButtonElement, {
   const sample = useSampleFarmers()
   const server = useFarmers(USE_BACKEND ? firm.id : undefined)
   const parties = USE_BACKEND ? (server.data ?? []) : sample
-  const openBills = useMemo(() => (dueFirst ? (id: string) => partyMoney.farmer.openBills(id)
-    .map((b) => ({ id: b.id, date: b.date, outstanding: b.outstanding, ref: b.ref === OPENING_REF ? t('openingBalances.item') : b.ref })) : undefined),
-  [dueFirst, t])
+  // Payment screens: farmers with unpaid bills first, and a search by bill number.
+  const { bills } = usePartyBills('farmer', undefined, Boolean(dueFirst))
+  const openBills = useMemo(() => {
+    if (!dueFirst) return undefined
+    const byFarmer = new Map<string, { id: string; date: string; outstanding: typeof bills[number]['outstanding']; ref: string }[]>()
+    for (const b of bills) {
+      const list = byFarmer.get(b.party.id) ?? []
+      list.push({ id: b.id, date: b.date, outstanding: b.outstanding, ref: b.ref === OPENING_REF ? t('openingBalances.item') : b.ref })
+      byFarmer.set(b.party.id, list)
+    }
+    return (id: string) => byFarmer.get(id) ?? []
+  }, [dueFirst, bills, t])
   return (
     <PartyPicker
       ref={ref}

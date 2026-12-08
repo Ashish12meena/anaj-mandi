@@ -1,57 +1,72 @@
-import { useMemo } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { HandCoins, Plus, Search } from 'lucide-react'
-import Decimal from 'decimal.js'
+import { HandCoins, MoreHorizontal, Plus, Search, XCircle } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/forms/field'
 import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
+import { CancelRecordDialog } from '@/components/feedback/CancelRecordDialog'
+import { USE_BACKEND } from '@/app/config'
+import { useFirm } from '@/app/providers/FirmProvider'
+import { newActionKey } from '@/services/api/client'
 import { formatDate, formatRupees } from '@/utils/format'
-import { moneyAccounts } from '@/mocks/data'
-import { useFarmers } from '@/mocks/farmerStore'
-import { useClients } from '@/mocks/clientStore'
-import { partyMoney, type PartyKind } from './partyMoney'
+import { cn } from '@/utils/cn'
+import { useMoneyAccounts } from '@/features/cash-bank/moneyAccounts'
+import { OPENING_REF, partyMoney, type PartyKind } from './partyMoney'
+import { usePartyMoneyRecords, type MoneyRow } from './partyMoneyData'
+import { farmerPaymentsApi } from './farmerPayments'
 import { BillsAwaitingPayment } from './BillsAwaitingPayment'
 
-const MODES = ['cash', 'upi', 'neft_rtgs', 'cheque'] as const
+const MODES = ['cash', 'upi', 'neft_rtgs', 'cheque', 'other'] as const
 const FILTER_KEYS = ['from', 'to', 'q', 'account', 'mode'] as const
+const PAGE_SIZE = 50
 
 /**
  * Farmer payments (guideline 8.12) and client receipts (8.13) registers: every voucher with the
- * bills it settled; a payment not applied to a bill is shown as an advance.
+ * bills it settled; a payment not applied to a bill is shown as an advance. Farmer payments are
+ * filtered and paged on the server; an owner cancels one with a reason (PRD 20.3).
  */
 export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
   const { t } = useTranslation()
+  const { firm, role } = useFirm()
   const cfg = partyMoney[kind]
-  const farmers = useFarmers()
-  const clients = useClients()
-  const parties = kind === 'farmer' ? farmers : clients
+  const accounts = useMoneyAccounts(firm.id).data ?? []
   const [params, setParams] = useSearchParams()
   const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])) as Record<(typeof FILTER_KEYS)[number], string>
+  const page = Math.max(1, Math.floor(Number(params.get('page') ?? 1)) || 1)
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value); else next.delete(key)
+    next.delete('page')
     setParams(next, { replace: true })
   }
-  const partyName = (id: string) => parties.find((p) => p.id === id)?.name ?? ''
-
-  const query = params.toString()
-  const rows = useMemo(() => {
-    const q = f.q.trim().toLowerCase()
-    return cfg.records
-      .filter((r) => (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to) && (!f.account || r.accountId === f.account) && (!f.mode || r.mode === f.mode)
-        && (!q || partyName(r.partyId).toLowerCase().includes(q) || r.voucherNo.toLowerCase().includes(q)))
-      .sort((a, b) => b.date.localeCompare(a.date) || b.voucherNo.localeCompare(a.voucherNo))
-  }, [query, kind, parties]) // eslint-disable-line react-hooks/exhaustive-deps -- f is derived from query
-  const total = rows.reduce((s, r) => s.plus(r.amount), new Decimal(0))
+  const goPage = (n: number) => {
+    const next = new URLSearchParams(params)
+    next.set('page', String(n))
+    setParams(next, { replace: true })
+  }
+  const list = usePartyMoneyRecords(kind, f, page, PAGE_SIZE)
+  const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE))
   const anyFilter = FILTER_KEYS.some((k) => f[k])
   const ns = cfg.ns
+  const canCancel = kind === 'farmer' && role === 'owner'
+  const [cancelling, setCancelling] = useState<MoneyRow | null>(null)
+  const [cancelKey, setCancelKey] = useState(newActionKey)
+  const billLabel = (ref: string) => (ref === OPENING_REF ? t('openingBalances.item') : ref)
+
+  /** The dialog shows a refusal itself and stays open. */
+  async function cancel(row: MoneyRow, reason: string) {
+    await farmerPaymentsApi.cancel(firm.id, row.id, reason, cancelKey)
+    toast.success(t(`${ns}.cancelled`, { no: row.voucherNo }))
+  }
 
   return (
     <div className="space-y-6">
@@ -78,7 +93,7 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
           <Field label={t(`${ns}.filters.account`)}>
             <Select value={f.account} onChange={(e) => set('account', e.target.value)} className="h-9">
               <option value="">{t('common.all')}</option>
-              {moneyAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </Select>
           </Field>
           <Field label={t(`${ns}.filters.mode`)}>
@@ -89,7 +104,12 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
           </Field>
         </FilterPanel>
 
-        {rows.length === 0 ? (
+        {list.isError ? (
+          <EmptyState icon={HandCoins} message={t('mandis.loadFailed')}
+            action={<Button variant="secondary" onClick={() => void list.refetch()}>{t('mandis.retry')}</Button>} />
+        ) : list.isLoading ? (
+          <p className="px-5 py-8 text-sm text-ink-secondary">{t('common.loading')}</p>
+        ) : list.rows.length === 0 ? (
           <EmptyState icon={HandCoins} message={anyFilter ? t(`${ns}.noResults`) : t(`${ns}.empty`)}
             action={anyFilter
               ? <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button>
@@ -105,35 +125,76 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
                 <Th>{t(`${ns}.columns.account`)}</Th>
                 <Th>{t(`${ns}.columns.appliedTo`)}</Th>
                 <Th numeric>{t(`${ns}.columns.amount`)}</Th>
+                {canCancel && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
               </Tr>
             </THead>
             <TBody>
-              {rows.map((r) => (
-                <Tr key={r.id}>
+              {list.rows.map((r) => (
+                <Tr key={r.id} className={r.cancelled ? '[&_td]:text-ink-secondary' : undefined}>
                   <Td className="whitespace-nowrap">{formatDate(r.date)}</Td>
-                  <Td primary className="whitespace-nowrap font-medium">{r.voucherNo}</Td>
-                  <Td primary><Link to={cfg.partyPath(r.partyId)} className="text-primary hover:underline">{partyName(r.partyId)}</Link></Td>
+                  <Td primary className="whitespace-nowrap font-medium">
+                    <span className={cn(r.cancelled && 'line-through')}>{r.voucherNo}</span>
+                    {r.cancelled && <Badge tone="danger-outline" className="ml-2">{t('status.document.cancelled')}</Badge>}
+                    {r.cancelled && r.cancelReason && <span className="block text-xs font-normal">{r.cancelReason}</span>}
+                  </Td>
+                  <Td primary><Link to={cfg.partyPath(r.party.id)} className="text-primary hover:underline">{r.party.name}</Link></Td>
                   <Td>{t(`farmerDetail.modes.${r.mode}`)}{r.reference && <span className="block text-xs text-ink-secondary">{r.reference}</span>}</Td>
-                  <Td>{moneyAccounts.find((a) => a.id === r.accountId)?.name}</Td>
+                  <Td>{r.account?.name ?? '–'}</Td>
                   <Td>
                     {r.allocations.map((a) => (
-                      <Link key={a.docId} to={cfg.billPath(a.docId)} className="block whitespace-nowrap text-primary hover:underline">
-                        {cfg.billRef(a.docId)} · {formatRupees(a.amount)}
+                      <Link key={a.billId} to={a.to} className="block whitespace-nowrap text-primary hover:underline">
+                        {billLabel(a.ref)} · {formatRupees(a.amount)}
                       </Link>
                     ))}
-                    {r.amount.gt(r.allocations.reduce((s, a) => s.plus(a.amount), new Decimal(0))) && <Badge tone="info">{t('money.advanceNote')}</Badge>}
+                    {!r.cancelled && r.advance.gt(0) && <Badge tone="info">{t('money.advanceNote')}</Badge>}
                   </Td>
-                  <Td numeric className="font-semibold">{formatRupees(r.amount)}</Td>
+                  <Td numeric className={cn('font-semibold', r.cancelled && 'line-through')}>{formatRupees(r.amount)}</Td>
+                  {canCancel && (
+                    <Td actions className="w-10">
+                      {!r.cancelled && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger className="flex size-9 items-center justify-center rounded-md hover:bg-surface-muted" aria-label={`${t('common.actions')} ${r.voucherNo}`}>
+                            <MoreHorizontal className="size-4" aria-hidden="true" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent>
+                            <DropdownMenuItem onSelect={() => { setCancelKey(newActionKey()); setCancelling(r) }}>
+                              <XCircle aria-hidden="true" />{t(`${ns}.cancelAction`)}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </Td>
+                  )}
                 </Tr>
               ))}
               <Tr className="bg-surface-muted">
                 <Td colSpan={6} className="font-semibold">{t('money.shownTotal')}</Td>
-                <Td numeric className="font-semibold">{formatRupees(total)}</Td>
+                <Td numeric className="font-semibold">{formatRupees(list.totalAmount)}</Td>
+                {canCancel && <Td />}
               </Tr>
             </TBody>
           </Table>
         )}
+
+        {list.total > PAGE_SIZE && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm text-ink-secondary">
+            <span>{t('common.pageInfo', { page, pages, total: list.total })}</span>
+            <span className="flex gap-2">
+              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => goPage(page - 1)}>{t('common.previous')}</Button>
+              <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => goPage(page + 1)}>{t('common.next')}</Button>
+            </span>
+          </div>
+        )}
       </Panel>
+
+      <CancelRecordDialog
+        open={cancelling !== null}
+        onClose={() => setCancelling(null)}
+        title={t(`${ns}.cancelTitle`, { no: cancelling?.voucherNo ?? '' })}
+        description={t(`${ns}.cancelBody`, { name: cancelling?.party.name ?? '', amount: cancelling ? formatRupees(cancelling.amount) : '' })}
+        confirmLabel={t(`${ns}.cancelAction`)}
+        onConfirm={cancelling && USE_BACKEND ? (reason) => cancel(cancelling, reason) : undefined}
+      />
     </div>
   )
 }
