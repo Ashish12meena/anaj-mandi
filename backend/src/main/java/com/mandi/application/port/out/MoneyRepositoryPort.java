@@ -22,11 +22,25 @@ public interface MoneyRepositoryPort {
     /** Saves and flushes, so a database rule fails here. */
     Payment savePayment(Payment payment);
 
-    /** The expenses made from a purchase's firm-paid charge lines, active and cancelled. */
+    /** The expenses made from a purchase's firm-paid charge lines, active and cancelled (not other expenses linked to it). */
     List<Expense> findExpensesOfPurchase(long firmId, long purchaseId);
 
-    /** The expenses made from a sale's firm-paid charge lines, active and cancelled. */
+    /** The expenses made from a sale's firm-paid charge lines, active and cancelled (not other expenses linked to it). */
     List<Expense> findExpensesOfSale(long firmId, long saleId);
+
+    /** As {@link #findExpensesOfPurchase}, locked (FOR UPDATE) in id order: cancelling the purchase, after its row. */
+    List<Expense> lockExpensesOfPurchase(long firmId, long purchaseId);
+
+    /** As {@link #findExpensesOfSale}, locked (FOR UPDATE) in id order: cancelling the sale, after its row. */
+    List<Expense> lockExpensesOfSale(long firmId, long saleId);
+
+    Optional<Expense> findExpense(long firmId, UUID publicId);
+
+    /** One expense, locked until the transaction ends (paying or cancelling it). */
+    Optional<Expense> lockExpense(long firmId, UUID publicId);
+
+    /** One page of expenses, newest first (date, then id), with the totals of all that match. */
+    ExpensePage searchExpenses(long firmId, ExpenseSearchCriteria criteria);
 
     List<Payment> findPayments(long firmId, Collection<Long> paymentIds);
 

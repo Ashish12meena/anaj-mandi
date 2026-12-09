@@ -296,13 +296,24 @@ valued at the average cost and posted as a stock gain or loss. The movement
 register lists every movement with its balance after it and its source, and
 the owner cancels a transfer or an adjustment from it, with a reason.
 
+**Built (9 Dec 2026):** expenses, connected to the Expenses page, Add Expense
+and Record Payment. Any member records an expense in one of the firm's
+categories, paid now from cash or a bank or left unpaid, optionally linked
+to a purchase, a sale or a godown. A purchase or sale that already carries
+the cost as a charge the firm pays is refused, so it is never entered twice.
+Unpaid expenses, including a bill's unpaid charges, are paid later in full.
+The register filters by date, category, payee, account and paid / unpaid /
+cancelled, with the total and the unpaid amount. The owner cancels an expense
+with a reason, and its payment with it; a bill's charges go only with the
+bill.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
 Then lock date ✓ and opening balances ✓ (7 Dec 2026).
 Then purchases ✓ and farmer payments ✓ (8 Dec 2026), then sales ✓ and
-client receipts ✓ (9 Dec 2026), then stock ✓ (9 Dec 2026). Next: to be
-agreed with the owner.
+client receipts ✓ (9 Dec 2026), then stock ✓ and expenses ✓ (9 Dec 2026).
+Next: to be agreed with the owner.
 
 **Next for this area**
 

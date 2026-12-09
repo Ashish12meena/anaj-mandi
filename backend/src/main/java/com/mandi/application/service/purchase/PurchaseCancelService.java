@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +14,7 @@ import com.mandi.application.port.in.dto.PurchaseResult;
 import com.mandi.application.port.out.MoneyRepositoryPort;
 import com.mandi.application.port.out.PurchaseRepositoryPort;
 import com.mandi.application.service.audit.AuditRecorder;
+import com.mandi.application.service.expense.ExpenseCanceller;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.application.service.ledger.JournalPoster;
 import com.mandi.application.service.period.PeriodGuard;
@@ -23,7 +23,6 @@ import com.mandi.common.error.ApiException;
 import com.mandi.common.error.FieldErrorCode;
 import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.money.Expense;
-import com.mandi.domain.entity.money.Payment;
 import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.StockReceipt;
 import com.mandi.domain.enums.AuditAction;
@@ -50,11 +49,13 @@ class PurchaseCancelService implements CancelPurchaseUseCase {
     private final StockLedger stock;
     private final AuditRecorder audit;
     private final PurchaseViews views;
+    private final ExpenseCanceller expenseCanceller;
     private final Clock clock;
 
     PurchaseCancelService(PurchaseRepositoryPort purchases, MoneyRepositoryPort money, FirmAccess access,
                           PeriodGuard periods, JournalPoster journal, StockLedger stock, AuditRecorder audit,
-                          PurchaseViews views, Clock clock) {
+                          PurchaseViews views,
+                          ExpenseCanceller expenseCanceller, Clock clock) {
         this.purchases = purchases;
         this.money = money;
         this.access = access;
@@ -63,6 +64,7 @@ class PurchaseCancelService implements CancelPurchaseUseCase {
         this.stock = stock;
         this.audit = audit;
         this.views = views;
+        this.expenseCanceller = expenseCanceller;
         this.clock = clock;
     }
 
@@ -88,9 +90,9 @@ class PurchaseCancelService implements CancelPurchaseUseCase {
         List<StockReceipt> receipts = purchases.findReceipts(firmId, p.getId()).stream()
                 .filter(r -> r.getStatus() == RecordStatus.ACTIVE).toList();
         receipts.forEach(r -> periods.requireOpen(firmId, r.getReceiptDate()));
-        List<Expense> expenses = money.findExpensesOfPurchase(firmId, p.getId()).stream()
-                .filter(e -> e.getStatus() == RecordStatus.ACTIVE).toList();
-        expenses.forEach(e -> periods.requireOpen(firmId, e.getExpenseDate()));
+        List<Expense> expenses = money.lockExpensesOfPurchase(firmId, p.getId()).stream()
+                .filter(Expense::isActive).toList();
+        expenseCanceller.requireOpen(firmId, expenses);
 
         Instant now = clock.instant();
         String narration = "Cancelled: " + reason;
@@ -105,28 +107,7 @@ class PurchaseCancelService implements CancelPurchaseUseCase {
             purchases.saveReceipt(r);
         }
         journal.reverse(firmId, JournalSourceType.PURCHASE, p.getId(), narration, actor);
-        for (Expense e : expenses) {
-            journal.reverse(firmId, JournalSourceType.EXPENSE, e.getId(), narration, actor);
-            e.setStatus(RecordStatus.CANCELLED);
-            e.setCancelledBy(actor);
-            e.setCancelledAt(now);
-            e.setCancelReason(reason);
-            e.setUpdatedBy(actor);
-            money.saveExpense(e);
-        }
-        List<Long> paymentIds = expenses.stream().map(Expense::getPaymentId).filter(Objects::nonNull).distinct().toList();
-        if (!paymentIds.isEmpty()) {
-            for (Payment pay : money.findPayments(firmId, paymentIds)) {
-                if (pay.getStatus() == RecordStatus.ACTIVE) {
-                    pay.setStatus(RecordStatus.CANCELLED);
-                    pay.setCancelledBy(actor);
-                    pay.setCancelledAt(now);
-                    pay.setCancelReason(reason);
-                    pay.setUpdatedBy(actor);
-                    money.savePayment(pay);
-                }
-            }
-        }
+        expenseCanceller.cancel(firmId, expenses, reason, actor, now);
         purchases.releaseAllocations(firmId, p.getId(), actor, now);
 
         Map<String, Object> before = PurchaseDraftService.summary(p);

@@ -361,6 +361,28 @@ several movements: it locks every balance first and refuses before changing any 
 the record row (on cancel), the godown rows in public-id order, then the balances in godown-id order.
 Every record and cancel takes `X-Idempotency-Key`.
 
+**Expenses** (9 Dec 2026, PRD 15, 20.3; any member records and pays, owners cancel). `ExpenseService`
+records, pays and cancels; `ExpenseQueryService` reads; `ExpenseViews` builds the results;
+`ExpenseCanceller` undoes expenses, for an expense cancelled on its own and for a cancelled purchase's
+or sale's charge expenses.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/expenses` | Filters `from`, `to`, `categoryId`, `q` (payee, description, voucher, purchase or sale number), `accountId` (paid from), `state` (`PAID`, `UNPAID`, `CANCELLED`); paged, newest first, with the total of the active ones found and the amount and number of the active unpaid ones |
+| `GET /api/v1/expense-categories` | The firm's categories: the ten seeded ones in order (with their `systemKey`), then its own by name |
+| `POST /api/v1/expenses` `{expenseDate, categoryId, amount, payeeName, paidNow, moneyAccountId, mode, reference, purchaseId, saleId, godownId, description}` | Date not after today and not locked; an active category; a related purchase or sale must be confirmed and must not already carry a charge the firm pays in that category (`EXPENSE_ALREADY_ON_BILL`, PRD 15.4). Numbers it `EXP`; paid now, also an expense payment numbered `PAY` |
+| `POST /api/v1/expenses/{id}/pay` `{paymentDate, moneyAccountId, mode, reference}` | An unpaid one, in full (`EXPENSE_ALREADY_PAID`, `EXPENSE_CANCELLED`); not before the expense, not after today, not locked. Also pays an unpaid charge from a purchase or sale |
+| `POST /api/v1/expenses/{id}/cancel` `{reason}` | Owner only, reason required; not one made from a charge line (`EXPENSE_FROM_BILL`: cancel the bill). The expense's and its payment's dates must be open. Reverses both and cancels both |
+
+Posting (journal source `EXPENSE`): Dr the category's expense account / Cr the cash or bank account
+when paid now, or Cr Expenses payable when not. A payment made with the expense has no entry of its
+own, so firm money moves once. Paying later posts (source `PAYMENT`) Dr Expenses payable / Cr the
+account. Cancelling reverses the expense's entry and, when there is one, the payment's, each on its own
+date. Purchase and sale cancellation lock their charge expenses (after the bill's row) and go through
+`ExpenseCanceller`, so a charge paid later is undone too. Expenses only linked to a purchase or sale
+stay when it is cancelled: the money was still spent. Lock order: the expense row, then the sequences
+(`PAY` before `EXP`, as a bill's charges take them).
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 
@@ -679,7 +701,7 @@ protection, that is two confirmations of one purchase.
 - **Which endpoints, in code:** a controller method marked `@Idempotent` (`common.web`). Marked so far
   (8 Dec 2026): create firm; purchase create, confirm, cancel, receive stock, cancel a receipt. The
   other create and cancel endpoints get it as each screen starts sending keys; since then sales, payments,
-  receipts, stock transfers and adjustments have it.
+  receipts, stock transfers and adjustments, and expenses have it.
 - **The flow** (`IdempotencyFilter` in `infrastructure.idempotency`, a servlet filter after Spring
   Security: the API layer may not reach the table, so it is not an interceptor in `api.support`). It
   finds the endpoint the request goes to and acts only when it is marked. The claim is one

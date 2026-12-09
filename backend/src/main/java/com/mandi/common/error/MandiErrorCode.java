@@ -155,7 +155,16 @@ public enum MandiErrorCode implements ErrorCode {
     STOCK_ADJUSTMENT_CANCELLED("STOCK_ADJUSTMENT_CANCELLED", 409, ErrorCategory.BUSINESS,
             "This stock adjustment is already cancelled."),
 
-    // ---- payments (PRD 12.2-12.3) -------------------------------------------------
+    // ---- expenses (PRD 15) ----------------------------------------------------------
+    EXPENSE_NOT_FOUND("EXPENSE_NOT_FOUND", 404, ErrorCategory.CLIENT, "Expense not found. It may belong to another firm."),
+    EXPENSE_CANCELLED("EXPENSE_CANCELLED", 409, ErrorCategory.BUSINESS, "This expense is cancelled."),
+    EXPENSE_ALREADY_PAID("EXPENSE_ALREADY_PAID", 409, ErrorCategory.BUSINESS, "This expense is already paid."),
+    EXPENSE_FROM_BILL("EXPENSE_FROM_BILL", 409, ErrorCategory.BUSINESS,
+            "This expense came from a charge on a purchase or sale. Cancel the purchase or sale instead."),
+    EXPENSE_ALREADY_ON_BILL("EXPENSE_ALREADY_ON_BILL", 409, ErrorCategory.BUSINESS,
+            "This purchase or sale already carries this cost as a charge paid by the firm. Do not enter it again."),
+
+    // ---- payments (PRD 12.2-12.3)-------------------------------------------------
     PAYMENT_NOT_FOUND("PAYMENT_NOT_FOUND", 404, ErrorCategory.CLIENT, "Payment not found. It may belong to another firm."),
     PAYMENT_CANCELLED("PAYMENT_CANCELLED", 409, ErrorCategory.BUSINESS, "This payment is already cancelled."),
     RECEIPT_NOT_FOUND("RECEIPT_NOT_FOUND", 404, ErrorCategory.CLIENT, "Receipt not found. It may belong to another firm."),

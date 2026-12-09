@@ -20,6 +20,7 @@ import com.mandi.domain.entity.money.Expense;
 import com.mandi.domain.entity.money.Payment;
 import com.mandi.domain.entity.money.PaymentAllocation;
 import com.mandi.domain.enums.AllocationStatus;
+import com.mandi.domain.enums.ExpensePaymentStatus;
 import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.PaymentMode;
 import com.mandi.domain.enums.RecordStatus;
@@ -27,11 +28,73 @@ import com.mandi.domain.enums.RecordStatus;
 /** Reads from {@code expenses}, {@code payments} and {@code payment_allocations}. */
 public interface MoneyQueryRepository extends Repository<Expense, Long> {
 
-    @Query("select e from Expense e where e.firmId = :firmId and e.purchaseId = :purchaseId order by e.id")
+    /**
+     * The expense register's filters: from and to are always given; the others are skipped when null.
+     * {@code :search} is a lower-case LIKE pattern.
+     */
+    String EXPENSE_FILTER = """
+            from Expense e
+              left join Payment p on p.id = e.paymentId and p.firmId = e.firmId
+              left join Purchase pu on pu.id = e.purchaseId and pu.firmId = e.firmId
+              left join Sale sa on sa.id = e.saleId and sa.firmId = e.firmId
+            where e.firmId = :firmId
+              and e.expenseDate >= :from and e.expenseDate <= :to
+              and (:categoryId is null or e.expenseCategoryId = :categoryId)
+              and (:accountId is null or p.moneyAccountId = :accountId)
+              and (:paymentStatus is null or e.paymentStatus = :paymentStatus)
+              and (:status is null or e.status = :status)
+              and (:search is null or lower(e.payeeName) like :search or lower(e.description) like :search
+                   or lower(e.voucherNo) like :search or lower(pu.purchaseNo) like :search or lower(sa.saleNo) like :search)
+            """;
+
+    @Query("select e from Expense e where e.firmId = :firmId and e.purchaseId = :purchaseId"
+            + " and e.purchaseChargeLineId is not null order by e.id")
     List<Expense> findByPurchase(@Param("firmId") Long firmId, @Param("purchaseId") Long purchaseId);
 
-    @Query("select e from Expense e where e.firmId = :firmId and e.saleId = :saleId order by e.id")
+    @Query("select e from Expense e where e.firmId = :firmId and e.saleId = :saleId"
+            + " and e.saleChargeLineId is not null order by e.id")
     List<Expense> findBySale(@Param("firmId") Long firmId, @Param("saleId") Long saleId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Expense e where e.firmId = :firmId and e.purchaseId = :purchaseId"
+            + " and e.purchaseChargeLineId is not null order by e.id")
+    List<Expense> lockByPurchase(@Param("firmId") Long firmId, @Param("purchaseId") Long purchaseId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Expense e where e.firmId = :firmId and e.saleId = :saleId"
+            + " and e.saleChargeLineId is not null order by e.id")
+    List<Expense> lockBySale(@Param("firmId") Long firmId, @Param("saleId") Long saleId);
+
+    @Query("select e from Expense e where e.firmId = :firmId and e.publicId = :publicId")
+    Optional<Expense> findExpense(@Param("firmId") Long firmId, @Param("publicId") UUID publicId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Expense e where e.firmId = :firmId and e.publicId = :publicId")
+    Optional<Expense> lockExpense(@Param("firmId") Long firmId, @Param("publicId") UUID publicId);
+
+    /** The expense register, newest first, then by id so rows never swap between pages. */
+    @Query(value = "select e " + EXPENSE_FILTER + " order by e.expenseDate desc, e.id desc",
+            countQuery = "select count(e) " + EXPENSE_FILTER)
+    Page<Expense> searchExpenses(@Param("firmId") Long firmId, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                                 @Param("categoryId") Long categoryId, @Param("accountId") Long accountId,
+                                 @Param("paymentStatus") ExpensePaymentStatus paymentStatus,
+                                 @Param("status") RecordStatus status, @Param("search") String search, Pageable page);
+
+    /** Total (null when none) of the matching expenses that are active and, when {@code onlyPayment} is given, in that payment status. */
+    @Query("select sum(e.amount) " + EXPENSE_FILTER
+            + " and e.status = :active and (:onlyPayment is null or e.paymentStatus = :onlyPayment)")
+    BigDecimal sumExpenses(@Param("firmId") Long firmId, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                           @Param("categoryId") Long categoryId, @Param("accountId") Long accountId,
+                           @Param("paymentStatus") ExpensePaymentStatus paymentStatus,
+                           @Param("status") RecordStatus status, @Param("search") String search,
+                           @Param("active") RecordStatus active, @Param("onlyPayment") ExpensePaymentStatus onlyPayment);
+
+    @Query("select count(e) " + EXPENSE_FILTER + " and e.status = :active and e.paymentStatus = :onlyPayment")
+    long countExpenses(@Param("firmId") Long firmId, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                       @Param("categoryId") Long categoryId, @Param("accountId") Long accountId,
+                       @Param("paymentStatus") ExpensePaymentStatus paymentStatus,
+                       @Param("status") RecordStatus status, @Param("search") String search,
+                       @Param("active") RecordStatus active, @Param("onlyPayment") ExpensePaymentStatus onlyPayment);
 
     @Query("select p from Payment p where p.firmId = :firmId and p.id in :ids")
     List<Payment> findPayments(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);

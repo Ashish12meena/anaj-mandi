@@ -24,9 +24,8 @@ import com.mandi.domain.enums.RecordStatus;
  *
  * <p>Table {@code expenses} - sql/v1/11_money.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
- * Setters are open for now: when this table's feature is built, fields that must not
- * change after confirmation lose their setters in favour of business methods
- * (docs/architecture.md section 4.4).
+ * Whether it is paid and whether it is cancelled change only through {@link #paidBy} and
+ * {@link #cancel} (docs/architecture.md section 4.4).
  */
 @Entity
 @Table(name = "expenses")
@@ -61,10 +60,12 @@ public class Expense extends AuditableEntity {
     @Column(name = "payee_name")
     private String payeeName;
 
+    @Setter(AccessLevel.NONE)
     @Convert(converter = ExpensePaymentStatus.JpaConverter.class)
     @Column(name = "payment_status", nullable = false)
     private ExpensePaymentStatus paymentStatus = ExpensePaymentStatus.UNPAID;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "payment_id")
     private Long paymentId;
 
@@ -89,17 +90,58 @@ public class Expense extends AuditableEntity {
     @Column(name = "description")
     private String description;
 
+    @Setter(AccessLevel.NONE)
     @Convert(converter = RecordStatus.JpaConverter.class)
     @Column(name = "status", nullable = false)
     private RecordStatus status = RecordStatus.ACTIVE;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_by")
     private Long cancelledBy;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancel_reason")
     private String cancelReason;
 
+    public boolean isActive() {
+        return status == RecordStatus.ACTIVE;
+    }
+
+    public boolean isPaid() {
+        return paymentStatus == ExpensePaymentStatus.PAID;
+    }
+
+    /** Made from a charge line paid by the firm on a purchase or sale (PRD 15.4): it goes with that bill. */
+    public boolean isFromBill() {
+        return purchaseChargeLineId != null || saleChargeLineId != null;
+    }
+
+    /** Unpaid -> paid by this expense payment (PRD 15.3). */
+    public void paidBy(long paymentId, Long userId) {
+        if (status != RecordStatus.ACTIVE || paymentStatus != ExpensePaymentStatus.UNPAID) {
+            throw new IllegalStateException("Only an active unpaid expense can be paid, this one is " + status + "/" + paymentStatus);
+        }
+        this.paymentId = paymentId;
+        this.paymentStatus = ExpensePaymentStatus.PAID;
+        setUpdatedBy(userId);
+    }
+
+    /** Active -> cancelled (PRD 20.3): the record stays, with who, when and why. */
+    public void cancel(Long userId, Instant at, String reason) {
+        if (status != RecordStatus.ACTIVE) {
+            throw new IllegalStateException("Only an active expense can be cancelled, this one is " + status);
+        }
+        if (userId == null || at == null || reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A cancellation has a user, a time and a reason");
+        }
+        this.cancelledBy = userId;
+        this.cancelledAt = at;
+        this.cancelReason = reason;
+        this.status = RecordStatus.CANCELLED;
+        setUpdatedBy(userId);
+    }
 }

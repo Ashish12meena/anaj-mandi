@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +14,7 @@ import com.mandi.application.port.in.dto.SaleResult;
 import com.mandi.application.port.out.MoneyRepositoryPort;
 import com.mandi.application.port.out.SaleRepositoryPort;
 import com.mandi.application.service.audit.AuditRecorder;
+import com.mandi.application.service.expense.ExpenseCanceller;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.application.service.ledger.JournalPoster;
 import com.mandi.application.service.period.PeriodGuard;
@@ -24,12 +24,10 @@ import com.mandi.common.error.ApiException;
 import com.mandi.common.error.FieldErrorCode;
 import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.money.Expense;
-import com.mandi.domain.entity.money.Payment;
 import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.MembershipRole;
-import com.mandi.domain.enums.RecordStatus;
 import com.mandi.domain.enums.StockSourceType;
 
 /**
@@ -51,10 +49,12 @@ class SaleCancelService implements CancelSaleUseCase {
     private final StockLedger stock;
     private final AuditRecorder audit;
     private final SaleViews views;
+    private final ExpenseCanceller expenseCanceller;
     private final Clock clock;
 
     SaleCancelService(SaleRepositoryPort sales, MoneyRepositoryPort money, FirmAccess access, PeriodGuard periods,
-                      JournalPoster journal, StockLedger stock, AuditRecorder audit, SaleViews views, Clock clock) {
+                      JournalPoster journal, StockLedger stock, AuditRecorder audit, SaleViews views,
+                      ExpenseCanceller expenseCanceller, Clock clock) {
         this.sales = sales;
         this.money = money;
         this.access = access;
@@ -63,6 +63,7 @@ class SaleCancelService implements CancelSaleUseCase {
         this.stock = stock;
         this.audit = audit;
         this.views = views;
+        this.expenseCanceller = expenseCanceller;
         this.clock = clock;
     }
 
@@ -84,36 +85,15 @@ class SaleCancelService implements CancelSaleUseCase {
             throw ApiException.of(MandiErrorCode.SALE_NOT_CONFIRMED);
         }
         periods.requireOpen(firmId, s.getSaleDate());
-        List<Expense> expenses = money.findExpensesOfSale(firmId, s.getId()).stream()
-                .filter(e -> e.getStatus() == RecordStatus.ACTIVE).toList();
-        expenses.forEach(e -> periods.requireOpen(firmId, e.getExpenseDate()));
+        List<Expense> expenses = money.lockExpensesOfSale(firmId, s.getId()).stream()
+                .filter(Expense::isActive).toList();
+        expenseCanceller.requireOpen(firmId, expenses);
 
         Instant now = clock.instant();
         String narration = "Cancelled: " + reason;
         stock.reverse(firmId, StockSourceType.SALE, s.getId(), actor);
         journal.reverse(firmId, JournalSourceType.SALE, s.getId(), narration, actor);
-        for (Expense e : expenses) {
-            journal.reverse(firmId, JournalSourceType.EXPENSE, e.getId(), narration, actor);
-            e.setStatus(RecordStatus.CANCELLED);
-            e.setCancelledBy(actor);
-            e.setCancelledAt(now);
-            e.setCancelReason(reason);
-            e.setUpdatedBy(actor);
-            money.saveExpense(e);
-        }
-        List<Long> paymentIds = expenses.stream().map(Expense::getPaymentId).filter(Objects::nonNull).distinct().toList();
-        if (!paymentIds.isEmpty()) {
-            for (Payment pay : money.findPayments(firmId, paymentIds)) {
-                if (pay.getStatus() == RecordStatus.ACTIVE) {
-                    pay.setStatus(RecordStatus.CANCELLED);
-                    pay.setCancelledBy(actor);
-                    pay.setCancelledAt(now);
-                    pay.setCancelReason(reason);
-                    pay.setUpdatedBy(actor);
-                    money.savePayment(pay);
-                }
-            }
-        }
+        expenseCanceller.cancel(firmId, expenses, reason, actor, now);
         sales.releaseAllocations(firmId, s.getId(), actor, now);
 
         Map<String, Object> before = SaleDraftService.summary(s);

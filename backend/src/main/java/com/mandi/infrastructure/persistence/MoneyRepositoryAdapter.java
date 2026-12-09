@@ -2,6 +2,7 @@ package com.mandi.infrastructure.persistence;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +16,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
+import com.mandi.application.port.out.ExpensePage;
+import com.mandi.application.port.out.ExpenseSearchCriteria;
 import com.mandi.application.port.out.MoneyRepositoryPort;
 import com.mandi.application.port.out.PaymentPage;
 import com.mandi.application.port.out.PaymentSearchCriteria;
@@ -22,6 +25,7 @@ import com.mandi.domain.entity.money.Expense;
 import com.mandi.domain.entity.money.Payment;
 import com.mandi.domain.entity.money.PaymentAllocation;
 import com.mandi.domain.enums.AllocationStatus;
+import com.mandi.domain.enums.ExpensePaymentStatus;
 import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.RecordStatus;
 import com.mandi.infrastructure.persistence.jpa.ExpenseCommandRepository;
@@ -31,6 +35,9 @@ import com.mandi.infrastructure.persistence.jpa.PaymentCommandRepository;
 
 @Component
 class MoneyRepositoryAdapter implements MoneyRepositoryPort {
+
+    private static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
+    private static final LocalDate LATEST = LocalDate.of(9999, 12, 31);
 
     private final ExpenseCommandRepository expenses;
     private final PaymentCommandRepository payments;
@@ -65,6 +72,53 @@ class MoneyRepositoryAdapter implements MoneyRepositoryPort {
     @Override
     public List<Expense> findExpensesOfSale(long firmId, long saleId) {
         return queries.findBySale(firmId, saleId);
+    }
+
+    @Override
+    public List<Expense> lockExpensesOfPurchase(long firmId, long purchaseId) {
+        return queries.lockByPurchase(firmId, purchaseId);
+    }
+
+    @Override
+    public List<Expense> lockExpensesOfSale(long firmId, long saleId) {
+        return queries.lockBySale(firmId, saleId);
+    }
+
+    @Override
+    public Optional<Expense> findExpense(long firmId, UUID publicId) {
+        return queries.findExpense(firmId, publicId);
+    }
+
+    @Override
+    public Optional<Expense> lockExpense(long firmId, UUID publicId) {
+        return queries.lockExpense(firmId, publicId);
+    }
+
+    @Override
+    public ExpensePage searchExpenses(long firmId, ExpenseSearchCriteria c) {
+        String search = like(c.search());
+        // No date filter: the whole range, so the parameters always have a value and a type.
+        LocalDate from = c.from() == null ? EARLIEST : c.from();
+        LocalDate to = c.to() == null ? LATEST : c.to();
+        Page<Expense> page = queries.searchExpenses(firmId, from, to, c.categoryId(), c.moneyAccountId(), c.paymentStatus(),
+                c.status(), search, PageRequest.of(c.page(), c.size()));
+        BigDecimal active = queries.sumExpenses(firmId, from, to, c.categoryId(), c.moneyAccountId(), c.paymentStatus(),
+                c.status(), search, RecordStatus.ACTIVE, null);
+        BigDecimal unpaid = queries.sumExpenses(firmId, from, to, c.categoryId(), c.moneyAccountId(), c.paymentStatus(),
+                c.status(), search, RecordStatus.ACTIVE, ExpensePaymentStatus.UNPAID);
+        long unpaidCount = queries.countExpenses(firmId, from, to, c.categoryId(), c.moneyAccountId(), c.paymentStatus(),
+                c.status(), search, RecordStatus.ACTIVE, ExpensePaymentStatus.UNPAID);
+        return new ExpensePage(page.getContent(), page.getTotalElements(), money(active), money(unpaid), unpaidCount);
+    }
+
+    private static BigDecimal money(BigDecimal sum) {
+        return sum == null ? BigDecimal.ZERO.setScale(2) : sum.setScale(2);
+    }
+
+    /** A case-blind LIKE pattern for the text, with LIKE's own characters escaped; null when blank. */
+    private static String like(String text) {
+        return text == null || text.isBlank() ? null
+                : "%" + text.strip().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     @Override
@@ -112,8 +166,7 @@ class MoneyRepositoryAdapter implements MoneyRepositoryPort {
 
     @Override
     public PaymentPage searchPayments(long firmId, PaymentSearchCriteria c) {
-        String search = c.search() == null || c.search().isBlank() ? null
-                : "%" + c.search().strip().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        String search = like(c.search());
         Page<Payment> page = queries.searchPayments(firmId, c.kind(), c.from(), c.to(), c.partyId(), c.moneyAccountId(),
                 c.mode(), c.status(), search, PageRequest.of(c.page(), c.size()));
         BigDecimal activeAmount = queries.sumPayments(firmId, c.kind(), c.from(), c.to(), c.partyId(), c.moneyAccountId(),

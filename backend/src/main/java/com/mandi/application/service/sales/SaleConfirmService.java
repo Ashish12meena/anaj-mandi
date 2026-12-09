@@ -53,7 +53,6 @@ import com.mandi.domain.entity.stock.StockMovement;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.ChargeTreatment;
 import com.mandi.domain.enums.DocumentType;
-import com.mandi.domain.enums.ExpensePaymentStatus;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MoneyAccountType;
@@ -325,8 +324,9 @@ class SaleConfirmService implements ConfirmSaleUseCase {
             e.setExpenseDate(date);
             e.setExpenseCategoryId(category.getId());
             e.setAmount(l.getFinalAmount());
-            e.setPaymentStatus(payment == null ? ExpensePaymentStatus.UNPAID : ExpensePaymentStatus.PAID);
-            e.setPaymentId(payment == null ? null : payment.getId());
+            if (payment != null) {
+                e.paidBy(payment.getId(), actor);
+            }
             e.setSaleId(s.getId());
             e.setGodownId(s.getGodownId());
             e.setSaleChargeLineId(l.getId());

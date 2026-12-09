@@ -2657,6 +2657,166 @@ class SignInAndFirmSetupIT {
         assertThat(code(owner.post(adjustments, adjust.formatted(today, main, crop, "-10", "OTHER", "\"x\"")))).isEqualTo("DATE_LOCKED");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void expensesArePaidNowOrLaterAndTheOwnerCancelsThem() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Expense Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        owner.post("/api/v1/firm-users", body("name", "Staff", "mobile", staffMobile, "role", "STAFF"));
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+
+        String mandi = defaultMandi(owner);
+        Long firmMandiId = jdbc.queryForObject("SELECT id FROM firm_mandis WHERE firm_id = ? AND is_default", Long.class, firmId);
+        String crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE public_id = ?::uuid", Long.class, crop);
+        String godown = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+        String cash = data(owner.get("/api/v1/money-accounts"), ".accounts[0].id");
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Harjit Singh")), ".id");
+        owner.post("/api/v1/opening-balances", body("type", "MONEY_ACCOUNT", "moneyAccountId", cash, "amount", "50000"));
+        for (String table : List.of("charge_rules", "weight_deduction_rules", "rounding_rules", "mandi_crop_defaults")) {
+            jdbc.update("UPDATE " + table + " SET is_active = false WHERE firm_id = ?", firmId);
+        }
+        Long weighmentId = jdbc.queryForObject("SELECT id FROM expense_categories WHERE firm_id = ? AND system_key = 'weighment'", Long.class, firmId);
+        jdbc.update("""
+                INSERT INTO charge_rules (firm_id, firm_mandi_id, applies_to, name_en, basis, rate, treatment, expense_category_id,
+                                          auto_apply, sort_order, effective_from)
+                VALUES (?, ?, 'purchase', 'Weighment', 'fixed', 50, 'firm_pays', ?, true, 1, ?::date)""",
+                firmId, firmMandiId, weighmentId, today);
+        jdbc.update("INSERT INTO mandi_crop_defaults (firm_id, firm_mandi_id, crop_id, bag_weight_kg, effective_from) VALUES (?, ?, ?, 50, ?::date)",
+                firmId, firmMandiId, cropId, today);
+        // A purchase whose weighment (50) the firm pays later: an unpaid expense made with it
+        String purchase = confirmedPurchase(owner, today, mandi, farmer, crop, godown, 100, "100000");
+        String purchaseNo = data(owner.get("/api/v1/purchases/" + purchase), ".purchaseNo");
+
+        // The categories: the ten the firm started with, in their order
+        MockHttpServletResponse categories = staff.get("/api/v1/expense-categories");
+        assertThat((List<String>) data(categories, ".categories[*].systemKey")).hasSize(10).startsWith("LABOUR", "TRANSPORT");
+        String labour = data(categories, ".categories[0].id");
+        String weighment = jdbc.queryForObject("SELECT public_id::text FROM expense_categories WHERE id = ?", String.class, weighmentId);
+        String rent = jdbc.queryForObject("SELECT public_id::text FROM expense_categories WHERE firm_id = ? AND system_key = 'rent'", String.class, firmId);
+
+        // Checked first
+        String expenses = "/api/v1/expenses";
+        String paidNow = """
+                {"expenseDate":"%s","categoryId":"%s","amount":"%s","payeeName":"Hamali team","paidNow":true,
+                 "moneyAccountId":"%s","mode":"CASH","purchaseId":%s}""";
+        assertThat(code(staff.post(expenses, body("expenseDate", today, "categoryId", labour, "amount", "100")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(expenses, paidNow.formatted(plusDays(today, 1), labour, "100", cash, "null")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(expenses, paidNow.formatted(today, labour, "0", cash, "null")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(expenses, """
+                {"expenseDate":"%s","categoryId":"%s","amount":"100","paidNow":true}""".formatted(today, labour))))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(expenses, paidNow.formatted(today, UUID.randomUUID(), "100", cash, "null")))).isEqualTo("EXPENSE_CATEGORY_NOT_FOUND");
+        assertThat(code(staff.post(expenses, paidNow.formatted(today, labour, "100", UUID.randomUUID(), "null")))).isEqualTo("MONEY_ACCOUNT_NOT_FOUND");
+        // PRD 15.4: the purchase already carries its weighment as a charge the firm pays
+        assertThat(code(staff.post(expenses, paidNow.formatted(today, weighment, "50", cash, "\"" + purchase + "\""))))
+                .isEqualTo("EXPENSE_ALREADY_ON_BILL");
+
+        // Paid now from cash (any member): an expense and its payment, money out once; a double tap records it once
+        MockHttpServletResponse hamali = staff.post(expenses, paidNow.formatted(today, labour, "1200", cash, "null"), "expense-tap-1");
+        assertThat(hamali.getStatus()).isEqualTo(201);
+        assertThat(staff.post(expenses, paidNow.formatted(today, labour, "1200", cash, "null"), "expense-tap-1").getHeader("Idempotent-Replayed"))
+                .isEqualTo("true");
+        String hamaliId = data(hamali, ".id");
+        assertThat((String) data(hamali, ".voucherNo")).startsWith("EXP/");
+        assertThat((String) data(hamali, ".paymentStatus")).isEqualTo("PAID");
+        assertThat((String) data(hamali, ".payment.voucherNo")).startsWith("PAY/");
+        assertThat((String) data(hamali, ".payment.account.id")).isEqualTo(cash);
+        assertThat((String) data(hamali, ".category.systemKey")).isEqualTo("LABOUR");
+        assertThat((String) data(owner.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("48800.00");
+        // Loading on the purchase is not a charge it carries: allowed, and linked to it
+        MockHttpServletResponse loading = staff.post(expenses, paidNow.formatted(today, labour, "300", cash, "\"" + purchase + "\""));
+        assertThat((String) data(loading, ".purchase.number")).isEqualTo(purchaseNo);
+        assertThat((Boolean) data(loading, ".fromBill")).isFalse();
+        String loadingId = data(loading, ".id");
+
+        // Unpaid: money unchanged; the firm owes it
+        MockHttpServletResponse rentDue = staff.post(expenses, """
+                {"expenseDate":"%s","categoryId":"%s","amount":"5000","payeeName":"Godown owner","paidNow":false,
+                 "godownId":"%s","description":"November rent"}""".formatted(today, rent, godown));
+        assertThat((String) data(rentDue, ".paymentStatus")).isEqualTo("UNPAID");
+        assertThat((Object) data(rentDue, ".payment")).isNull();
+        assertThat((String) data(rentDue, ".godown.id")).isEqualTo(godown);
+        String rentId = data(rentDue, ".id");
+        assertThat((String) data(owner.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("48500.00");
+        assertThat(balance(firmId, "expenses_payable")).isEqualByComparingTo("-5050.00");
+
+        // The register: newest first, with totals over everything that matches
+        MockHttpServletResponse list = staff.get(expenses);
+        assertThat((Integer) data(list, ".total")).isEqualTo(4);
+        assertThat((String) data(list, ".totalAmount")).isEqualTo("6550.00");
+        assertThat((String) data(list, ".unpaidAmount")).isEqualTo("5050.00");
+        assertThat((Integer) data(list, ".unpaidCount")).isEqualTo(2);
+        assertThat((List<String>) data(list, ".items[*].id")).first().isEqualTo(rentId);
+        String weighmentExpense = jdbc.queryForObject("SELECT public_id::text FROM expenses WHERE firm_id = ? AND purchase_charge_line_id IS NOT NULL",
+                String.class, firmId);
+        assertThat((Integer) data(staff.get(expenses + "?state=UNPAID"), ".total")).isEqualTo(2);
+        assertThat((Integer) data(staff.get(expenses + "?state=PAID"), ".total")).isEqualTo(2);
+        assertThat((Integer) data(staff.get(expenses + "?q=hamali"), ".total")).isEqualTo(2);
+        assertThat((Integer) data(staff.get(expenses + "?q=" + purchaseNo), ".total")).isEqualTo(2);
+        assertThat((Integer) data(staff.get(expenses + "?accountId=" + cash), ".total")).isEqualTo(2);
+        assertThat((Integer) data(staff.get(expenses + "?categoryId=" + rent), ".total")).isEqualTo(1);
+        assertThat((Integer) data(staff.get(expenses + "?categoryId=" + UUID.randomUUID()), ".total")).isZero();
+        assertThat((Integer) data(staff.get(expenses + "?from=" + plusDays(today, 1)), ".total")).isZero();
+        assertThat((List<Boolean>) data(staff.get(expenses + "?categoryId=" + weighment), ".items[*].fromBill")).containsExactly(true);
+
+        // Paying later (any member), in full; not before the expense; once
+        String pay = "/pay";
+        assertThat(code(staff.post(expenses + "/" + rentId + pay, body("paymentDate", plusDays(today, 1), "moneyAccountId", cash, "mode", "CASH"))))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(expenses + "/" + rentId + pay, body("paymentDate", plusDays(today, -1), "moneyAccountId", cash, "mode", "CASH"))))
+                .isEqualTo("VALIDATION_FAILED");
+        MockHttpServletResponse rentPaid = staff.post(expenses + "/" + rentId + pay, body("paymentDate", today, "moneyAccountId", cash,
+                "mode", "UPI", "reference", "UTR 123"));
+        assertThat((String) data(rentPaid, ".paymentStatus")).isEqualTo("PAID");
+        assertThat((String) data(rentPaid, ".payment.reference")).isEqualTo("UTR 123");
+        assertThat(code(staff.post(expenses + "/" + rentId + pay, body("paymentDate", today, "moneyAccountId", cash, "mode", "CASH"))))
+                .isEqualTo("EXPENSE_ALREADY_PAID");
+        assertThat(code(staff.post(expenses + "/" + UUID.randomUUID() + pay, body("paymentDate", today, "moneyAccountId", cash, "mode", "CASH"))))
+                .isEqualTo("EXPENSE_NOT_FOUND");
+        // The purchase's weighment too
+        staff.post(expenses + "/" + weighmentExpense + pay, body("paymentDate", today, "moneyAccountId", cash, "mode", "CASH"));
+        assertThat((String) data(owner.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("43450.00");
+        assertThat(balance(firmId, "expenses_payable")).isEqualByComparingTo("0");
+        assertThat((Integer) data(staff.get(expenses), ".unpaidCount")).isZero();
+
+        // Cancelling: owner only, with a reason; not a purchase's charge; the payment goes back
+        assertThat(code(staff.post(expenses + "/" + rentId + "/cancel", body("reason", "Wrong month")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(owner.post(expenses + "/" + rentId + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post(expenses + "/" + weighmentExpense + "/cancel", body("reason", "x")))).isEqualTo("EXPENSE_FROM_BILL");
+        MockHttpServletResponse rentCancelled = owner.post(expenses + "/" + rentId + "/cancel", body("reason", "Wrong month"));
+        assertThat((String) data(rentCancelled, ".status")).isEqualTo("CANCELLED");
+        assertThat((String) data(rentCancelled, ".cancelReason")).isEqualTo("Wrong month");
+        assertThat(code(owner.post(expenses + "/" + rentId + "/cancel", body("reason", "Again")))).isEqualTo("EXPENSE_CANCELLED");
+        assertThat(code(staff.post(expenses + "/" + rentId + pay, body("paymentDate", today, "moneyAccountId", cash, "mode", "CASH"))))
+                .isEqualTo("EXPENSE_CANCELLED");
+        owner.post(expenses + "/" + hamaliId + "/cancel", body("reason", "Entered twice"));
+        assertThat((String) data(owner.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("49650.00");
+        assertThat(count("SELECT count(*) FROM payments WHERE firm_id = ? AND kind = 'expense_payment' AND status = 'cancelled'", firmId)).isEqualTo(2);
+
+        // Cancelling the purchase takes its weighment and that payment with it; the loading linked to it stays
+        assertThat(owner.post("/api/v1/purchases/" + purchase + "/cancel", body("reason", "Wrong farmer")).getStatus()).isEqualTo(200);
+        assertThat((String) data(owner.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("49700.00");
+        list = staff.get(expenses + "?state=CANCELLED");
+        assertThat((Integer) data(list, ".total")).isEqualTo(3);
+        assertThat((List<String>) data(staff.get(expenses + "?state=PAID"), ".items[*].id")).containsExactly(loadingId);
+        assertThat((String) data(staff.get(expenses), ".totalAmount")).isEqualTo("300.00");
+        assertThat(balance(firmId, "expenses_payable")).isEqualByComparingTo("0");
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'expense'", firmId)).isEqualTo(7);
+
+        // A locked date: nothing recorded, paid or cancelled on or before it
+        putJson(owner, "/api/v1/lock", body("lockDate", today));
+        assertThat(code(staff.post(expenses, paidNow.formatted(today, labour, "100", cash, "null")))).isEqualTo("DATE_LOCKED");
+        assertThat(code(owner.post(expenses + "/" + loadingId + "/cancel", body("reason", "x")))).isEqualTo("DATE_LOCKED");
+    }
+
     /** A sale of {@code kg} at 2000 a quintal, confirmed (the firm's rules have no sale charges). */
     private String confirmedSale(Browser browser, String date, String mandi, String client, String crop, String godown,
                                  String kg, String netReceivable) throws Exception {

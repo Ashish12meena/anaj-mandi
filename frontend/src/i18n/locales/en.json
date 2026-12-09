@@ -1295,7 +1295,8 @@
     },
     "statuses": {
       "paid": "Paid",
-      "unpaid": "Unpaid"
+      "unpaid": "Unpaid",
+      "cancelled": "Cancelled"
     },
     "columns": {
       "date": "Date",
@@ -1308,7 +1309,7 @@
       "amount": "Amount"
     },
     "auto": "Auto",
-    "autoTitle": "Created automatically from the firm-paid charge “{{charge}}” on {{ref}}. It is not entered again.",
+    "autoTitle": "Made automatically from a charge the firm pays on {{ref}}. It is cancelled with that bill and is not entered again.",
     "unpaidTotal": "Unpaid",
     "recordPayment": "Record payment",
     "payTitle": "Record payment for {{no}}",
@@ -1324,13 +1325,26 @@
     "unpaidNote": "Recorded as unpaid. Firm money does not change until you record the payment.",
     "related": "Related purchase or sale",
     "relatedNone": "None",
-    "attachment": "Attachment",
-    "attachmentHelper": "Photo or PDF of the bill. Upload is added with the backend.",
-    "duplicate": "{{ref}} already has “{{charge}}” ({{amount}}) recorded automatically as an expense. Do not enter it again.",
     "save": "Save Expense",
     "empty": "No expenses yet.",
     "noResults": "No expenses match these filters.",
-    "descriptionField": "Description"
+    "descriptionField": "Description",
+    "matchingTotal": "Total of all matching",
+    "cancelledBecause": "Cancelled: {{reason}}",
+    "saved": "Expense {{no}} saved.",
+    "paid": "Payment of {{no}} recorded.",
+    "payBeforeExpense": "The payment cannot be dated before the expense.",
+    "relatedPurchase": "Purchase",
+    "relatedSale": "Sale",
+    "godown": "Godown",
+    "findBill": "Find by number or name",
+    "findBillPlaceholder": "Bill number, farmer or client",
+    "chooseBill": "Choose the bill",
+    "cancelAction": "Cancel expense",
+    "cancelTitle": "Cancel expense {{no}}?",
+    "cancelBodyPaid": "The expense of {{amount}} stays visible as Cancelled. Its payment is cancelled too, and the money goes back into {{account}}. This cannot be undone.",
+    "cancelBodyUnpaid": "The expense of {{amount}} stays visible as Cancelled, and the firm no longer owes it. This cannot be undone.",
+    "cancelled": "Expense {{no}} cancelled."
   },
   "cashBank": {
     "title": "Cash & Bank",
@@ -2837,7 +2851,12 @@
     "STOCK_TRANSFER_NOT_FOUND": "Transfer not found. It may belong to another firm.",
     "STOCK_TRANSFER_CANCELLED": "This transfer is already cancelled.",
     "STOCK_ADJUSTMENT_NOT_FOUND": "Adjustment not found. It may belong to another firm.",
-    "STOCK_ADJUSTMENT_CANCELLED": "This adjustment is already cancelled."
+    "STOCK_ADJUSTMENT_CANCELLED": "This adjustment is already cancelled.",
+    "EXPENSE_NOT_FOUND": "Expense not found. It may belong to another firm.",
+    "EXPENSE_CANCELLED": "This expense is cancelled.",
+    "EXPENSE_ALREADY_PAID": "This expense is already paid.",
+    "EXPENSE_FROM_BILL": "This expense came from a charge on a purchase or sale. Cancel the purchase or sale instead.",
+    "EXPENSE_ALREADY_ON_BILL": "This purchase or sale already carries this cost as a charge paid by the firm. It was recorded with the bill: do not enter it again."
   },
   "parties": {
     "form": {
