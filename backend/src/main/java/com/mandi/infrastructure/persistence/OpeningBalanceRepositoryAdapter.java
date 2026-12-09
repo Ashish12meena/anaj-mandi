@@ -71,6 +71,16 @@ class OpeningBalanceRepositoryAdapter implements OpeningBalanceRepositoryPort {
     }
 
     @Override
+    public List<OpeningBalanceEntry> findClientDues(long firmId, Long clientId) {
+        return queries.findPartyDues(firmId, clientId, OpeningEntryType.CLIENT, RecordStatus.ACTIVE);
+    }
+
+    @Override
+    public List<OpeningBalanceEntry> lockClientDues(long firmId, long clientId) {
+        return queries.lockPartyDues(firmId, clientId, OpeningEntryType.CLIENT, RecordStatus.ACTIVE);
+    }
+
+    @Override
     public List<OpeningBalanceEntry> findAllById(long firmId, Collection<Long> ids) {
         return ids.isEmpty() ? List.of() : queries.findAllById(firmId, ids);
     }

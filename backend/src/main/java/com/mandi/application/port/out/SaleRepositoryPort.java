@@ -34,4 +34,19 @@ public interface SaleRepositoryPort {
 
     /** Cancelling the sale: what was applied to it goes back to the receipts as client advance (PRD 20.3). */
     int releaseAllocations(long firmId, long saleId, long userId, Instant at);
+
+    /**
+     * Confirmed sales not yet fully received, with a net receivable above zero: bills a client receipt
+     * can settle, oldest first. {@code clientId} null = every client.
+     */
+    List<Sale> findUnpaid(long firmId, Long clientId);
+
+    /** {@link #findUnpaid} for one client, locked until the transaction ends (recording a receipt). */
+    List<Sale> lockUnpaid(long firmId, long clientId);
+
+    /** The firm's sales with these ids, in any status. */
+    List<Sale> findAllById(long firmId, Collection<Long> ids);
+
+    /** The firm's sales with these ids, locked until the transaction ends, in id order. */
+    List<Sale> lockAllById(long firmId, Collection<Long> ids);
 }

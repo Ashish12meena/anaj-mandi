@@ -38,6 +38,15 @@ public interface OpeningBalanceRepositoryPort {
     /** {@link #findFarmerDues} for one farmer, locked until the transaction ends (recording a payment). */
     List<OpeningBalanceEntry> lockFarmerDues(long firmId, long farmerId);
 
+    /**
+     * Active opening balances a client owed the firm (amount above zero): bills a client receipt can
+     * settle, oldest first. {@code clientId} null = every client.
+     */
+    List<OpeningBalanceEntry> findClientDues(long firmId, Long clientId);
+
+    /** {@link #findClientDues} for one client, locked until the transaction ends (recording a receipt). */
+    List<OpeningBalanceEntry> lockClientDues(long firmId, long clientId);
+
     /** The firm's entries with these ids, in any status. */
     List<OpeningBalanceEntry> findAllById(long firmId, Collection<Long> ids);
 

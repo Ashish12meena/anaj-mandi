@@ -15,9 +15,8 @@ import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
 import { formatDate, formatQtl, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops } from '@/mocks/data'
-import { accountName } from '@/mocks/transactions'
-import { clientLedger, clientReceipts, sales } from '@/mocks/stock'
+import { useSales } from '@/features/sales/sales'
+import { useClientReceipts, useClientStatement, type ClientStatementEntry } from '@/features/payments/clientReceipts'
 import { BalanceBanner } from '@/features/parties/PartyBalance'
 import { PartyStatement } from '@/features/parties/PartyStatement'
 import { PartyFormDialog } from '@/features/parties/PartyFormDialog'
@@ -26,13 +25,15 @@ import { PartyContactPanel, PartyDeactivatedNote, PartyHeaderContext, PartyQuery
 import { clientsApi, useClient, type Client } from './clients'
 
 const TABS = ['overview', 'ledger', 'sales', 'receipts'] as const
+const NO_SALE_FILTERS = { from: '', to: '', crop: '', godown: '', q: '', status: '', payment: '' }
+const NO_RECEIPT_FILTERS = { from: '', to: '', q: '', account: '', mode: '' }
 type Tab = (typeof TABS)[number]
 
 /**
  * Client / mill detail - guideline 8.7. Balance from the ledger (PRD 14.6): sales add to what
  * the client owes, receipts reduce it; a receipt with no sale to settle is a client advance.
- * Owner and staff edit the details and deactivate / reactivate (PRD 4.6, 7.5). The sale and
- * receipt tabs read the sample records until those modules are connected.
+ * Owner and staff edit the details and deactivate / reactivate (PRD 4.6, 7.5). The ledger, sales
+ * and receipts come from the server (or the demo source).
  */
 export function ClientDetailPage() {
   const { id = '' } = useParams()
@@ -54,12 +55,23 @@ function ClientDetail({ client }: { client: Client }) {
   const [editing, setEditing] = useState(false)
   const [changingStatus, setChangingStatus] = useState(false)
 
-
-  const own = sales.filter((s) => s.clientId === client.id && s.status !== 'draft')
+  const statement = useClientStatement(firm.id, client.id)
+  const entries = statement.data?.entries ?? []
+  const saleList = useSales(firm.id, { ...NO_SALE_FILTERS, client: client.id }, 1)
+  const own = (saleList.data?.items ?? []).filter((s) => s.status !== 'draft')
   const confirmed = own.filter((s) => s.status === 'confirmed')
-  const receipts = clientReceipts.filter((r) => r.clientId === client.id).sort((a, b) => b.date.localeCompare(a.date))
-  const sum = (xs: Decimal[]) => xs.reduce((s, x) => s.plus(x), new Decimal(0))
-  const saleNo = (saleId: string) => sales.find((s) => s.id === saleId)?.saleNo
+  const receiptList = useClientReceipts(firm.id, { ...NO_RECEIPT_FILTERS, client: client.id }, 1, 200)
+  const receipts = receiptList.data?.items ?? []
+  // From the ledger, so they cover every sale and receipt, cancellations taken off.
+  const net = (source: ClientStatementEntry['source']) => entries.filter((e) => e.source === source)
+  const saleCount = net('sale').reduce((n, e) => n + (e.cancelled ? -1 : 1), 0)
+  const sold = net('sale').reduce((s, e) => s.plus(e.change), new Decimal(0))
+  const received = net('receipt').reduce((s, e) => s.minus(e.change), new Decimal(0))
+  const margin = confirmed.reduce((s, x) => s.plus(x.margin ?? 0), new Decimal(0))
+  const entryLink = (e: ClientStatementEntry) => !e.sourceId ? undefined
+    : e.source === 'sale' ? `/sales/${e.sourceId}`
+      : e.source === 'receipt' ? `/client-receipts?q=${encodeURIComponent(e.ref)}`
+        : '/settings/opening-balances?section=clients'
 
   return (
     <div className="space-y-6">
@@ -95,24 +107,30 @@ function ClientDetail({ client }: { client: Client }) {
 
         <TabsContent value="overview" className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label={t('clientDetail.stats.sales')} value={String(confirmed.length)} />
-            <Stat label={t('clientDetail.stats.sold')} value={formatRupees(sum(confirmed.map((s) => s.netReceivable)))} />
-            <Stat label={t('clientDetail.stats.received')} value={formatRupees(sum(receipts.map((r) => r.amount)))} />
-            <Stat label={t('clientDetail.stats.margin')} value={formatRupees(sum(confirmed.map((s) => s.margin)))} />
+            <Stat label={t('clientDetail.stats.sales')} value={String(saleCount)} />
+            <Stat label={t('clientDetail.stats.sold')} value={formatRupees(sold)} />
+            <Stat label={t('clientDetail.stats.received')} value={formatRupees(received)} />
+            <Stat label={t('clientDetail.stats.margin')} value={formatRupees(margin)} />
           </div>
           <PartyContactPanel party={client} villageLabel={t('clients.form.village')} onDeactivate={() => setChangingStatus(true)} />
         </TabsContent>
 
         <TabsContent value="ledger">
-          <PartyStatement
-            entries={clientLedger(client.id).map((e) => ({ date: e.date, label: t(`clientDetail.kinds.${e.kind}`), ref: e.ref, to: e.linkId ? `/sales/${e.linkId}` : undefined, change: e.change }))}
-            title={t('clientDetail.statementTitle', { name: client.name })}
-            firmName={firm.name}
-            increaseLabel={t('clientDetail.increase')}
-            decreaseLabel={t('clientDetail.decrease')}
-            words={{ positive: t('clients.owes'), negative: t('clients.advance'), settled: t('clients.settled') }}
-            defaultFrom={firm.goLiveDate}
-          />
+          {statement.isError ? <Panel><EmptyState message={t('mandis.loadFailed')} /></Panel> : (
+            <PartyStatement
+              entries={entries.map((e) => ({
+                date: e.date,
+                label: e.cancelled ? t('clientDetail.kinds.cancelled', { kind: t(`clientDetail.kinds.${e.source}`) }) : t(`clientDetail.kinds.${e.source}`),
+                ref: e.ref, to: entryLink(e), change: e.change,
+              }))}
+              title={t('clientDetail.statementTitle', { name: client.name })}
+              firmName={firm.name}
+              increaseLabel={t('clientDetail.increase')}
+              decreaseLabel={t('clientDetail.decrease')}
+              words={{ positive: t('clients.owes'), negative: t('clients.advance'), settled: t('clients.settled') }}
+              defaultFrom={firm.goLiveDate}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="sales">
@@ -138,10 +156,10 @@ function ClientDetail({ client }: { client: Client }) {
                       <Td primary className="whitespace-nowrap">
                         <Link to={`/sales/${s.id}`} className={cn('font-medium text-primary hover:underline', s.status === 'cancelled' && 'line-through')}>{s.saleNo}</Link>
                       </Td>
-                      <Td>{pickName(crops.find((c) => c.id === s.cropId)!, i18n.language)}</Td>
-                      <Td numeric>{formatQtl(s.quantity, t('common.qtl'))}</Td>
-                      <Td numeric>{formatRupees(s.netReceivable)}</Td>
-                      <Td numeric>{s.status === 'confirmed' ? formatRupees(s.receivedAmount) : '–'}</Td>
+                      <Td>{s.crop ? pickName(s.crop, i18n.language) : '–'}</Td>
+                      <Td numeric>{s.quantity ? formatQtl(s.quantity, t('common.qtl')) : '–'}</Td>
+                      <Td numeric>{s.netReceivable ? formatRupees(s.netReceivable) : '–'}</Td>
+                      <Td numeric>{s.status === 'confirmed' ? formatRupees(s.paidAmount) : '–'}</Td>
                       <Td numeric className="font-medium">{s.status === 'confirmed' ? formatRupees(s.outstanding) : '–'}</Td>
                       <Td>{s.status === 'confirmed' ? <PaymentStatusBadge status={s.paymentStatus} receipt /> : <Badge tone="danger-outline">{t('status.document.cancelled')}</Badge>}</Td>
                     </Tr>
@@ -168,21 +186,24 @@ function ClientDetail({ client }: { client: Client }) {
                 </THead>
                 <TBody>
                   {receipts.map((r) => (
-                    <Tr key={r.id}>
+                    <Tr key={r.id} className={r.cancelled ? '[&_td]:text-ink-secondary' : undefined}>
                       <Td className="whitespace-nowrap">{formatDate(r.date)}</Td>
-                      <Td primary className="whitespace-nowrap font-medium">{r.voucherNo}</Td>
-                      <Td>{t(`farmerDetail.modes.${r.mode}`)}{r.reference && <span className="block text-xs text-ink-secondary">{r.reference}</span>}</Td>
-                      <Td>{accountName(r.accountId)}</Td>
-                      <Td>
-                        {r.allocations.length === 0
-                          ? <Badge tone="info">{t('clientDetail.advanceNote')}</Badge>
-                          : r.allocations.map((a) => (
-                            <Link key={a.saleId} to={`/sales/${a.saleId}`} className="block text-primary hover:underline">
-                              {saleNo(a.saleId)} · {formatRupees(a.amount)}
-                            </Link>
-                          ))}
+                      <Td primary className="whitespace-nowrap font-medium">
+                        <span className={cn(r.cancelled && 'line-through')}>{r.voucherNo}</span>
+                        {r.cancelled && <Badge tone="danger-outline" className="ml-2">{t('status.document.cancelled')}</Badge>}
                       </Td>
-                      <Td numeric className="font-medium">{formatRupees(r.amount)}</Td>
+                      <Td>{t(`farmerDetail.modes.${r.mode}`)}{r.reference && <span className="block text-xs text-ink-secondary">{r.reference}</span>}</Td>
+                      <Td>{r.account?.name ?? '–'}</Td>
+                      <Td>
+                        {r.allocations.filter((a) => !a.released).map((a) => (
+                          <Link key={a.billId} to={a.kind === 'opening' ? '/settings/opening-balances?section=clients' : `/sales/${a.billId}`}
+                            className="block text-primary hover:underline">
+                            {a.kind === 'opening' ? t('openingBalances.item') : a.ref} · {formatRupees(a.amount)}
+                          </Link>
+                        ))}
+                        {!r.cancelled && r.advance.gt(0) && <Badge tone="info">{t('clientDetail.advanceNote')}</Badge>}
+                      </Td>
+                      <Td numeric className={cn('font-medium', r.cancelled && 'line-through')}>{formatRupees(r.amount)}</Td>
                     </Tr>
                   ))}
                 </TBody>

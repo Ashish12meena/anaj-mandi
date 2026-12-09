@@ -77,4 +77,28 @@ public interface SaleQueryRepository extends Repository<Sale, Long> {
             where a.firmId = :firmId and a.saleId = :saleId
             order by p.paymentDate, a.id""")
     List<AllocationView> findAllocations(@Param("firmId") Long firmId, @Param("saleId") Long saleId);
+
+    @Query("""
+            select s from Sale s
+            where s.firmId = :firmId and (:clientId is null or s.clientId = :clientId)
+              and s.status = :confirmed and s.paymentStatus <> :paid and s.netReceivable > 0
+            order by s.saleDate, s.id""")
+    List<Sale> findUnpaid(@Param("firmId") Long firmId, @Param("clientId") Long clientId,
+                          @Param("confirmed") DocumentStatus confirmed, @Param("paid") PaymentStatus paid);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select s from Sale s
+            where s.firmId = :firmId and s.clientId = :clientId
+              and s.status = :confirmed and s.paymentStatus <> :paid and s.netReceivable > 0
+            order by s.id""")
+    List<Sale> lockUnpaid(@Param("firmId") Long firmId, @Param("clientId") Long clientId,
+                          @Param("confirmed") DocumentStatus confirmed, @Param("paid") PaymentStatus paid);
+
+    @Query("select s from Sale s where s.firmId = :firmId and s.id in :ids")
+    List<Sale> findAllById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Sale s where s.firmId = :firmId and s.id in :ids order by s.id")
+    List<Sale> lockAllById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
 }

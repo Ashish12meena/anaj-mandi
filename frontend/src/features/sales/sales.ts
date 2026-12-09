@@ -120,8 +120,9 @@ export function useSaleContext(firmId: string | undefined, mandiId: string, crop
 
 async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
   const value = await result
-  // A sale changes the godown's stock and the client's balance as well as the sale register.
-  await Promise.all(['sales', 'godowns', 'clients'].map((k) =>
+  // A sale changes the godown's stock and the client's balance as well as the sale register; confirming
+  // one takes the client's advance and cancelling one frees what receipts had settled.
+  await Promise.all(['sales', 'godowns', 'clients', 'client-receipts'].map((k) =>
     queryClient.invalidateQueries({ queryKey: [k, firmId] })))
   return value
 }

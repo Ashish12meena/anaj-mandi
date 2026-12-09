@@ -20,8 +20,9 @@ import { formatDate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { nextVoucher } from '@/mocks/money'
 import { useFarmers as useSampleFarmers } from '@/mocks/farmerStore'
-import { useClients } from '@/mocks/clientStore'
+import { useClients as useSampleClients } from '@/mocks/clientStore'
 import { useFarmers } from '@/features/farmers/farmers'
+import { useClients } from '@/features/clients/clients'
 import { FarmerPicker } from '@/features/farmers/components/FarmerPicker'
 import { ClientPicker } from '@/features/clients/components/ClientPicker'
 import { useMoneyAccounts } from '@/features/cash-bank/moneyAccounts'
@@ -32,6 +33,7 @@ import { allocateOldestFirst, isAmount, summarizeAllocation } from './allocation
 import { OPENING_REF, partyMoney, type PartyKind } from './partyMoney'
 import { usePartyBills } from './partyMoneyData'
 import { farmerPaymentsApi } from './farmerPayments'
+import { clientReceiptsApi } from './clientReceipts'
 import { NegativeBalanceCheck } from './NegativeBalanceCheck'
 
 const MODES = ['cash', 'upi', 'neft_rtgs', 'cheque', 'other'] as const
@@ -46,12 +48,15 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
   const { firm } = useFirm()
   const cfg = partyMoney[kind]
   const ns = cfg.ns
-  // Farmer payments are saved on the server (or the design preview); client receipts wait for sales.
-  const saves = USE_BACKEND && kind === 'farmer'
+  // Saved on the server; the design preview stores nothing.
+  const saves = USE_BACKEND
   const sampleFarmers = useSampleFarmers()
+  const sampleClients = useSampleClients()
   const serverFarmers = useFarmers(USE_BACKEND && kind === 'farmer' ? firm.id : undefined)
-  const clients = useClients()
-  const parties = kind === 'client' ? clients : USE_BACKEND ? (serverFarmers.data ?? []) : sampleFarmers
+  const serverClients = useClients(USE_BACKEND && kind === 'client' ? firm.id : undefined)
+  const parties = kind === 'client'
+    ? (USE_BACKEND ? (serverClients.data ?? []) : sampleClients)
+    : (USE_BACKEND ? (serverFarmers.data ?? []) : sampleFarmers)
   const [params] = useSearchParams()
   const accountsQuery = useMoneyAccounts(firm.id)
   const accounts = (accountsQuery.data ?? []).filter((a) => a.isActive)
@@ -68,7 +73,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
   }
   const [v, setV] = useState({
     date: today, amount: params.get('bill') ? capToBalance(params.get('amount') ?? '', params.get(cfg.partyParam) ?? '') : params.get('amount') ?? '',
-    accountId: USE_BACKEND ? '' : cfg.defaultAccountId, mode: 'cash' as string, reference: '', notes: '',
+    accountId: '', mode: 'cash' as string, reference: '', notes: '',
   })
   const party = parties.find((p) => p.id === partyId)
   const allBills = usePartyBills(kind)
@@ -131,16 +136,19 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
   const appliedBills = bills.filter((b) => (allocation[b.id] ?? '').trim() && Number(allocation[b.id]) > 0)
 
   async function save() {
-    if (!saves) { setReviewing(false); leave(cfg.basePath, t(`${ns}.saved`)); return }
+    if (!saves) { setReviewing(false); leave(cfg.basePath, t(`${ns}.previewSaved`)); return }
     setSaving(true)
     try {
-      await farmerPaymentsApi.record(firm.id, {
-        farmerId: partyId, date: v.date, amount: v.amount, accountId, mode: v.mode, reference: v.reference, notes: v.notes,
+      const input = {
+        date: v.date, amount: v.amount, accountId, mode: v.mode, reference: v.reference, notes: v.notes,
         // What the summary showed, so the server applies exactly that (it checks it again).
         allocations: appliedBills.map((b) => ({ billId: b.id, amount: allocation[b.id] })),
-      }, actionKey)
+      }
+      const saved = kind === 'farmer'
+        ? await farmerPaymentsApi.record(firm.id, { ...input, farmerId: partyId }, actionKey)
+        : await clientReceiptsApi.record(firm.id, { ...input, clientId: partyId }, actionKey)
       setReviewing(false)
-      leave(cfg.basePath, t(`${ns}.saved`))
+      leave(cfg.basePath, t(`${ns}.saved`, { no: saved.voucherNo }))
     } catch (error) {
       setReviewing(false)
       toast.error(errorText(t, error))
@@ -263,7 +271,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
         {/* Summary - guideline 8.12: allocation, resulting advance and both balance effects before saving */}
         <Panel className="xl:sticky xl:top-20">
           <PanelHeader title={t('money.summary.title')} description={USE_BACKEND
-            ? (kind === 'farmer' ? t('money.voucherOnSave') : undefined)
+            ? t('money.voucherOnSave')
             : t('money.voucher', { no: kind === 'farmer' ? nextVoucher.farmerPayment : nextVoucher.clientReceipt })} />
           <dl className="divide-y divide-line text-sm">
             <Block>

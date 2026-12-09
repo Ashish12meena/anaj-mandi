@@ -317,6 +317,30 @@ for purchases; "other party" lines are kept on the sale and move no money. Lock 
 the stock balance, the SALE sequence, then the payment and expense sequences and the client's
 receipts.
 
+**Farmer payments and client receipts** (8-9 Dec 2026, PRD 12.2-12.3, 14.6, 20.3; any member records,
+owners cancel). One workflow in opposite directions, both stored in `payments` (kind
+`FARMER_PAYMENT` or `CLIENT_RECEIPT`, journal source `PAYMENT`) with `payment_allocations` to a
+purchase, a sale or an opening balance entry. `FarmerPaymentService` / `ClientReceiptService` record
+and cancel; `FarmerPaymentQueryService` / `ClientReceiptQueryService` read; `FarmerBills` /
+`ClientBills` find a party's open bills (the opening balance first, then confirmed bills by date).
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/farmer-payments`, `GET /api/v1/client-receipts` | Filters `from`, `to`, `farmerId` / `clientId`, `q` (party name or voucher), `accountId`, `mode`, `status`; paged, with the total amount of the rows found. An unknown party or account gives an empty page |
+| `GET .../open-bills?farmerId` / `?clientId` | Bills still owed, oldest first; every party's when none is given |
+| `GET .../{id}` | One voucher with its allocations (`ACTIVE` or `RELEASED`), what they settle (`applied`) and the rest (`advance`) |
+| `POST ...` `{farmerId/clientId, paymentDate/receiptDate, amount, moneyAccountId, mode, reference, notes, allocations}` | Date not after today and not locked; an active party and money account. `allocations` null: the oldest dues first; given: those bills (`BILL_NOT_OPEN`, `ALLOCATION_MORE_THAN_DUE`, `ALLOCATION_MORE_THAN_PAYMENT`). Numbers it (`PAY` / `RCT`), posts, saves the allocations and refreshes each bill's payment status |
+| `POST .../{id}/cancel` `{reason}` | Owner only, reason required, not in the locked period (`PAYMENT_CANCELLED` / `RECEIPT_CANCELLED` when done already). Reverses the entry, releases the allocations, refreshes the bills |
+| `GET /api/v1/farmers/{id}/statement`, `GET /api/v1/clients/{id}/statement` | The party's ledger lines, oldest first, each with its source (purchase or sale, payment, opening balance), reference and change; and the balance |
+
+Posting: a farmer payment is Dr Farmer payable (with the party) / Cr the money account; a client
+receipt is Dr the money account / Cr Client receivable (with the party). A statement's change is
+credit − debit for a farmer (+ the firm owes more) and debit − credit for a client (+ the client owes
+more). What a voucher does not apply is an advance: confirming the party's next purchase or sale
+applies it, and cancelling a bill releases what was applied to it. Lock order: the party row, its
+opening dues, its unpaid bills, then the sequences; cancel locks the voucher, then the bills it
+settled. Record and cancel take `X-Idempotency-Key`.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 

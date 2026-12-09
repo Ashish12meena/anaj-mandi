@@ -2372,6 +2372,154 @@ class SignInAndFirmSetupIT {
         assertThat(code(owner.post("/api/v1/sales/" + sale + "/cancel", body("reason", "Again")))).isEqualTo("SALE_NOT_CONFIRMED");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void clientReceiptsSettleTheOldestDuesFirstAndTheRestIsAnAdvance() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Receipt Money Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        owner.post("/api/v1/firm-users", body("name", "Staff", "mobile", staffMobile, "role", "STAFF"));
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+
+        // No charges: 5,000 kg in the godown at Rs 20 a kg, sold at 2000 a quintal
+        String mandi = defaultMandi(owner);
+        Long firmMandiId = jdbc.queryForObject("SELECT id FROM firm_mandis WHERE firm_id = ? AND is_default", Long.class, firmId);
+        String crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE public_id = ?::uuid", Long.class, crop);
+        String godown = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+        String cash = data(owner.get("/api/v1/money-accounts"), ".accounts[0].id");
+        for (String table : List.of("charge_rules", "weight_deduction_rules", "rounding_rules", "mandi_crop_defaults")) {
+            jdbc.update("UPDATE " + table + " SET is_active = false WHERE firm_id = ?", firmId);
+        }
+        jdbc.update("INSERT INTO mandi_crop_defaults (firm_id, firm_mandi_id, crop_id, bag_weight_kg, effective_from) VALUES (?, ?, ?, 50, ?::date)",
+                firmId, firmMandiId, cropId, today);
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Baldev Singh")), ".id");
+        confirmedPurchase(owner, today, mandi, farmer, crop, godown, 100, "100000");
+
+        // The client owed 10000 from the paper books, then bought twice: 10000 and 20000
+        String client = data(owner.post("/api/v1/clients", body("name", "Bharat Rice Mill", "villageCity", "Samrala")), ".id");
+        owner.post("/api/v1/opening-balances", body("type", "MONEY_ACCOUNT", "moneyAccountId", cash, "amount", "50000"));
+        String opening = data(owner.post("/api/v1/opening-balances", body("type", "CLIENT", "partyId", client, "amount", "10000",
+                "notes", "Rice, October")), ".id");
+        String first = confirmedSale(staff, today, mandi, client, crop, godown, "500", "10000");
+        String second = confirmedSale(staff, today, mandi, client, crop, godown, "1000", "20000");
+        assertThat((String) data(owner.get("/api/v1/clients/" + client), ".balance")).isEqualTo("40000.00");
+
+        // What a receipt can settle: the opening balance first, then the sales by date
+        String receipts = "/api/v1/client-receipts";
+        MockHttpServletResponse open = staff.get(receipts + "/open-bills?clientId=" + client);
+        assertThat((List<String>) data(open, ".bills[*].id")).containsExactly(opening, first, second);
+        assertThat((List<String>) data(open, ".bills[*].kind")).containsExactly("OPENING_BALANCE", "SALE", "SALE");
+        assertThat((List<String>) data(open, ".bills[*].outstanding")).containsExactly("10000.00", "10000.00", "20000.00");
+        assertThat((String) data(open, ".bills[1].client.name")).isEqualTo("Bharat Rice Mill");
+
+        // What the form checks
+        String receipt = """
+                {"clientId":"%s","receiptDate":"%s","amount":"%s","moneyAccountId":"%s","mode":"CASH"%s}""";
+        MockHttpServletResponse invalid = staff.post(receipts, receipt.formatted(client, plusDays(today, 1), "0.001", cash, ""));
+        assertThat(code(invalid)).isEqualTo("VALIDATION_FAILED");
+        assertThat((List<String>) JsonPath.read(invalid.getContentAsString(), "$.errors[*].field")).containsExactly("receiptDate", "amount");
+        assertThat(code(staff.post(receipts, receipt.formatted(client, today, "20000", cash,
+                ",\"allocations\":[{\"billId\":\"" + first + "\",\"amount\":\"10000.01\"}]"))))
+                .isEqualTo("ALLOCATION_MORE_THAN_DUE");
+        assertThat(code(staff.post(receipts, receipt.formatted(farmer, today, "100", cash, "")))).isEqualTo("PARTY_NOT_FOUND");
+        assertThat(count("SELECT count(*) FROM payments WHERE firm_id = ? AND kind = 'client_receipt'", firmId)).isZero();
+
+        // Staff receives 15000 and leaves the bills to the app: the opening balance, then 5000 of the first sale
+        MockHttpServletResponse received = staff.post(receipts, receipt.formatted(client, today, "15000", cash, ""), "rct-tap-1");
+        assertThat(received.getStatus()).isEqualTo(201);
+        assertThat(staff.post(receipts, receipt.formatted(client, today, "15000", cash, ""), "rct-tap-1").getHeader("Idempotent-Replayed"))
+                .isEqualTo("true");
+        String firstReceipt = data(received, ".id");
+        assertThat((String) data(received, ".voucherNo")).startsWith("RCT/").endsWith("/0001");
+        assertThat((String) data(received, ".client.name")).isEqualTo("Bharat Rice Mill");
+        assertThat((List<String>) data(received, ".allocations[*].billId")).containsExactly(opening, first);
+        assertThat((List<String>) data(received, ".allocations[*].billKind")).containsExactly("OPENING_BALANCE", "SALE");
+        assertThat((List<String>) data(received, ".allocations[*].amount")).containsExactly("10000.00", "5000.00");
+        assertThat((String) data(received, ".advance")).isEqualTo("0.00");
+        assertThat((String) data(owner.get("/api/v1/clients/" + client), ".balance")).isEqualTo("25000.00");
+        assertThat((String) data(owner.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("65000.00");
+        assertThat((String) data(owner.get("/api/v1/sales/" + first), ".paymentStatus")).isEqualTo("PARTIALLY_PAID");
+        assertThat((String) data(owner.get("/api/v1/sales/" + first), ".outstanding")).isEqualTo("5000.00");
+        assertThat((List<String>) data(owner.get("/api/v1/sales/" + first), ".receipts[*].voucherNo")).hasSize(1);
+
+        // The owner receives 30000 against the second sale only: it is paid, and 10000 is an advance
+        MockHttpServletResponse chosen = owner.post(receipts, """
+                {"clientId":"%s","receiptDate":"%s","amount":"30000","moneyAccountId":"%s","mode":"NEFT_RTGS","reference":"UTR 123",
+                 "allocations":[{"billId":"%s","amount":"20000"}]}""".formatted(client, today, cash, second));
+        assertThat(chosen.getStatus()).isEqualTo(201);
+        String secondReceipt = data(chosen, ".id");
+        assertThat((String) data(chosen, ".voucherNo")).endsWith("/0002");
+        assertThat((String) data(chosen, ".advance")).isEqualTo("10000.00");
+        assertThat((String) data(owner.get("/api/v1/sales/" + second), ".paymentStatus")).isEqualTo("PAID");
+        assertThat((String) data(owner.get("/api/v1/clients/" + client), ".balance")).isEqualTo("-5000.00");
+        assertThat((List<String>) data(staff.get(receipts + "/open-bills?clientId=" + client), ".bills[*].id")).containsExactly(first);
+
+        // The register: newest first, filters, the total of what matches
+        MockHttpServletResponse register = staff.get(receipts + "?clientId=" + client);
+        assertThat((Integer) data(register, ".total")).isEqualTo(2);
+        assertThat((List<String>) data(register, ".items[*].id")).containsExactly(secondReceipt, firstReceipt);
+        assertThat((String) data(register, ".totalAmount")).isEqualTo("45000.00");
+        assertThat((Integer) data(staff.get(receipts + "?q=bharat&mode=NEFT_RTGS"), ".total")).isEqualTo(1);
+        assertThat((Integer) data(staff.get("/api/v1/farmer-payments"), ".total")).isZero();
+
+        // The next sale takes the advance by itself
+        String third = confirmedSale(staff, today, mandi, client, crop, godown, "500", "10000");
+        assertThat((String) data(owner.get("/api/v1/sales/" + third), ".paymentStatus")).isEqualTo("PAID");
+        assertThat((String) data(owner.get("/api/v1/clients/" + client), ".balance")).isEqualTo("5000.00");
+        assertThat((String) data(staff.get(receipts + "/" + secondReceipt), ".advance")).isEqualTo("0.00");
+
+        // The client's ledger: every entry that changed the balance
+        MockHttpServletResponse statement = staff.get("/api/v1/clients/" + client + "/statement");
+        assertThat((List<String>) data(statement, ".entries[*].source")).containsExactly(
+                "OPENING_BALANCE_ENTRY", "SALE", "SALE", "PAYMENT", "PAYMENT", "SALE");
+        assertThat((List<String>) data(statement, ".entries[*].change")).containsExactly(
+                "10000.00", "10000.00", "20000.00", "-15000.00", "-30000.00", "10000.00");
+        assertThat((String) data(statement, ".entries[0].ref")).isEqualTo("Rice, October");
+        assertThat((String) data(statement, ".entries[3].sourceId")).isEqualTo(firstReceipt);
+        assertThat((String) data(statement, ".balance")).isEqualTo("5000.00");
+
+        // Cancelling: owner only, with a reason; the bills it settled are owed again and the money is out
+        String cancel = receipts + "/" + secondReceipt + "/cancel";
+        assertThat(code(staff.post(cancel, body("reason", "Cheque bounced")))).isEqualTo("OWNER_ONLY");
+        MockHttpServletResponse cancelled = owner.post(cancel, body("reason", "Cheque bounced"));
+        assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
+        assertThat((List<String>) data(cancelled, ".allocations[*].status")).containsExactly("RELEASED", "RELEASED");
+        assertThat((String) data(owner.get("/api/v1/sales/" + second), ".paymentStatus")).isEqualTo("UNPAID");
+        assertThat((String) data(owner.get("/api/v1/sales/" + third), ".paymentStatus")).isEqualTo("UNPAID");
+        assertThat((String) data(owner.get("/api/v1/clients/" + client), ".balance")).isEqualTo("35000.00");
+        assertThat((String) data(owner.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("65000.00");
+        assertThat(code(owner.post(cancel, body("reason", "Again")))).isEqualTo("RECEIPT_CANCELLED");
+        assertThat(code(staff.get(receipts + "/" + UUID.randomUUID()))).isEqualTo("RECEIPT_NOT_FOUND");
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'receipt'", firmId)).isEqualTo(3);
+
+        // Cancelling a sale frees what was received on it: that part of the receipt is an advance again
+        owner.post("/api/v1/sales/" + first + "/cancel", body("reason", "Mill returned it"));
+        assertThat((String) data(staff.get(receipts + "/" + firstReceipt), ".advance")).isEqualTo("5000.00");
+
+        // A locked date: nothing received or cancelled on or before it
+        putJson(owner, "/api/v1/lock", body("lockDate", today));
+        assertThat(code(staff.post(receipts, receipt.formatted(client, today, "100", cash, "")))).isEqualTo("DATE_LOCKED");
+        assertThat(code(owner.post(receipts + "/" + firstReceipt + "/cancel", body("reason", "Late")))).isEqualTo("DATE_LOCKED");
+    }
+
+    /** A sale of {@code kg} at 2000 a quintal, confirmed (the firm's rules have no sale charges). */
+    private String confirmedSale(Browser browser, String date, String mandi, String client, String crop, String godown,
+                                 String kg, String netReceivable) throws Exception {
+        String id = data(browser.post("/api/v1/sales", """
+                {"saleDate":"%s","clientId":"%s","cropId":"%s","godownId":"%s","mandiId":"%s","quantityKg":"%s",
+                 "rate":"2000","rateUnit":"PER_QUINTAL"}""".formatted(date, client, crop, godown, mandi, kg)), ".id");
+        MockHttpServletResponse confirmed = browser.post("/api/v1/sales/" + id + "/confirm", body("expectedNetReceivable", netReceivable));
+        assertThat(confirmed.getStatus()).isEqualTo(200);
+        return id;
+    }
+
     /** A purchase of {@code bags} 50 kg bags at 2000 a quintal, confirmed (the firm's rules have no charges). */
     private String confirmedPurchase(Browser browser, String date, String mandi, String farmer, String crop, String godown,
                                      int bags, String netPayable) throws Exception {

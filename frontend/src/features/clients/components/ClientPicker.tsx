@@ -6,7 +6,8 @@ import { addClient, useClients as useSampleClients } from '@/mocks/clientStore'
 import { emptyParty } from '@/features/parties/parties'
 import { clientsApi, useClients } from '../clients'
 import { PartyPicker } from '@/features/parties/PartyPicker'
-import { OPENING_REF, partyMoney } from '@/features/payments/partyMoney'
+import { OPENING_REF } from '@/features/payments/partyMoney'
+import { usePartyBills } from '@/features/payments/partyMoneyData'
 import { AddPartyDialog } from '@/features/parties/AddPartyDialog'
 
 /** Searchable client / mill selector with "Add new client" (guideline 5.3). Deactivated clients are not offered (PRD 7.5). */
@@ -27,10 +28,18 @@ export const ClientPicker = forwardRef<HTMLButtonElement, {
   const create = USE_BACKEND
     ? (input: { name: string; village: string; mobile: string }) => clientsApi.create(firm.id, { ...emptyParty, ...input })
     : addClient
-  // Open client bills come from the sample data only, until client receipts reach the server.
-  const openBills = useMemo(() => (dueFirst && !USE_BACKEND ? (id: string) => partyMoney.client.openBills(id)
-    .map((b) => ({ id: b.id, date: b.date, outstanding: b.outstanding, ref: b.ref === OPENING_REF ? t('openingBalances.item') : b.ref })) : undefined),
-  [dueFirst, t])
+  // Receipt screens: clients with unpaid bills first, and a search by sale number.
+  const { bills } = usePartyBills('client', undefined, Boolean(dueFirst))
+  const openBills = useMemo(() => {
+    if (!dueFirst) return undefined
+    const byClient = new Map<string, { id: string; date: string; outstanding: typeof bills[number]['outstanding']; ref: string }[]>()
+    for (const b of bills) {
+      const list = byClient.get(b.party.id) ?? []
+      list.push({ id: b.id, date: b.date, outstanding: b.outstanding, ref: b.ref === OPENING_REF ? t('openingBalances.item') : b.ref })
+      byClient.set(b.party.id, list)
+    }
+    return (id: string) => byClient.get(id) ?? []
+  }, [dueFirst, bills, t])
   return (
     <PartyPicker
       ref={ref}

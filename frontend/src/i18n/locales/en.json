@@ -213,7 +213,8 @@
     "invalidNumber": "Enter a number, e.g. 100 or 49.5.",
     "filters": "Filters",
     "hideFilters": "Hide filters",
-    "viewCalculation": "See calculation"
+    "viewCalculation": "See calculation",
+    "saving": "Saving…"
   },
   "status": {
     "document": {
@@ -695,7 +696,8 @@
       "purchase": "Purchase",
       "payment": "Payment",
       "deduction": "Additional deduction",
-      "opening": "Opening balance"
+      "opening": "Opening balance",
+      "cancelled": "{{kind}} cancelled"
     },
     "noEntries": "No entries in this period.",
     "paymentColumns": {
@@ -988,7 +990,8 @@
     "kinds": {
       "sale": "Sale",
       "receipt": "Receipt",
-      "opening": "Opening balance"
+      "opening": "Opening balance",
+      "cancelled": "{{kind}} cancelled"
     },
     "receiptColumns": {
       "voucher": "Voucher",
@@ -1167,7 +1170,9 @@
     "fixErrors": "Fix the highlighted fields.",
     "noMoneyMoved": "Nothing is sent from or to a bank: this is your record of what was paid.",
     "advanceNote": "Advance",
-    "shownTotal": "Total of the rows shown"
+    "shownTotal": "Total of the rows shown",
+    "dateFuture": "The date cannot be after today.",
+    "voucherOnSave": "The voucher number is given when you save."
   },
   "farmerPayments": {
     "title": "Farmer Payments",
@@ -1204,9 +1209,14 @@
     },
     "confirm": "Save Payment",
     "confirmTitle": "Save this farmer payment?",
-    "saved": "Design preview: payment not saved.",
+    "saved": "Payment {{no}} saved.",
     "moneyDirection": "Money goes out of",
-    "detailsTitle": "Payment details"
+    "detailsTitle": "Payment details",
+    "previewSaved": "Design preview: payment not saved.",
+    "cancelAction": "Cancel payment",
+    "cancelTitle": "Cancel payment {{no}}?",
+    "cancelBody": "The payment of {{amount}} to {{name}} stays visible as Cancelled. The firm owes {{name}} that amount again, the money goes back into the account, and the bills it settled are open again. This cannot be undone.",
+    "cancelled": "Payment {{no}} cancelled."
   },
   "clientReceipts": {
     "title": "Client Receipts",
@@ -1243,9 +1253,14 @@
     },
     "confirm": "Save Receipt",
     "confirmTitle": "Save this client receipt?",
-    "saved": "Design preview: receipt not saved.",
+    "saved": "Receipt {{no}} saved.",
     "moneyDirection": "Money comes into",
-    "detailsTitle": "Receipt details"
+    "detailsTitle": "Receipt details",
+    "previewSaved": "Design preview: receipt not saved.",
+    "cancelAction": "Cancel receipt",
+    "cancelTitle": "Cancel receipt {{no}}?",
+    "cancelBody": "The receipt of {{amount}} from {{name}} stays visible as Cancelled. {{name}} owes that amount again, the money comes out of the account, and the sales it settled are open again. This cannot be undone.",
+    "cancelled": "Receipt {{no}} cancelled."
   },
   "expenses": {
     "title": "Expenses",
@@ -1839,7 +1854,8 @@
       "save": "Save",
       "saved": "Saved."
     },
-    "stopTooLate": "The rule already ends on {{date}}. Choose that date or an earlier one."
+    "stopTooLate": "The rule already ends on {{date}}. Choose that date or an earlier one.",
+    "loadFailed": "Could not load this. Check the connection and try again."
   },
   "crops": {
     "title": "Crops",
@@ -2790,7 +2806,14 @@
     "SALE_NOT_DRAFT": "This sale is already confirmed or cancelled, so it can no longer be changed.",
     "SALE_NOT_CONFIRMED": "Only a confirmed sale can do this.",
     "SALE_TOTAL_CHANGED": "The charges or the stock cost changed while you were entering this sale, so the net receivable is now different. Check the new figures and confirm again.",
-    "SALE_NET_RECEIVABLE_NEGATIVE": "The deductions are more than the sale amount. Check the charges."
+    "SALE_NET_RECEIVABLE_NEGATIVE": "The deductions are more than the sale amount. Check the charges.",
+    "PAYMENT_NOT_FOUND": "Payment not found. It may belong to another firm.",
+    "PAYMENT_CANCELLED": "This payment is already cancelled.",
+    "RECEIPT_NOT_FOUND": "Receipt not found. It may belong to another firm.",
+    "RECEIPT_CANCELLED": "This receipt is already cancelled.",
+    "BILL_NOT_OPEN": "This bill cannot take this amount: it belongs to someone else, is cancelled, or is already settled.",
+    "ALLOCATION_MORE_THAN_DUE": "This is more than is still due on the bill. Someone may have just settled it: open the form again.",
+    "ALLOCATION_MORE_THAN_PAYMENT": "The amounts applied to bills add up to more than the amount entered."
   },
   "parties": {
     "form": {

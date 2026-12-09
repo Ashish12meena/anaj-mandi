@@ -22,6 +22,7 @@ import com.mandi.application.port.out.SaleSearchCriteria;
 import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.enums.AllocationStatus;
 import com.mandi.domain.enums.DocumentStatus;
+import com.mandi.domain.enums.PaymentStatus;
 import com.mandi.infrastructure.persistence.jpa.SaleCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.SaleQueryRepository;
 
@@ -87,5 +88,25 @@ class SaleRepositoryAdapter implements SaleRepositoryPort {
     @Override
     public int releaseAllocations(long firmId, long saleId, long userId, Instant at) {
         return sales.releaseAllocations(firmId, saleId, userId, at, AllocationStatus.ACTIVE, AllocationStatus.RELEASED);
+    }
+
+    @Override
+    public List<Sale> findUnpaid(long firmId, Long clientId) {
+        return queries.findUnpaid(firmId, clientId, DocumentStatus.CONFIRMED, PaymentStatus.PAID);
+    }
+
+    @Override
+    public List<Sale> lockUnpaid(long firmId, long clientId) {
+        return queries.lockUnpaid(firmId, clientId, DocumentStatus.CONFIRMED, PaymentStatus.PAID);
+    }
+
+    @Override
+    public List<Sale> findAllById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.findAllById(firmId, ids);
+    }
+
+    @Override
+    public List<Sale> lockAllById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.lockAllById(firmId, ids);
     }
 }

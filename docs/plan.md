@@ -274,16 +274,25 @@ owes, records charges the firm pays, and applies any advance the client has
 paid. Cost of goods and margin show on the sale page, never on the client's
 bill. Owners cancel a confirmed sale with a reason: the stock comes back at
 the same cost and everything else is reversed. The screen and the server
-calculate from the same test cases (`calc-test-cases/sale`). Client receipts
-are next: until then client balances only grow, and the receipt screens
-keep their sample data.
+calculate from the same test cases (`calc-test-cases/sale`).
+
+**Built (9 Dec 2026):** client receipts, connected to the Client Receipts
+register, Record Receipt, the client page (ledger, sales and receipts) and
+the client picker. Money from a client or mill is recorded into cash or a
+bank and settles the client's oldest dues first (the opening balance, then
+sales by date), or the sales the user chose; what is left over is a client
+advance, which the client's next sale takes when it is confirmed. Receipts
+are listed and cancelled (owner, with a reason): the client owes the amount
+again, the money leaves the account and the sales it settled are open again.
+Cancelling a sale turns the receipts applied to it into an advance. Each
+client has open bills and a ledger statement.
 
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
 Then lock date ✓ and opening balances ✓ (7 Dec 2026).
-Then purchases ✓ and farmer payments ✓ (8 Dec 2026), then sales ✓ (9 Dec
-2026). Next: client receipts.
+Then purchases ✓ and farmer payments ✓ (8 Dec 2026), then sales ✓ and
+client receipts ✓ (9 Dec 2026). Next: to be agreed with the owner.
 
 **Next for this area**
 

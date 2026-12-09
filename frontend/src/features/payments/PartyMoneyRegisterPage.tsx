@@ -23,6 +23,7 @@ import { useMoneyAccounts } from '@/features/cash-bank/moneyAccounts'
 import { OPENING_REF, partyMoney, type PartyKind } from './partyMoney'
 import { usePartyMoneyRecords, type MoneyRow } from './partyMoneyData'
 import { farmerPaymentsApi } from './farmerPayments'
+import { clientReceiptsApi } from './clientReceipts'
 import { BillsAwaitingPayment } from './BillsAwaitingPayment'
 
 const MODES = ['cash', 'upi', 'neft_rtgs', 'cheque', 'other'] as const
@@ -31,8 +32,8 @@ const PAGE_SIZE = 50
 
 /**
  * Farmer payments (guideline 8.12) and client receipts (8.13) registers: every voucher with the
- * bills it settled; a payment not applied to a bill is shown as an advance. Farmer payments are
- * filtered and paged on the server; an owner cancels one with a reason (PRD 20.3).
+ * bills it settled; a payment not applied to a bill is shown as an advance. Both are filtered and
+ * paged on the server; an owner cancels one with a reason (PRD 20.3).
  */
 export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
   const { t } = useTranslation()
@@ -57,14 +58,14 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
   const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE))
   const anyFilter = FILTER_KEYS.some((k) => f[k])
   const ns = cfg.ns
-  const canCancel = kind === 'farmer' && role === 'owner'
+  const canCancel = role === 'owner'
   const [cancelling, setCancelling] = useState<MoneyRow | null>(null)
   const [cancelKey, setCancelKey] = useState(newActionKey)
   const billLabel = (ref: string) => (ref === OPENING_REF ? t('openingBalances.item') : ref)
 
   /** The dialog shows a refusal itself and stays open. */
   async function cancel(row: MoneyRow, reason: string) {
-    await farmerPaymentsApi.cancel(firm.id, row.id, reason, cancelKey)
+    await (kind === 'farmer' ? farmerPaymentsApi : clientReceiptsApi).cancel(firm.id, row.id, reason, cancelKey)
     toast.success(t(`${ns}.cancelled`, { no: row.voucherNo }))
   }
 
