@@ -135,7 +135,7 @@ for (const e of events) {
   } else {
     const s = e.row
     const b = bal(s.godownId, s.cropId)
-    const preview = previewSale({ quantityKg: s.quantityKg, rate: s.rate, rateUnit: 'per_quintal', bagCount: s.bagCount, stock: { availableKg: b.kg, avgCostPerKg: avgOf(b) } }, saleSettings)
+    const preview = previewSale({ quantityKg: s.quantityKg, rate: s.rate, rateUnit: 'per_quintal', bagCount: s.bagCount, stock: { availableKg: b.kg, avgCostPerKg: avgOf(b), valueRs: b.value } }, saleSettings)
     saleResults.set(s.id, preview)
     const kg = new Decimal(s.quantityKg)
     move(s.date, 'sale_dispatch', s.godownId, s.cropId, kg.neg(), preview.costOfGoods!.neg(), s.saleNo!, `/sales/${s.id}`)
@@ -150,7 +150,7 @@ export const stockBalances: StockBalance[] = [...balances.entries()]
 
 export function stockOf(godownId: string, cropId: string) {
   const b = bal(godownId, cropId)
-  return { availableKg: b.kg, avgCostPerKg: avgOf(b), value: b.value }
+  return { availableKg: b.kg, avgCostPerKg: avgOf(b), value: b.value, valueRs: b.value }
 }
 
 // ------------------------------------------------------------------ sales (calculated)

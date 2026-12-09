@@ -17,6 +17,7 @@ import com.mandi.domain.entity.stock.StockBalance;
 import com.mandi.domain.entity.stock.StockMovement;
 import com.mandi.domain.enums.MovementType;
 import com.mandi.domain.enums.StockSourceType;
+import com.mandi.domain.policy.StockValuation;
 
 /**
  * The only way into {@code stock_movements} and {@code stock_balances} (docs/architecture.md 3.4).
@@ -72,6 +73,67 @@ public class StockLedger {
         movement.setBagCount(bagCount);
         movement.setCostPerKg(costPerKg);
         movement.setTotalCost(totalCost.setScale(2, RoundingMode.UNNECESSARY));
+        movement.setSourceType(sourceType);
+        movement.setSourceId(sourceId);
+        movement.setCreatedBy(userId);
+        movement = stock.saveMovement(movement);
+        apply(balance, movement);
+        return movement;
+    }
+
+    /** What a godown holds of a crop: quantity, value and average cost per kg (zero when nothing). */
+    public record Holding(BigDecimal quantityKg, BigDecimal totalValue, BigDecimal avgCostPerKg) {
+
+        static Holding of(StockBalance b) {
+            return new Holding(b.getQuantityKg(), b.getTotalValue(), b.getAvgCostPerKg());
+        }
+
+        static final Holding NONE = new Holding(BigDecimal.ZERO.setScale(3), BigDecimal.ZERO.setScale(2), BigDecimal.ZERO);
+    }
+
+    /** The holding as it is now, not locked: for showing (the sale screen), never for deciding. */
+    public Holding holding(long firmId, long godownId, long cropId) {
+        return stock.findBalance(firmId, godownId, cropId).map(Holding::of).orElse(Holding.NONE);
+    }
+
+    /**
+     * The holding, locked until the transaction ends: a sale is checked and costed against it, and no
+     * other movement of this godown + crop can change it before the sale's own movement goes out.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Holding lockHolding(long firmId, long godownId, long cropId) {
+        return Holding.of(stock.lockBalance(firmId, godownId, cropId));
+    }
+
+    /**
+     * Stock going out (sale dispatch, transfer out) at the current average cost, valued by
+     * {@link StockValuation}: taking out all that is left takes all of its value. Refused with
+     * STOCK_NOT_ENOUGH when the godown holds less (PRD 11.6). The movement is stored negative.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StockMovement stockOut(long firmId, long godownId, long cropId, LocalDate date, MovementType type,
+                                  BigDecimal quantityKg, Integer bagCount, StockSourceType sourceType, long sourceId,
+                                  Long userId) {
+        Objects.requireNonNull(date, "date");
+        if (quantityKg == null || quantityKg.signum() <= 0) {
+            throw new IllegalArgumentException("Stock out needs a quantity above zero");
+        }
+        StockBalance balance = stock.lockBalance(firmId, godownId, cropId);
+        if (balance.getQuantityKg().compareTo(quantityKg) < 0) {
+            throw ApiException.of(MandiErrorCode.STOCK_NOT_ENOUGH);
+        }
+        BigDecimal value = StockValuation.outValue(quantityKg, balance.getQuantityKg(), balance.getTotalValue(),
+                balance.getAvgCostPerKg());
+        StockMovement movement = new StockMovement();
+        movement.setFirmId(firmId);
+        movement.setGodownId(godownId);
+        movement.setCropId(cropId);
+        movement.setMovementDate(date);
+        movement.setMovementType(type);
+        movement.setQuantityKg(quantityKg.negate());
+        movement.setBagCount(bagCount == null ? null : -bagCount);
+        movement.setCostPerKg(balance.getAvgCostPerKg());
+        movement.setTotalCost(value.negate());
         movement.setSourceType(sourceType);
         movement.setSourceId(sourceId);
         movement.setCreatedBy(userId);

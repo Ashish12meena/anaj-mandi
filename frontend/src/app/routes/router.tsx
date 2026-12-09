@@ -96,6 +96,7 @@ export const router = createBrowserRouter([
       { path: '/sales', element: <SalesPage /> },
       { path: '/sales/new', element: <NewSalePage /> },
       { path: '/sales/:id', element: <SaleDetailPage /> },
+      { path: '/sales/:id/edit', element: <NewSalePage /> },
       { path: '/clients', element: <ClientsPage /> },
       { path: '/clients/:id', element: <ClientDetailPage /> },
       { path: '/stock', element: <StockPage /> },

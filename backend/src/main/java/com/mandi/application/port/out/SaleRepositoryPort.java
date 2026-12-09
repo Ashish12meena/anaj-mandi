@@ -1,0 +1,37 @@
+package com.mandi.application.port.out;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.mandi.domain.entity.sales.Sale;
+
+/** Sales and their charge lines (sql/v1/08_sales.sql), and the client receipts that settle them. */
+public interface SaleRepositoryPort {
+
+    /** Saves the sale with its charge lines and flushes, so a database rule fails here. */
+    Sale save(Sale sale);
+
+    void delete(Sale sale);
+
+    Optional<Sale> find(long firmId, UUID publicId);
+
+    /** The sale, locked until the transaction ends: confirm, cancel and draft edits take turns. */
+    Optional<Sale> findForUpdate(long firmId, UUID publicId);
+
+    /** One page of the firm's sales, newest first. */
+    SalePage search(long firmId, SaleSearchCriteria criteria);
+
+    /** Amount settled by active receipt allocations, per sale (missing = nothing received). */
+    Map<Long, BigDecimal> paidAmounts(long firmId, Collection<Long> saleIds);
+
+    /** The receipts applied to this sale (active and released), oldest first. */
+    List<AllocationView> findAllocations(long firmId, long saleId);
+
+    /** Cancelling the sale: what was applied to it goes back to the receipts as client advance (PRD 20.3). */
+    int releaseAllocations(long firmId, long saleId, long userId, Instant at);
+}

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Ban, MoreHorizontal, Pencil, Plus, Printer, Search, Truck } from 'lucide-react'
+import { Ban, MoreHorizontal, Pencil, Plus, Printer, Search, Trash2, Truck } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
@@ -12,16 +13,19 @@ import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { DocumentStatusBadge, PaymentStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
+import { Dialog } from '@/components/ui/dialog'
 import { useFirm } from '@/app/providers/FirmProvider'
+import { USE_BACKEND } from '@/app/config'
 import { pickName } from '@/i18n'
 import { formatDate, formatQtl, formatRate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops, currentUser, godowns } from '@/mocks/data'
-import { sales, type Sale } from '@/mocks/stock'
-import { useClients } from '@/mocks/clientStore'
+import { errorText } from '@/services/api/errorText'
+import { newActionKey } from '@/services/api/client'
+import { useCrops } from '@/features/settings/crops'
+import { useGodowns } from '@/features/stock/godowns'
 import { CancelSaleDialog } from './components/CancelSaleDialog'
+import { salesApi, useSales, type SaleFilters, type SaleRecord } from './sales'
 
-const PAGE_SIZE = 8
 const FILTER_KEYS = ['from', 'to', 'q', 'crop', 'godown', 'status', 'payment'] as const
 
 /**
@@ -30,37 +34,51 @@ const FILTER_KEYS = ['from', 'to', 'q', 'crop', 'godown', 'status', 'payment'] a
  */
 export function SalesPage() {
   const { t, i18n } = useTranslation()
-  const { firm } = useFirm()
-  const clients = useClients()
+  const { firm, role } = useFirm()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
-  const [cancelling, setCancelling] = useState<Sale | null>(null)
+  const [cancelling, setCancelling] = useState<SaleRecord | null>(null)
+  const [deleting, setDeleting] = useState<SaleRecord | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [cancelKey, setCancelKey] = useState(newActionKey)   // renewed each time the dialog opens
+  const crops = useCrops(firm.id).data?.crops ?? []
+  const godowns = useGodowns(firm.id).data?.godowns ?? []
 
-  const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])) as Record<(typeof FILTER_KEYS)[number], string>
-  const page = Math.max(1, Number(params.get('page') ?? 1))
+  const f = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])) as SaleFilters
+  const page = Math.max(1, Math.floor(Number(params.get('page') ?? 1)) || 1)
+  const list = useSales(firm.id, f, page)
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value); else next.delete(key)
     next.delete('page')
     setParams(next, { replace: true })
   }
-  const clientName = (id: string) => clients.find((c) => c.id === id)?.name ?? ''
 
-  const query = params.toString()
-  const filtered = useMemo(() => {
-    const q = f.q.trim().toLowerCase()
-    const name = (id: string) => clients.find((c) => c.id === id)?.name.toLowerCase() ?? ''
-    return sales.filter((s) => (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to)
-      && (!f.crop || s.cropId === f.crop) && (!f.godown || s.godownId === f.godown)
-      && (!f.status || s.status === f.status) && (!f.payment || (s.status === 'confirmed' && s.paymentStatus === f.payment))
-      && (!q || name(s.clientId).includes(q) || (s.saleNo ?? '').toLowerCase().includes(q)))
-  }, [query, clients]) // eslint-disable-line react-hooks/exhaustive-deps -- f is derived from query
-
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
-  const rows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const rows = list.data?.items ?? []
+  const total = list.data?.total ?? 0
+  const pages = Math.max(1, Math.ceil(total / (list.data?.size ?? 1)))
   const anyFilter = FILTER_KEYS.some((k) => f[k])
-  const isOwner = currentUser.role === 'owner'
-  const locked = (s: Sale) => Boolean(firm.lockDate && s.date <= firm.lockDate)
+  const isOwner = role === 'owner'
+  const locked = (s: SaleRecord) => Boolean(firm.lockDate && s.date <= firm.lockDate)
+
+  const remove = async (s: SaleRecord) => {
+    if (!USE_BACKEND) { setDeleting(null); toast(t('common.notSaved')); return }
+    setRemoving(true)
+    try {
+      await salesApi.remove(firm.id, s.id)
+      setDeleting(null)
+      toast.success(t('saleDetail.deleted'))
+    } catch (error) {
+      toast.error(errorText(t, error))
+    } finally {
+      setRemoving(false)
+    }
+  }
+
+  const cancel = async (reason: string) => {
+    await salesApi.cancel(firm.id, cancelling!.id, reason, cancelKey)
+    toast.success(t('saleDetail.cancelled'))
+  }
   const goPage = (n: number) => { const next = new URLSearchParams(params); next.set('page', String(n)); setParams(next, { replace: true }) }
 
   return (
@@ -92,7 +110,7 @@ export function SalesPage() {
           <Field label={t('sales.filters.godown')}>
             <Select value={f.godown} onChange={(e) => set('godown', e.target.value)} className="h-9">
               <option value="">{t('common.all')}</option>
-              {godowns.map((g) => <option key={g.id} value={g.id}>{g.name_en}</option>)}
+              {godowns.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </Select>
           </Field>
           <Field label={t('sales.filters.status')}>
@@ -109,7 +127,12 @@ export function SalesPage() {
           </Field>
         </FilterPanel>
 
-        {rows.length === 0 ? (
+        {list.isError ? (
+          <EmptyState icon={Truck} message={errorText(t, list.error)}
+            action={<Button variant="secondary" onClick={() => void list.refetch()}>{t('mandis.retry')}</Button>} />
+        ) : list.isPending ? (
+          <p role="status" className="px-4 py-10 text-center text-sm text-ink-secondary">{t('common.loading')}</p>
+        ) : rows.length === 0 ? (
           <EmptyState
             icon={Truck}
             message={anyFilter ? t('sales.noResults') : t('sales.empty')}
@@ -137,8 +160,8 @@ export function SalesPage() {
             </THead>
             <TBody>
               {rows.map((s) => {
-                const crop = crops.find((c) => c.id === s.cropId)!
                 const cancelled = s.status === 'cancelled'
+                const perUnit = s.rateUnit === 'per_kg' ? t('common.perKg') : t('common.perQtl')
                 return (
                   <Tr key={s.id} className={cancelled ? 'text-ink-secondary [&_td]:text-ink-secondary' : undefined}>
                     <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
@@ -150,16 +173,16 @@ export function SalesPage() {
                         {s.status !== 'confirmed' && <DocumentStatusBadge status={s.status} />}
                       </span>
                     </Td>
-                    <Td primary className="min-w-32">{clientName(s.clientId)}</Td>
-                    <Td>{pickName(crop, i18n.language)}</Td>
-                    <Td numeric>{formatQtl(s.quantity, t('common.qtl'))}</Td>
-                    <Td optional numeric>{formatRate(s.rate)}{t('common.perQtl')}</Td>
-                    <Td optional numeric>{formatRupees(s.grossAmount)}</Td>
-                    <Td optional numeric>{formatRupees(s.invoiceDeductions)}</Td>
-                    <Td numeric className="font-semibold">{formatRupees(s.netReceivable)}</Td>
+                    <Td primary className="min-w-32">{s.client?.name ?? '–'}</Td>
+                    <Td>{s.crop ? pickName(s.crop, i18n.language) : '–'}</Td>
+                    <Td numeric>{s.quantity ? formatQtl(s.quantity, t('common.qtl')) : '–'}</Td>
+                    <Td optional numeric>{s.rate ? `${formatRate(s.rate)}${perUnit}` : '–'}</Td>
+                    <Td optional numeric>{s.grossAmount ? formatRupees(s.grossAmount) : '–'}</Td>
+                    <Td optional numeric>{s.invoiceDeductions ? formatRupees(s.invoiceDeductions) : '–'}</Td>
+                    <Td numeric className="font-semibold">{s.netReceivable ? formatRupees(s.netReceivable) : '–'}</Td>
                     <Td>{s.status === 'confirmed' ? <PaymentStatusBadge status={s.paymentStatus} receipt /> : <span aria-hidden="true">–</span>}</Td>
-                    <Td numeric className={cn(s.status === 'confirmed' && s.margin.isNegative() && 'text-danger')}>
-                      {s.status === 'confirmed' ? formatRupees(s.margin) : <span aria-hidden="true">–</span>}
+                    <Td numeric className={cn(s.status === 'confirmed' && s.margin?.isNegative() && 'text-danger')}>
+                      {s.status === 'confirmed' && s.margin ? formatRupees(s.margin) : <span aria-hidden="true">–</span>}
                     </Td>
                     <Td actions className="w-10">
                       <DropdownMenu>
@@ -168,13 +191,16 @@ export function SalesPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent>
                           <DropdownMenuItem onSelect={() => navigate(`/sales/${s.id}`)}><Printer aria-hidden="true" />{t('common.view')}</DropdownMenuItem>
-                          {s.status === 'draft' && (
-                            <DropdownMenuItem asChild><Link to="/sales/new"><Pencil aria-hidden="true" />{t('common.editDraft')}</Link></DropdownMenuItem>
+                          {s.status === 'draft' && s.editable && (
+                            <>
+                              <DropdownMenuItem asChild><Link to={`/sales/${s.id}/edit`}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link></DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setDeleting(s)}><Trash2 aria-hidden="true" />{t('common.deleteDraft')}</DropdownMenuItem>
+                            </>
                           )}
                           {s.status === 'confirmed' && isOwner && (
                             <>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem disabled={locked(s)} onSelect={() => setCancelling(s)} className="text-danger">
+                              <DropdownMenuItem disabled={locked(s)} onSelect={() => { setCancelKey(newActionKey()); setCancelling(s) }} className="text-danger">
                                 <Ban aria-hidden="true" />
                                 <span className="flex flex-col">
                                   {t('sales.cancelSale')}
@@ -193,9 +219,9 @@ export function SalesPage() {
           </Table>
         )}
 
-        {filtered.length > 0 && (
+        {total > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm text-ink-secondary">
-            <span>{t('common.pageInfo', { page, pages, total: filtered.length })}</span>
+            <span>{t('common.pageInfo', { page, pages, total })}</span>
             <span className="flex gap-2">
               <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => goPage(page - 1)}>{t('common.previous')}</Button>
               <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => goPage(page + 1)}>{t('common.next')}</Button>
@@ -204,7 +230,19 @@ export function SalesPage() {
         )}
       </Panel>
 
-      <CancelSaleDialog sale={cancelling} onClose={() => setCancelling(null)} />
+      <CancelSaleDialog sale={cancelling} onClose={() => setCancelling(null)} onConfirm={USE_BACKEND ? cancel : undefined} />
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && !removing && setDeleting(null)}
+        title={t('sales.deleteTitle')}
+        description={t('sales.deleteBody')}
+        footer={
+          <>
+            <Button variant="secondary" disabled={removing} onClick={() => setDeleting(null)}>{t('common.cancel')}</Button>
+            <Button variant="destructive" disabled={removing} onClick={() => deleting && void remove(deleting)}>{t('sales.deleteConfirm')}</Button>
+          </>
+        }
+      />
     </div>
   )
 }

@@ -2223,6 +2223,155 @@ class SignInAndFirmSetupIT {
                 mandiId)).isEqualTo(3);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void staffSellsFromAGodownAndTheOwnerCancelsTheSale() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Sale Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        owner.post("/api/v1/firm-users", body("name", "Staff", "mobile", staffMobile, "role", "STAFF"));
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+
+        // Known rules: no purchase charges, 50 kg bags; PRD 17.5's sale charges
+        String mandi = defaultMandi(owner);
+        Long firmMandiId = jdbc.queryForObject("SELECT id FROM firm_mandis WHERE firm_id = ? AND is_default", Long.class, firmId);
+        String crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE public_id = ?::uuid", Long.class, crop);
+        String godown = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+        String cash = data(owner.get("/api/v1/money-accounts"), ".accounts[0].id");
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Baldev Singh")), ".id");
+        String client = data(owner.post("/api/v1/clients", body("name", "Bharat Rice Mill", "villageCity", "Samrala")), ".id");
+        for (String table : List.of("charge_rules", "weight_deduction_rules", "rounding_rules", "mandi_crop_defaults")) {
+            jdbc.update("UPDATE " + table + " SET is_active = false WHERE firm_id = ?", firmId);
+        }
+        jdbc.update("INSERT INTO mandi_crop_defaults (firm_id, firm_mandi_id, crop_id, bag_weight_kg, effective_from) VALUES (?, ?, ?, 50, ?::date)",
+                firmId, firmMandiId, cropId, today);
+        Long transport = jdbc.queryForObject("SELECT id FROM expense_categories WHERE firm_id = ? AND system_key = 'transport'", Long.class, firmId);
+        jdbc.update("""
+                INSERT INTO charge_rules (firm_id, firm_mandi_id, applies_to, name_en, basis, rate, treatment, expense_category_id,
+                                          auto_apply, sort_order, effective_from)
+                VALUES (?, ?, 'sale', 'Weighment (mill)', 'fixed', 200, 'deduct_from_invoice', NULL, true, 1, ?::date),
+                       (?, ?, 'sale', 'Freight', 'per_quintal', 50, 'firm_pays', ?, true, 2, ?::date),
+                       (?, ?, 'sale', 'Unloading at mill', 'per_quintal', 5, 'other_party', NULL, true, 3, ?::date)""",
+                firmId, firmMandiId, today, firmId, firmMandiId, transport, today, firmId, firmMandiId, today);
+
+        // 5,000 kg in the godown at Rs 20 a kg
+        confirmedPurchase(owner, today, mandi, farmer, crop, godown, 100, "100000");
+
+        // What a sale works with: the charges and the godown's stock
+        MockHttpServletResponse settings = staff.get("/api/v1/sales/settings?mandiId=" + mandi + "&cropId=" + crop
+                + "&godownId=" + godown + "&date=" + today);
+        assertThat(settings.getStatus()).isEqualTo(200);
+        assertThat((List<String>) data(settings, ".charges[*].nameEn")).containsExactly("Weighment (mill)", "Freight", "Unloading at mill");
+        assertThat(new java.math.BigDecimal((String) data(settings, ".stock.availableKg"))).isEqualByComparingTo("5000");
+        assertThat(new java.math.BigDecimal((String) data(settings, ".stock.avgCostPerKg"))).isEqualByComparingTo("20");
+        assertThat(new java.math.BigDecimal((String) data(settings, ".stock.value"))).isEqualByComparingTo("100000");
+        assertThat(new java.math.BigDecimal((String) data(settings, ".awaitingKg"))).isEqualByComparingTo("0");
+
+        // Staff saves a draft: 40 quintals at 2,700
+        String draft = """
+                {"saleDate":"%s","clientId":"%s","cropId":"%s","godownId":"%s","mandiId":"%s","quantityKg":"4000",
+                 "rate":"2700","rateUnit":"PER_QUINTAL","bagCount":80,"vehicleNo":"PB10 GH 3301","clientRef":"PO/1182"}"""
+                .formatted(today, client, crop, godown, mandi);
+        MockHttpServletResponse saved = staff.post("/api/v1/sales", draft);
+        assertThat(saved.getStatus()).isEqualTo(201);
+        String sale = data(saved, ".id");
+        assertThat((String) data(saved, ".status")).isEqualTo("DRAFT");
+        assertThat((Object) data(saved, ".saleNo")).isNull();
+        assertThat((String) data(saved, ".grossAmount.value")).isEqualTo("108000.00");
+        assertThat((String) data(saved, ".invoiceDeductionsTotal")).isEqualTo("200.00");
+        assertThat((String) data(saved, ".firmChargesTotal")).isEqualTo("2000.00");
+        assertThat((String) data(saved, ".netReceivable")).isEqualTo("107800.00");
+        assertThat((List<String>) data(saved, ".lines[*].nameEn")).containsExactly("Weighment (mill)", "Freight", "Unloading at mill");
+        assertThat((Boolean) data(saved, ".editable")).isTrue();
+        assertThat(count("SELECT count(*) FROM journal_entries WHERE firm_id = ? AND source_type = 'sale'", firmId)).isZero();
+
+        // More than the godown holds is refused, whatever the user saw; a draft can be deleted
+        String tooMuch = data(staff.post("/api/v1/sales", draft.replace("\"4000\"", "\"6000\"")), ".id");
+        assertThat(code(staff.post("/api/v1/sales/" + tooMuch + "/confirm", body("expectedNetReceivable", "161800"))))
+                .isEqualTo("STOCK_NOT_ENOUGH");
+        assertThat(staff.send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/sales/" + tooMuch))
+                .getStatus()).isEqualTo(204);
+        assertThat(code(staff.get("/api/v1/sales/" + tooMuch))).isEqualTo("SALE_NOT_FOUND");
+
+        // Confirming: the total must be the one the user saw
+        assertThat(code(staff.post("/api/v1/sales/" + sale + "/confirm", body("expectedNetReceivable", "107801"))))
+                .isEqualTo("SALE_TOTAL_CHANGED");
+        MockHttpServletResponse confirmed = staff.post("/api/v1/sales/" + sale + "/confirm",
+                body("expectedNetReceivable", "107800", "expenseMoneyAccountId", cash));
+        assertThat(confirmed.getStatus()).isEqualTo(200);
+        assertThat((String) data(confirmed, ".status")).isEqualTo("CONFIRMED");
+        assertThat((String) data(confirmed, ".saleNo")).endsWith("/0001");
+        assertThat((String) data(confirmed, ".paymentStatus")).isEqualTo("UNPAID");
+        assertThat((String) data(confirmed, ".outstanding")).isEqualTo("107800.00");
+        assertThat((String) data(confirmed, ".costOfGoods")).isEqualTo("80000.00");
+        assertThat((String) data(confirmed, ".margin")).isEqualTo("25800.00");
+        assertThat((List<String>) data(confirmed, ".expenses[*].paymentStatus")).containsExactly("PAID");
+        assertThat(code(staff.post("/api/v1/sales/" + sale + "/confirm", body("expectedNetReceivable", "107800"))))
+                .isEqualTo("SALE_NOT_DRAFT");
+        assertThat(code(putJson(staff, "/api/v1/sales/" + sale, draft))).isEqualTo("SALE_NOT_DRAFT");
+
+        // The books: balanced; the client owes the net receivable; the stock went out at its average cost
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat((String) data(owner.get("/api/v1/clients/" + client), ".balance")).isEqualTo("107800.00");
+        assertThat(balance(firmId, "sales")).isEqualByComparingTo("-108000.00");
+        assertThat(balance(firmId, "sale_invoice_deductions")).isEqualByComparingTo("200.00");
+        assertThat(balance(firmId, "cost_of_goods_sold")).isEqualByComparingTo("80000.00");
+        assertThat(balance(firmId, "stock")).isEqualByComparingTo("20000.00");
+        assertThat(jdbc.queryForObject("""
+                SELECT sum(l.credit) - sum(l.debit) FROM journal_lines l JOIN money_accounts m ON m.ledger_account_id = l.ledger_account_id
+                WHERE l.firm_id = ? AND m.public_id = ?::uuid""", java.math.BigDecimal.class, firmId, cash)).isEqualByComparingTo("2000.00");
+        assertThat(jdbc.queryForMap("SELECT quantity_kg, bag_count, total_value FROM stock_balances WHERE firm_id = ?", firmId))
+                .satisfies(b -> {
+                    assertThat((java.math.BigDecimal) b.get("quantity_kg")).isEqualByComparingTo("1000");
+                    assertThat((Integer) b.get("bag_count")).isEqualTo(20);
+                    assertThat((java.math.BigDecimal) b.get("total_value")).isEqualByComparingTo("20000.00");
+                });
+        assertThat(count("SELECT count(*) FROM expenses WHERE firm_id = ? AND sale_charge_line_id IS NOT NULL", firmId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM payments WHERE firm_id = ? AND kind = 'expense_payment' AND amount = 2000", firmId)).isEqualTo(1);
+
+        // The register: filters, search; the margin is shown
+        MockHttpServletResponse register = owner.get("/api/v1/sales?status=CONFIRMED&q=bharat&page=1&size=10");
+        assertThat((Integer) data(register, ".total")).isEqualTo(1);
+        assertThat((String) data(register, ".items[0].client.name")).isEqualTo("Bharat Rice Mill");
+        assertThat((String) data(register, ".items[0].margin")).isEqualTo("25800.00");
+        assertThat((Integer) data(owner.get("/api/v1/sales?status=DRAFT"), ".total")).isZero();
+        assertThat((Integer) data(owner.get("/api/v1/sales?clientId=" + UUID.randomUUID()), ".total")).isZero();
+
+        // Record-only details change after confirmation; prints are logged
+        MockHttpServletResponse details = putJson(staff, "/api/v1/sales/" + sale + "/details", body("vehicleNo", "PB10 AB 1234"));
+        assertThat((String) data(details, ".vehicleNo")).isEqualTo("PB10 AB 1234");
+        assertThat((String) data(details, ".netReceivable")).isEqualTo("107800.00");
+        assertThat(staff.post("/api/v1/sales/" + sale + "/print", body("language", "EN", "format", "A4")).getStatus()).isEqualTo(204);
+        assertThat(count("SELECT count(*) FROM print_log WHERE firm_id = ? AND document_type = 'sale_bill'", firmId)).isEqualTo(1);
+
+        // Cancelling: owner only, with a reason; the stock comes back at the same cost and everything else is undone
+        assertThat(code(staff.post("/api/v1/sales/" + sale + "/cancel", body("reason", "Mill cancelled")))).isEqualTo("OWNER_ONLY");
+        MockHttpServletResponse cancelled = owner.post("/api/v1/sales/" + sale + "/cancel", body("reason", "Mill cancelled"));
+        assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
+        assertThat((String) data(cancelled, ".saleNo")).endsWith("/0001");
+        assertThat((String) data(owner.get("/api/v1/clients/" + client), ".balance")).isEqualTo("0.00");
+        assertThat(balance(firmId, "stock")).isEqualByComparingTo("100000.00");
+        assertThat(balance(firmId, "cost_of_goods_sold")).isEqualByComparingTo("0");
+        assertThat(balance(firmId, "sales")).isEqualByComparingTo("0");
+        assertThat(jdbc.queryForMap("SELECT quantity_kg, bag_count, total_value FROM stock_balances WHERE firm_id = ?", firmId))
+                .satisfies(b -> {
+                    assertThat((java.math.BigDecimal) b.get("quantity_kg")).isEqualByComparingTo("5000");
+                    assertThat((Integer) b.get("bag_count")).isEqualTo(100);
+                    assertThat((java.math.BigDecimal) b.get("total_value")).isEqualByComparingTo("100000.00");
+                });
+        assertThat(count("SELECT count(*) FROM expenses WHERE firm_id = ? AND status = 'cancelled'", firmId)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM payments WHERE firm_id = ? AND status = 'cancelled'", firmId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat(code(owner.post("/api/v1/sales/" + sale + "/cancel", body("reason", "Again")))).isEqualTo("SALE_NOT_CONFIRMED");
+    }
+
     /** A purchase of {@code bags} 50 kg bags at 2000 a quintal, confirmed (the firm's rules have no charges). */
     private String confirmedPurchase(Browser browser, String date, String mandi, String farmer, String crop, String godown,
                                      int bags, String netPayable) throws Exception {

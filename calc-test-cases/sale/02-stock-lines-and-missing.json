@@ -1,0 +1,101 @@
+[
+  {
+    "name": "Nothing typed and no godown or crop: quantity, rate and stock are missing",
+    "settings": { "charges": [] },
+    "input": { "rateUnit": "per_quintal", "stock": null },
+    "expected": {
+      "missing": ["quantity", "rate", "stock"],
+      "insufficientStock": false,
+      "grossAmount": null,
+      "netReceivable": null,
+      "costOfGoods": null,
+      "margin": null,
+      "stockAfterKg": null
+    }
+  },
+  {
+    "name": "No godown or crop yet: the receivable is worked out, the cost and margin are not",
+    "settings": { "charges": [ { "id": "w", "nameEn": "Weighment", "basis": "fixed", "rate": "200", "treatment": "deduct_from_invoice", "autoApply": true } ] },
+    "input": { "quantityKg": "1000", "rate": "2500", "rateUnit": "per_quintal", "stock": null },
+    "expected": {
+      "missing": ["stock"],
+      "grossAmount": { "value": "25000.00" },
+      "netReceivable": "24800.00",
+      "costOfGoods": null,
+      "margin": null
+    }
+  },
+  {
+    "name": "More than the godown holds: flagged, and the stock after goes below zero",
+    "settings": { "charges": [] },
+    "input": {
+      "quantityKg": "5000", "rate": "2700", "rateUnit": "per_quintal",
+      "stock": { "availableKg": "4950", "avgCostPerKg": "25", "valueRs": "123750.00" }
+    },
+    "expected": { "missing": [], "insufficientStock": true, "stockAfterKg": "-50" }
+  },
+  {
+    "name": "Average cost to 6 places: half the stock costs quantity x average, all of it costs the whole value",
+    "settings": { "charges": [] },
+    "input": {
+      "quantityKg": "15000", "rate": "40", "rateUnit": "per_kg",
+      "stock": { "availableKg": "30000", "avgCostPerKg": "33.333333", "valueRs": "1000000.00" }
+    },
+    "expected": {
+      "grossAmount": { "value": "600000.00" },
+      "costOfGoods": "500000.00",
+      "margin": "100000.00"
+    }
+  },
+  {
+    "name": "All 30,000 kg at an average of 33.333333: costs 10,00,000.00, not 9,99,999.99",
+    "settings": { "charges": [] },
+    "input": {
+      "quantityKg": "30000", "rate": "40", "rateUnit": "per_kg",
+      "stock": { "availableKg": "30000", "avgCostPerKg": "33.333333", "valueRs": "1000000.00" }
+    },
+    "expected": { "costOfGoods": "1000000.00", "margin": "200000.00", "stockAfterKg": "0" }
+  },
+  {
+    "name": "Line changes: weighment overridden, freight removed, an optional brokerage added; per-bag and per-vehicle bases",
+    "settings": {
+      "charges": [
+        { "id": "w", "nameEn": "Weighment", "basis": "fixed", "rate": "200", "treatment": "deduct_from_invoice", "autoApply": true },
+        { "id": "f", "nameEn": "Freight", "basis": "per_quintal", "rate": "50", "treatment": "firm_pays", "autoApply": true, "expenseCategory": "transport" },
+        { "id": "l", "nameEn": "Loading", "basis": "per_bag", "rate": "2.5", "treatment": "firm_pays", "autoApply": true, "expenseCategory": "loading" },
+        { "id": "t", "nameEn": "Truck entry", "basis": "per_vehicle", "rate": "30", "treatment": "deduct_from_invoice", "autoApply": true },
+        { "id": "b", "nameEn": "Brokerage", "basis": "percent", "rate": "0.333", "treatment": "deduct_from_invoice", "autoApply": false },
+        { "id": "x", "nameEn": "Not added", "basis": "fixed", "rate": "999", "treatment": "deduct_from_invoice", "autoApply": false }
+      ]
+    },
+    "input": {
+      "quantityKg": "2525.5", "rate": "2650.5", "rateUnit": "per_quintal", "bagCount": "51",
+      "stock": { "availableKg": "5000", "avgCostPerKg": "24.123456", "valueRs": "120617.28" },
+      "addedRuleIds": ["b"],
+      "lines": [
+        { "ruleId": "w", "overrideAmount": "150.00", "overrideReason": "Mill agreed" },
+        { "ruleId": "f", "removed": true }
+      ]
+    },
+    "expected": {
+      "missing": [],
+      "grossAmount": { "value": "66938.38", "unrounded": "66938.37750" },
+      "invoiceLines": [
+        { "id": "w", "calculated": { "value": "200.00" }, "overridden": true, "final": "150.00" },
+        { "id": "t", "base": "1", "final": "30.00" },
+        { "id": "b", "base": "66938.38", "calculated": { "value": "222.90", "unrounded": "222.90480540" }, "final": "222.90" }
+      ],
+      "firmLines": [
+        { "id": "f", "calculated": { "value": "1262.75" }, "removed": true, "final": "0" },
+        { "id": "l", "base": "51", "final": "127.50" }
+      ],
+      "otherLines": [],
+      "invoiceDeductionsTotal": "402.90",
+      "firmChargesTotal": "127.50",
+      "netReceivable": "66535.48",
+      "costOfGoods": "60923.79",
+      "margin": "5484.19",
+      "stockAfterKg": "2474.5"
+    }
+  }
+]

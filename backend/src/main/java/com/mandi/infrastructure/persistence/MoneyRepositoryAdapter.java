@@ -63,6 +63,11 @@ class MoneyRepositoryAdapter implements MoneyRepositoryPort {
     }
 
     @Override
+    public List<Expense> findExpensesOfSale(long firmId, long saleId) {
+        return queries.findBySale(firmId, saleId);
+    }
+
+    @Override
     public List<Payment> findPayments(long firmId, Collection<Long> paymentIds) {
         return paymentIds.isEmpty() ? List.of() : queries.findPayments(firmId, paymentIds);
     }
@@ -70,6 +75,11 @@ class MoneyRepositoryAdapter implements MoneyRepositoryPort {
     @Override
     public List<Payment> lockFarmerPayments(long firmId, long farmerId) {
         return queries.lockPartyPayments(firmId, farmerId, PaymentKind.FARMER_PAYMENT, RecordStatus.ACTIVE);
+    }
+
+    @Override
+    public List<Payment> lockClientReceipts(long firmId, long clientId) {
+        return queries.lockPartyPayments(firmId, clientId, PaymentKind.CLIENT_RECEIPT, RecordStatus.ACTIVE);
     }
 
     @Override

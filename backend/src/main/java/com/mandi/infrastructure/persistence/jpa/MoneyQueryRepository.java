@@ -30,6 +30,9 @@ public interface MoneyQueryRepository extends Repository<Expense, Long> {
     @Query("select e from Expense e where e.firmId = :firmId and e.purchaseId = :purchaseId order by e.id")
     List<Expense> findByPurchase(@Param("firmId") Long firmId, @Param("purchaseId") Long purchaseId);
 
+    @Query("select e from Expense e where e.firmId = :firmId and e.saleId = :saleId order by e.id")
+    List<Expense> findBySale(@Param("firmId") Long firmId, @Param("saleId") Long saleId);
+
     @Query("select p from Payment p where p.firmId = :firmId and p.id in :ids")
     List<Payment> findPayments(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
 

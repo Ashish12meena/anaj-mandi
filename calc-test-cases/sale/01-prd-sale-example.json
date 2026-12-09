@@ -1,0 +1,45 @@
+[
+  {
+    "name": "PRD 17.5: 40 qtl of wheat at 2,700; mill weighment 200 deducted, freight 2,000 paid by the firm",
+    "settings": {
+      "charges": [
+        { "id": "w", "nameEn": "Weighment (mill)", "basis": "fixed", "rate": "200", "treatment": "deduct_from_invoice", "autoApply": true },
+        { "id": "f", "nameEn": "Freight", "basis": "per_quintal", "rate": "50", "treatment": "firm_pays", "autoApply": true, "expenseCategory": "transport" },
+        { "id": "u", "nameEn": "Unloading at mill", "basis": "per_quintal", "rate": "5", "treatment": "other_party", "autoApply": true }
+      ]
+    },
+    "input": {
+      "quantityKg": "4000", "rate": "2700", "rateUnit": "per_quintal",
+      "stock": { "availableKg": "4950", "avgCostPerKg": "25", "valueRs": "123750.00" }
+    },
+    "expected": {
+      "missing": [],
+      "insufficientStock": false,
+      "grossAmount": { "value": "108000.00", "unrounded": "108000" },
+      "invoiceLines": [ { "id": "w", "base": null, "final": "200.00" } ],
+      "firmLines": [ { "id": "f", "base": "40", "final": "2000.00" } ],
+      "otherLines": [ { "id": "u", "base": "40", "final": "200.00" } ],
+      "invoiceDeductionsTotal": "200.00",
+      "firmChargesTotal": "2000.00",
+      "netReceivable": "107800.00",
+      "costOfGoods": "100000.00",
+      "margin": "5800.00",
+      "stockAfterKg": "950"
+    }
+  },
+  {
+    "name": "PRD 17.5 stock sold in full: the cost of goods is the whole value left",
+    "settings": { "charges": [] },
+    "input": {
+      "quantityKg": "4950", "rate": "2700", "rateUnit": "per_quintal",
+      "stock": { "availableKg": "4950", "avgCostPerKg": "25", "valueRs": "123750.00" }
+    },
+    "expected": {
+      "grossAmount": { "value": "133650.00" },
+      "netReceivable": "133650.00",
+      "costOfGoods": "123750.00",
+      "margin": "9900.00",
+      "stockAfterKg": "0"
+    }
+  }
+]

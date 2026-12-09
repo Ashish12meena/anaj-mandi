@@ -250,15 +250,40 @@ is online, shown as "Settings as of <date and time>", and used when there is
 no connection: the log in screen then offers the calculator. Logging out
 removes them from the device.
 
-Purchases (PRD Step 2) are done except the farmer ledger, which comes with
-farmer payments. The other create and cancel screens (godowns, farmers,
-opening balances...) get double-tap protection as they are next touched.
+**Built (8 Dec 2026):** farmer payments. A payment to a farmer is recorded
+from cash or a bank and settles the farmer's oldest unpaid bills first; what
+is left over stays as an advance. Payments are listed, opened and cancelled
+(owner, with a reason). Each farmer has open bills and a ledger statement.
+
+Purchases (PRD Step 2) are done. The other create and cancel screens
+(godowns, farmers, opening balances...) get double-tap protection as they
+are next touched.
+
+**Built (9 Dec 2026):** sales, connected to New Sale, the Sales list and the
+sale page with its bill. The screen shows the stock in the chosen godown,
+its average cost, and grain bought but not yet received (which cannot be
+sold) before the quantity is typed. A sale is saved as a draft and opened
+again from the list to finish it; only the person who made it, or an owner,
+changes or deletes it. Confirming recalculates on the server with the
+mandi's sale charges and the godown's stock at that moment: it is refused if
+the godown holds less than the quantity, and if the net receivable differs
+from what the screen showed, nothing is saved and the screen says so.
+Confirming gives the bill number, takes the stock out at the average cost
+(selling everything left takes its whole value), posts the amount the client
+owes, records charges the firm pays, and applies any advance the client has
+paid. Cost of goods and margin show on the sale page, never on the client's
+bill. Owners cancel a confirmed sale with a reason: the stock comes back at
+the same cost and everything else is reversed. The screen and the server
+calculate from the same test cases (`calc-test-cases/sale`). Client receipts
+are next: until then client balances only grow, and the receipt screens
+keep their sample data.
 
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
 Then lock date ✓ and opening balances ✓ (7 Dec 2026).
-Then purchases (8 Dec 2026, first part ✓).
+Then purchases ✓ and farmer payments ✓ (8 Dec 2026), then sales ✓ (9 Dec
+2026). Next: client receipts.
 
 **Next for this area**
 

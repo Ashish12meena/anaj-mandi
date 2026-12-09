@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import Decimal from 'decimal.js'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Ban, FileText, Pencil, Printer } from 'lucide-react'
@@ -11,15 +12,14 @@ import { PageHeader } from '@/components/data-display/PageHeader'
 import { DocumentStatusBadge, PaymentStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
-import { formatDate, formatKg, formatRupees } from '@/utils/format'
+import { USE_BACKEND } from '@/app/config'
+import { formatDate, formatDateTime, formatKg, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { currentUser, godowns } from '@/mocks/data'
-import { clientReceipts, findSale, stockOf } from '@/mocks/stock'
-import { findClientById } from '@/mocks/clientStore'
+import { errorText } from '@/services/api/errorText'
+import { newActionKey } from '@/services/api/client'
 import { SaleBill } from './components/SaleBill'
 import { CancelSaleDialog } from './components/CancelSaleDialog'
-
-const formatDateTime = (iso: string) => `${formatDate(iso.slice(0, 10))} ${iso.slice(11, 16)}`
+import { salesApi, useSale } from './sales'
 
 /**
  * Sale detail with bill preview - guideline 8.23, PRD 14.5. The side panels show what the client
@@ -28,32 +28,45 @@ const formatDateTime = (iso: string) => `${formatDate(iso.slice(0, 10))} ${iso.s
 export function SaleDetailPage() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
-  const { firm } = useFirm()
-  const sale = findSale(id)
+  const { firm, role } = useFirm()
+  const query = useSale(firm.id, id)
   const [params] = useSearchParams()
   const [language, setLanguage] = useState<'en' | 'hi'>(params.get('billLang') === 'hi' ? 'hi' : params.get('billLang') === 'en' ? 'en' : firm.defaultBillLanguage)
   const [format, setFormat] = useState<'a4' | 'receipt'>(params.get('paper') === 'receipt' ? 'receipt' : 'a4')
   const [cancelling, setCancelling] = useState(false)
+  const [cancelKey, setCancelKey] = useState(newActionKey)   // renewed each time the dialog opens
 
-  if (!sale) {
+  if (query.isPending) return <PageHeader title={t('nav.sales')} />
+  if (query.isError) {
     return (
       <div className="space-y-6">
         <PageHeader title={t('nav.sales')} />
-        <Panel><EmptyState icon={FileText} message={t('saleDetail.notFound')}
+        <Panel><EmptyState icon={FileText} message={errorText(t, query.error)}
           action={<Link to="/sales" className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} /></Panel>
       </div>
     )
   }
 
-  const client = findClientById(sale.clientId)
-  const godown = godowns.find((g) => g.id === sale.godownId)!
-  const receipts = clientReceipts.filter((r) => r.allocations.some((a) => a.saleId === sale.id))
-  const isOwner = currentUser.role === 'owner'
+  const sale = query.data
+  const { client, godown, crop } = sale
+  const isOwner = role === 'owner'
   const locked = Boolean(firm.lockDate && sale.date <= firm.lockDate)
   const isDraft = sale.status === 'draft'
   const confirmed = sale.status === 'confirmed'
+  const editLink = `/sales/${sale.id}/edit`
+  const quantity = sale.quantity ?? new Decimal(0)
 
-  const print = () => { window.print(); toast(t('purchaseDetail.printLogged')) }
+  const print = () => {
+    window.print()
+    // PRD 10.3: every print and reprint is logged; a failed log does not stop the print.
+    salesApi.printed(sale.id, language, format).catch(() => {})
+    if (!USE_BACKEND) toast(t('purchaseDetail.printLogged'))
+  }
+
+  const cancel = async (reason: string) => {
+    await salesApi.cancel(firm.id, sale.id, reason, cancelKey)
+    toast.success(t('saleDetail.cancelled'))
+  }
 
   return (
     <div className="space-y-6">
@@ -65,7 +78,7 @@ export function SaleDetailPage() {
               <DocumentStatusBadge status={sale.status} />
               {confirmed && <PaymentStatusBadge status={sale.paymentStatus} receipt />}
               <span className="text-sm text-ink-secondary">
-                {client ? <Link to={`/clients/${client.id}`} className="text-primary hover:underline">{client.name}</Link> : null} · {formatDate(sale.date)}
+                {client ? <><Link to={`/clients/${client.id}`} className="text-primary hover:underline">{client.name}</Link> · </> : null}{formatDate(sale.date)}
               </span>
             </span>
           }
@@ -73,7 +86,7 @@ export function SaleDetailPage() {
             <>
               <Link to="/sales" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.sales')}</Link>
               {isDraft
-                ? <Link to="/sales/new" className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link>
+                ? sale.editable && <Link to={editLink} className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link>
                 : <Button onClick={print}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}
             </>
           }
@@ -106,10 +119,10 @@ export function SaleDetailPage() {
 
           {isDraft ? (
             <Panel><EmptyState icon={FileText} message={t('saleDetail.draftNoBill')}
-              action={<Link to="/sales/new" className={buttonVariants()}>{t('common.editDraft')}</Link>} /></Panel>
+              action={sale.editable ? <Link to={editLink} className={buttonVariants()}>{t('common.editDraft')}</Link> : undefined} /></Panel>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-line bg-white print:overflow-visible print:border-0">
-              <SaleBill sale={sale} client={client} firm={firm} language={language} format={format} />
+              <SaleBill sale={sale} firm={firm} language={language} format={format} />
             </div>
           )}
         </div>
@@ -119,12 +132,11 @@ export function SaleDetailPage() {
             <Panel>
               <PanelHeader title={t('saleDetail.receiptsTitle')} />
               <PanelBody className="space-y-3">
-                <Sum label={t('saleDetail.receivable')} value={formatRupees(sale.netReceivable)} />
-                {receipts.map((r) => (
-                  <Sum key={r.id} muted label={`${r.voucherNo} · ${formatDate(r.date)}`}
-                    value={`− ${formatRupees(r.allocations.find((a) => a.saleId === sale.id)!.amount)}`} />
+                <Sum label={t('saleDetail.receivable')} value={formatRupees(sale.netReceivable ?? '0')} />
+                {sale.receipts.map((r) => (
+                  <Sum key={r.id} muted label={`${r.voucherNo} · ${formatDate(r.date)}`} value={`− ${formatRupees(r.amount)}`} />
                 ))}
-                {receipts.length === 0 && <p className="text-sm text-ink-secondary">{t('saleDetail.noReceipts')}</p>}
+                {sale.receipts.length === 0 && <p className="text-sm text-ink-secondary">{t('saleDetail.noReceipts')}</p>}
                 <div className="border-t border-line pt-3">
                   <Sum strong label={t('saleDetail.outstanding')} value={formatRupees(sale.outstanding)} />
                 </div>
@@ -132,15 +144,19 @@ export function SaleDetailPage() {
             </Panel>
           )}
 
-          {!isDraft && (
+          {!isDraft && sale.costOfGoods && sale.margin && (
             <Panel>
               <PanelHeader title={t('saleDetail.costTitle')} description={t('saleDetail.marginNote')} />
               <PanelBody className="space-y-3">
-                <Sum label={t('saleDetail.receivable')} value={formatRupees(sale.netReceivable)} />
+                <Sum label={t('saleDetail.receivable')} value={formatRupees(sale.netReceivable ?? '0')} />
                 <Sum muted label={t('newSale.calc.cogs')} value={`− ${formatRupees(sale.costOfGoods)}`} />
                 {sale.preview.firmChargesTotal.gt(0) && (
                   <Sum muted label={t('newSale.calc.firmCharges')} value={`− ${formatRupees(sale.preview.firmChargesTotal)}`} />
                 )}
+                {sale.expenses.filter((e) => !e.cancelled).map((e) => (
+                  <Sum key={e.id} muted label={`${e.voucherNo} · ${e.category}`}
+                    value={e.paid ? formatRupees(e.amount) : `${formatRupees(e.amount)} · ${t('saleDetail.expenseUnpaid')}`} />
+                ))}
                 <div className="border-t border-line pt-3">
                   <Sum strong label={t('newSale.calc.margin')} value={
                     <span className={cn(sale.margin.isNegative() && 'text-danger')}>{formatRupees(sale.margin)}</span>
@@ -154,10 +170,12 @@ export function SaleDetailPage() {
             <Panel>
               <PanelHeader title={t('purchaseDetail.stockTitle')} />
               <PanelBody className="space-y-3">
-                <Sum label={t('saleBill.godown')} value={godown.name_en} />
-                <Sum label={t('saleBill.quantity')} value={formatKg(sale.quantity, t('common.kg'))} />
-                <Sum muted label={t('saleDetail.stockLeft', { godown: godown.name_en })} value={formatKg(stockOf(sale.godownId, sale.cropId).availableKg, t('common.kg'))} />
-                <Link to={`/stock-movements?godown=${sale.godownId}&crop=${sale.cropId}`} className="inline-block text-sm font-medium text-primary hover:underline">
+                <Sum label={t('saleBill.godown')} value={godown?.name ?? '–'} />
+                <Sum label={t('saleBill.quantity')} value={formatKg(quantity, t('common.kg'))} />
+                {sale.stock && confirmed && (
+                  <Sum muted label={t('saleDetail.costPerKg')} value={`${formatRupees(sale.stock.avgCostPerKg)}/${t('common.kg')}`} />
+                )}
+                <Link to={`/stock-movements?godown=${godown?.id ?? ''}&crop=${crop?.id ?? ''}`} className="inline-block text-sm font-medium text-primary hover:underline">
                   {t('stock.movements')}
                 </Link>
               </PanelBody>
@@ -168,7 +186,7 @@ export function SaleDetailPage() {
             <PanelHeader title={t('purchaseDetail.historyTitle')} />
             <PanelBody>
               <ul className="space-y-2 text-sm">
-                <li>{t('purchaseDetail.created', { name: sale.createdBy })}</li>
+                {sale.createdBy && <li>{t('purchaseDetail.created', { name: sale.createdBy })}</li>}
                 {sale.confirmedBy && sale.confirmedAt && (
                   <li>{t('purchaseDetail.confirmed', { name: sale.confirmedBy, date: formatDateTime(sale.confirmedAt) })}</li>
                 )}
@@ -181,7 +199,7 @@ export function SaleDetailPage() {
 
           {confirmed && isOwner && (
             <div>
-              <Button variant="secondary" className="w-full border-danger text-danger hover:bg-danger-subtle" disabled={locked} onClick={() => setCancelling(true)}>
+              <Button variant="secondary" className="w-full border-danger text-danger hover:bg-danger-subtle" disabled={locked} onClick={() => { setCancelKey(newActionKey()); setCancelling(true) }}>
                 <Ban aria-hidden="true" />{t('sales.cancelSale')}
               </Button>
               {locked && <p className="mt-1.5 text-xs text-ink-secondary">{t('purchases.cancelLocked')}</p>}
@@ -190,7 +208,7 @@ export function SaleDetailPage() {
         </aside>
       </div>
 
-      <CancelSaleDialog sale={cancelling ? sale : null} onClose={() => setCancelling(false)} />
+      <CancelSaleDialog sale={cancelling ? sale : null} onClose={() => setCancelling(false)} onConfirm={USE_BACKEND ? cancel : undefined} />
     </div>
   )
 }

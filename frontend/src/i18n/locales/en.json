@@ -807,7 +807,10 @@
     "cancelSale": "Cancel sale",
     "cancelTitle": "Cancel sale {{billNo}}?",
     "cancelBody": "The bill stays visible as Cancelled. Its stock returns to the godown at the same cost, the client receivable and linked expenses are reversed on the bill date ({{date}}), and any receipts applied to it become a client advance. This cannot be undone; a correction is entered as a new sale.",
-    "cancelConfirm": "Cancel sale"
+    "cancelConfirm": "Cancel sale",
+    "deleteTitle": "Delete this draft sale?",
+    "deleteBody": "The draft has no bill number and has not changed any balance or stock. It will be removed.",
+    "deleteConfirm": "Delete draft"
   },
   "newSale": {
     "title": "New Sale",
@@ -885,7 +888,12 @@
     "missing": {
       "quantity": "Enter the quantity.",
       "rate": "Enter the rate."
-    }
+    },
+    "editTitle": "Edit draft sale",
+    "notEditable": "This sale can no longer be changed here.",
+    "savedDraft": "Draft saved.",
+    "confirmedNo": "Sale {{billNo}} confirmed.",
+    "loadingSettings": "Loading the charges and stock…"
   },
   "saleBill": {
     "title": "Sale Bill",
@@ -912,7 +920,11 @@
     "notFound": "This sale does not exist in this firm.",
     "draftNoBill": "A bill is available once the sale is confirmed.",
     "stockLeft": "Left in {{godown}} now",
-    "marginNote": "Freight and costs the firm pays are not printed on the client bill."
+    "marginNote": "Freight and costs the firm pays are not printed on the client bill.",
+    "cancelled": "Sale cancelled.",
+    "deleted": "Draft deleted.",
+    "costPerKg": "Cost per kg (at the sale)",
+    "expenseUnpaid": "unpaid"
   },
   "clients": {
     "title": "Clients / Mills",
@@ -2773,7 +2785,12 @@
     "MANDI_NAME_TAKEN": "A mandi with this name, district and state already exists.",
     "MANDI_IS_APP_DEFAULT": "This is the app default mandi. Choose another default before deactivating it.",
     "MANDI_INACTIVE": "This mandi is inactive. Activate it first.",
-    "MANDI_NOT_SET_UP": "This mandi has no standard charges yet. Add them before making it the default."
+    "MANDI_NOT_SET_UP": "This mandi has no standard charges yet. Add them before making it the default.",
+    "SALE_NOT_FOUND": "Sale not found.",
+    "SALE_NOT_DRAFT": "This sale is already confirmed or cancelled, so it can no longer be changed.",
+    "SALE_NOT_CONFIRMED": "Only a confirmed sale can do this.",
+    "SALE_TOTAL_CHANGED": "The charges or the stock cost changed while you were entering this sale, so the net receivable is now different. Check the new figures and confirm again.",
+    "SALE_NET_RECEIVABLE_NEGATIVE": "The deductions are more than the sale amount. Check the charges."
   },
   "parties": {
     "form": {

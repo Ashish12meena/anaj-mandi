@@ -11,7 +11,7 @@ const settings: SaleSettings = {
   ],
 }
 // PRD 17.5 stock: 4,950 kg at an average of Rs 25.00/kg (Rs 1,23,750 / 4,950 kg)
-const stock = { availableKg: new Decimal('4950'), avgCostPerKg: new Decimal('25') }
+const stock = { availableKg: new Decimal('4950'), avgCostPerKg: new Decimal('25'), valueRs: new Decimal('123750') }
 
 describe('sale preview - PRD 17.5 worked example', () => {
   const p = previewSale({ quantityKg: '4000', rate: '2700', rateUnit: 'per_quintal', stock }, settings)

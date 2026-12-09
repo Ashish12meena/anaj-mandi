@@ -10,25 +10,26 @@ import com.mandi.common.error.FieldViolation;
 /**
  * Checks on the numbers and text a purchase form sends. Each check adds a violation to the list
  * and returns the clean value, or null when the value is missing or wrong; the use case then
- * throws every violation at once ({@link #throwIfAny}), so the form can mark them all.
+ * throws every violation at once ({@link #throwIfAny}), so the form can mark them all. Sales use
+ * the same checks.
  */
-final class PurchaseFields {
+public final class PurchaseFields {
 
-    static final BigDecimal MAX_WEIGHT = new BigDecimal("99999999999.999");
-    static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
-    static final BigDecimal MAX_RATE = new BigDecimal("9999999999.9999");
-    static final int MAX_TEXT = 500;
+    public static final BigDecimal MAX_WEIGHT = new BigDecimal("99999999999.999");
+    public static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
+    public static final BigDecimal MAX_RATE = new BigDecimal("9999999999.9999");
+    public static final int MAX_TEXT = 500;
 
     private PurchaseFields() {
     }
 
-    static void throwIfAny(List<FieldViolation> problems) {
+    public static void throwIfAny(List<FieldViolation> problems) {
         if (!problems.isEmpty()) {
             throw ApiException.invalid(problems);
         }
     }
 
-    static ApiException invalid(String field, FieldErrorCode code, String message) {
+    public static ApiException invalid(String field, FieldErrorCode code, String message) {
         return ApiException.invalid(List.of(new FieldViolation(field, code, message)));
     }
 
@@ -37,7 +38,7 @@ final class PurchaseFields {
      *
      * @param aboveMin true when the value must be more than {@code min}, not equal to it
      */
-    static BigDecimal decimal(List<FieldViolation> problems, String field, BigDecimal value, int scale, BigDecimal min,
+    public static BigDecimal decimal(List<FieldViolation> problems, String field, BigDecimal value, int scale, BigDecimal min,
                               boolean aboveMin, BigDecimal max, String message) {
         if (value == null) {
             return null;
@@ -55,7 +56,7 @@ final class PurchaseFields {
         return value.setScale(scale);
     }
 
-    static Integer whole(List<FieldViolation> problems, String field, Integer value, int min, String message) {
+    public static Integer whole(List<FieldViolation> problems, String field, Integer value, int min, String message) {
         if (value != null && value < min) {
             problems.add(new FieldViolation(field, FieldErrorCode.OUT_OF_RANGE, message));
             return null;
@@ -64,7 +65,7 @@ final class PurchaseFields {
     }
 
     /** Trimmed, inner spaces collapsed; blank = null. */
-    static String tidy(String text) {
+    public static String tidy(String text) {
         if (text == null) {
             return null;
         }
@@ -73,7 +74,7 @@ final class PurchaseFields {
     }
 
     /** Free text (notes keep their line breaks); blank = null; at most {@link #MAX_TEXT} characters. */
-    static String text(List<FieldViolation> problems, String field, String value, boolean multiline) {
+    public static String text(List<FieldViolation> problems, String field, String value, boolean multiline) {
         String t = multiline ? (value == null || value.isBlank() ? null : value.strip()) : tidy(value);
         if (t != null && t.length() > (multiline ? 2000 : MAX_TEXT)) {
             problems.add(new FieldViolation(field, FieldErrorCode.TOO_LONG, "This is too long."));

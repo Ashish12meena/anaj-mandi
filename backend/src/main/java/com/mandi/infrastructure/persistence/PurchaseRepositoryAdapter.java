@@ -24,6 +24,7 @@ import com.mandi.domain.entity.purchase.StockReceipt;
 import com.mandi.domain.enums.AllocationStatus;
 import com.mandi.domain.enums.DocumentStatus;
 import com.mandi.domain.enums.PaymentStatus;
+import com.mandi.domain.enums.RecordStatus;
 import com.mandi.domain.enums.StockStatus;
 import com.mandi.infrastructure.persistence.jpa.PurchaseCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.PurchaseQueryRepository;
@@ -46,6 +47,14 @@ class PurchaseRepositoryAdapter implements PurchaseRepositoryPort {
     @Override
     public long countAwaitingStock(long firmId) {
         return queries.countByStockNot(firmId, DocumentStatus.CONFIRMED, StockStatus.RECEIVED);
+    }
+
+    @Override
+    public BigDecimal awaitingStockKg(long firmId, long cropId) {
+        BigDecimal bought = queries.netWeightAwaitingStock(firmId, cropId, DocumentStatus.CONFIRMED, StockStatus.RECEIVED);
+        BigDecimal received = queries.receivedAwaitingStock(firmId, cropId, DocumentStatus.CONFIRMED, StockStatus.RECEIVED,
+                RecordStatus.ACTIVE);
+        return bought.subtract(received).max(BigDecimal.ZERO);
     }
 
     @Override

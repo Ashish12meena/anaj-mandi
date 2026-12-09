@@ -124,6 +124,16 @@ public enum MandiErrorCode implements ErrorCode {
             "The deductions are more than the purchase amount. Check the charges."),
     PARTY_INACTIVE("PARTY_INACTIVE", 409, ErrorCategory.BUSINESS, "This farmer or client is deactivated. Reactivate them first."),
 
+    // ---- sales (PRD 14, 20) ------------------------------------------------------
+    SALE_NOT_FOUND("SALE_NOT_FOUND", 404, ErrorCategory.CLIENT, "Sale not found. It may belong to another firm."),
+    SALE_NOT_DRAFT("SALE_NOT_DRAFT", 409, ErrorCategory.BUSINESS,
+            "This sale is no longer a draft. It may have just been confirmed."),
+    SALE_NOT_CONFIRMED("SALE_NOT_CONFIRMED", 409, ErrorCategory.BUSINESS, "Only a confirmed sale can do this."),
+    SALE_TOTAL_CHANGED("SALE_TOTAL_CHANGED", 409, ErrorCategory.BUSINESS,
+            "The net receivable has changed (the sale charges may have changed). Check the calculation and confirm again."),
+    SALE_NET_RECEIVABLE_NEGATIVE("SALE_NET_RECEIVABLE_NEGATIVE", 409, ErrorCategory.BUSINESS,
+            "The deductions are more than the sale amount. Check the charges."),
+
     // ---- double taps and retries (architecture.md 6.5) -----------------------------
     IDEMPOTENCY_KEY_REQUIRED("IDEMPOTENCY_KEY_REQUIRED", 400, ErrorCategory.CLIENT,
             "This action needs an X-Idempotency-Key header (8 to 128 letters, digits, '.', '_', ':' or '-')."),

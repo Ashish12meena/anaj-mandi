@@ -7,10 +7,15 @@ import { roundTo, type ChargeLineInput, type ChargeLineResult, type ChargeRule, 
  *
  *   1. Gross sale amount  = quantity in the rate unit x rate
  *   2. Net receivable     = gross - lines deducted from the client bill
- *   3. Cost of goods sold = quantity x current average cost per kg (godown + crop)
+ *   3. Cost of goods sold = quantity x current average cost per kg (godown + crop); selling all
+ *                           that is left takes its whole value (StockValuation.java)
  *   4. Sale margin        = net receivable - cost of goods - firm-paid lines
  *
  * Money is rounded to Rs 0.01 half up (PRD 5.6 default; no sale rounding rules are defined).
+ * Charge lines use the purchase bases on the sale quantity; a sale has one vehicle.
+ *
+ * Step for step the twin of SaleCalculator.java: both must pass every case in
+ * calc-test-cases/sale (sharedCases.test.ts, SharedSaleCasesTest). Change both together.
  */
 export type SaleSettings = { charges: ChargeRule[] }
 
@@ -19,12 +24,14 @@ export type SaleInput = {
   rate?: string
   rateUnit: 'per_quintal' | 'per_kg'
   bagCount?: string
-  vehicleCount?: string
-  /** Stock of the chosen godown + crop when the sale is entered. */
-  stock: { availableKg: Decimal; avgCostPerKg: Decimal } | null
+  /** Stock of the chosen godown + crop when the sale is entered; null until both are chosen. */
+  stock: SaleStock | null
   addedRuleIds?: string[]
   lines?: ChargeLineInput[]
 }
+
+/** The godown + crop holding. Selling all of it takes all of valueRs. */
+export type SaleStock = { availableKg: Decimal.Value; avgCostPerKg: Decimal.Value; valueRs: Decimal.Value }
 
 export type SalePreview = {
   missing: string[]
@@ -55,14 +62,16 @@ export function previewSale(input: SaleInput, settings: SaleSettings): SalePrevi
   const qty = num(input.quantityKg)
   const rate = num(input.rate)
   const bags = num(input.bagCount)
-  const vehicles = num(input.vehicleCount) ?? new Decimal(1)
   if (!qty) missing.push('quantity')
   if (!rate) missing.push('rate')
-  if (!input.stock) missing.push('stock')
+  const stock = input.stock
+    ? { availableKg: new Decimal(input.stock.availableKg), avgCostPerKg: new Decimal(input.stock.avgCostPerKg), valueRs: new Decimal(input.stock.valueRs) }
+    : null
+  if (!stock) missing.push('stock')
 
   const empty = (): SalePreview => ({ missing, insufficientStock: false, quantityKg: qty, grossAmount: null, invoiceLines: [], firmLines: [],
     otherLines: [], invoiceDeductionsTotal: new Decimal(0), firmChargesTotal: new Decimal(0), netReceivable: null, costOfGoods: null,
-    margin: null, stockAfterKg: qty && input.stock ? input.stock.availableKg.minus(qty) : null })
+    margin: null, stockAfterKg: qty && stock ? stock.availableKg.minus(qty) : null })
   if (!qty || !rate) return empty()
 
   // 1. Gross sale amount
@@ -78,7 +87,7 @@ export function previewSale(input: SaleInput, settings: SaleSettings): SalePrevi
       case 'per_quintal': base = qty.div(100); amount = base.times(r); break
       case 'per_kg': base = qty; amount = base.times(r); break
       case 'per_bag': base = bags ?? new Decimal(0); amount = base.times(r); break
-      case 'per_vehicle': base = vehicles; amount = base.times(r); break
+      case 'per_vehicle': base = new Decimal(1); amount = r; break
       case 'percent': base = grossAmount.value; amount = base.times(r).div(100); break
       case 'fixed': base = null; amount = r; break
     }
@@ -98,10 +107,12 @@ export function previewSale(input: SaleInput, settings: SaleSettings): SalePrevi
 
   // 2. Net receivable; 3. cost of goods sold; 4. margin. "Other party" lines have no money effect.
   const netReceivable = grossAmount.value.minus(invoiceDeductionsTotal)
-  const costOfGoods = input.stock ? roundTo(qty.times(input.stock.avgCostPerKg), MONEY) : null
+  const costOfGoods = stock
+    ? (qty.equals(stock.availableKg) ? stock.valueRs : qty.times(stock.avgCostPerKg)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+    : null
   const margin = costOfGoods ? netReceivable.minus(costOfGoods).minus(firmChargesTotal) : null
-  const insufficientStock = Boolean(input.stock && qty.gt(input.stock.availableKg))
+  const insufficientStock = Boolean(stock && qty.gt(stock.availableKg))
 
   return { missing, insufficientStock, quantityKg: qty, grossAmount, invoiceLines, firmLines, otherLines, invoiceDeductionsTotal,
-    firmChargesTotal, netReceivable, costOfGoods, margin, stockAfterKg: input.stock ? input.stock.availableKg.minus(qty) : null }
+    firmChargesTotal, netReceivable, costOfGoods, margin, stockAfterKg: stock ? stock.availableKg.minus(qty) : null }
 }

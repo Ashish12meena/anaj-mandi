@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence.jpa;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -21,6 +22,7 @@ import com.mandi.domain.entity.purchase.StockReceipt;
 import com.mandi.domain.enums.AllocationStatus;
 import com.mandi.domain.enums.DocumentStatus;
 import com.mandi.domain.enums.PaymentStatus;
+import com.mandi.domain.enums.RecordStatus;
 import com.mandi.domain.enums.StockStatus;
 
 /** Reads from {@code purchases}, {@code stock_receipts} and the payment allocations that settle purchases. */
@@ -31,6 +33,20 @@ public interface PurchaseQueryRepository extends Repository<Purchase, Long> {
             where p.firmId = :firmId and p.status = :status and p.stockStatus <> :received""")
     long countByStockNot(@Param("firmId") Long firmId, @Param("status") DocumentStatus status,
                          @Param("received") StockStatus received);
+
+    @Query("""
+            select coalesce(sum(p.netWeightKg), 0) from Purchase p
+            where p.firmId = :firmId and p.cropId = :cropId and p.status = :confirmed and p.stockStatus <> :received""")
+    BigDecimal netWeightAwaitingStock(@Param("firmId") Long firmId, @Param("cropId") Long cropId,
+                                      @Param("confirmed") DocumentStatus confirmed, @Param("received") StockStatus received);
+
+    @Query("""
+            select coalesce(sum(r.quantityKg), 0) from StockReceipt r join Purchase p on p.id = r.purchaseId and p.firmId = r.firmId
+            where p.firmId = :firmId and p.cropId = :cropId and p.status = :confirmed and p.stockStatus <> :received
+              and r.status = :active""")
+    BigDecimal receivedAwaitingStock(@Param("firmId") Long firmId, @Param("cropId") Long cropId,
+                                     @Param("confirmed") DocumentStatus confirmed, @Param("received") StockStatus received,
+                                     @Param("active") RecordStatus active);
 
     @Query("select p from Purchase p where p.firmId = :firmId and p.publicId = :publicId")
     Optional<Purchase> findByPublicId(@Param("firmId") Long firmId, @Param("publicId") UUID publicId);

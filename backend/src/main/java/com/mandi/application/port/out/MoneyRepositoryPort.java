@@ -25,10 +25,16 @@ public interface MoneyRepositoryPort {
     /** The expenses made from a purchase's firm-paid charge lines, active and cancelled. */
     List<Expense> findExpensesOfPurchase(long firmId, long purchaseId);
 
+    /** The expenses made from a sale's firm-paid charge lines, active and cancelled. */
+    List<Expense> findExpensesOfSale(long firmId, long saleId);
+
     List<Payment> findPayments(long firmId, Collection<Long> paymentIds);
 
     /** The farmer's active payments, oldest first, locked (FOR UPDATE) for allocating. */
     List<Payment> lockFarmerPayments(long firmId, long farmerId);
+
+    /** The client's active receipts, oldest first, locked (FOR UPDATE) for allocating. */
+    List<Payment> lockClientReceipts(long firmId, long clientId);
 
     /** Amount allocated by active allocations, per payment (missing = nothing). */
     Map<Long, BigDecimal> allocatedAmounts(long firmId, Collection<Long> paymentIds);

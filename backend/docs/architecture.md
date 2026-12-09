@@ -293,6 +293,30 @@ applied in full go to the new purchase, oldest first, up to its net payable, eac
 on its payment's date. The purchase row is locked first, then the payments (`FOR UPDATE`). A
 payment dated in the locked period cannot be applied again (PRD 20.4), so it stays an advance.
 
+**Sales** (9 Dec 2026, PRD 14, 20.3; any member drafts and confirms, owners cancel). The same
+shape as purchases; the calculation is `SaleCalculator`, the twin of `previewSale`, both run against
+`calc-test-cases/sale`.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/sales/settings?mandiId&cropId&godownId&date` | The mandi's sale charges in force (none without a mandi), the godown + crop holding (`availableKg`, `avgCostPerKg`, `value`; null until both are given) and `awaitingKg`, the crop bought but not yet received into a godown (it cannot be sold) |
+| `GET /api/v1/sales` | Filters `from`, `to`, `cropId`, `godownId`, `clientId`, `q` (client name or bill number), `status`, `paymentStatus`; paged like purchases. Rows carry the margin |
+| `GET /api/v1/sales/{id}` | Everything, from the saved snapshot: amounts, charge lines, the user's charge changes, the holding it was costed against, cost of goods and margin (confirmed), receipts applied, firm-paid expenses |
+| `POST /api/v1/sales`, `PUT /{id}`, `DELETE /{id}` | A draft, as for purchases (`SALE_NOT_DRAFT`, `DRAFT_NOT_YOURS`). Quantity in kg (3 decimals), rate per quintal or per kg; lines are `DEDUCT_FROM_INVOICE`, `FIRM_PAYS` (with an expense category) or `OTHER_PARTY` |
+| `POST /api/v1/sales/{id}/confirm` `{expectedNetReceivable, expenseMoneyAccountId, expensePaymentMode}` | Locks the draft, requires client, crop, godown, quantity and rate, an active client, crop and godown; locks the holding and recalculates against it. `STOCK_NOT_ENOUGH` above what the godown holds, `SALE_NET_RECEIVABLE_NEGATIVE` below zero, `SALE_TOTAL_CHANGED` if the net receivable differs from what the user saw. Then numbers it, takes the stock out, posts, records firm-paid expenses and applies the client's advances |
+| `POST /api/v1/sales/{id}/cancel` `{reason}` | Owner only, reason required, only a confirmed sale (`SALE_NOT_CONFIRMED`), not when its date or an expense's date is locked. Puts the stock back at the cost it left with, reverses every entry on the original dates, cancels the expenses and their payment, releases receipts applied to it (they become client advances). The number stays |
+| `PUT /api/v1/sales/{id}/details`, `POST /{id}/print` | Vehicle no., client reference and notes (record only, audited); print log (`SALE_BILL`) |
+
+Posting on confirm (`JournalPoster`, source `SALE`, one entry): Dr Client receivable (with the
+party) for the net receivable, Dr Sale invoice deductions for gross − net, Cr Sales for the gross;
+Dr Cost of goods sold / Cr Stock for the cost of goods. `StockLedger.stockOut` (movement
+`SALE_DISPATCH`) values the stock with `StockValuation.outValue`: quantity x the average cost, or the
+whole value when the sale takes everything left. The calculation uses the same function, and confirm
+checks that the movement's cost equals the sale's cost of goods. Firm-paid lines become expenses as
+for purchases; "other party" lines are kept on the sale and move no money. Lock order: the sale row,
+the stock balance, the SALE sequence, then the payment and expense sequences and the client's
+receipts.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 
@@ -394,6 +418,9 @@ Written so far: `PeriodGuard` (rule 14), `JournalPoster` and `StockLedger` (rule
 `FirmRepositoryPort.lockDocumentSequence` / `saveDocumentSequence`). `JournalPoster` throws `IllegalArgumentException` on an
 unbalanced or malformed entry, a programming error rather than a user error; `reverse` posts the
 mirror entry on the original date. `StockLedger.reverse` refuses with `STOCK_NOT_ENOUGH`.
+`StockLedger.stockOut` (sales) locks the balance, refuses with `STOCK_NOT_ENOUGH` when the godown
+holds less, and values what leaves with `StockValuation.outValue`; `holding` is an unlocked read for
+screens, `lockHolding` the locked one for a confirm that must cost against what it locked.
 
 Deliberately **not** doors: assignment of a purchase number to a draft (inside
 `DocumentNumberAllocator`), and rounding (a pure `domain.policy` function, so there is nothing to lock).

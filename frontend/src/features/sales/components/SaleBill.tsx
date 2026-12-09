@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next'
+import Decimal from 'decimal.js'
 import { pickName } from '@/i18n'
 import { formatDate, formatKg, formatNumber, formatQtl, formatRate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops, godowns, TODAY, type Firm } from '@/mocks/data'
-import type { Sale } from '@/mocks/stock'
-import type { Client } from '@/mocks/clientStore'
+import type { Firm } from '@/mocks/data'
+import { businessToday } from '@/features/purchases/purchases'
+import type { SaleRecord } from '../sales'
 import { chargeBasisText } from '@/features/purchases/components/chargeText'
 import { Info, Line, Signature } from '@/features/purchases/components/PurchaseBill'
 
@@ -13,9 +14,8 @@ import { Info, Line, Signature } from '@/features/purchases/components/PurchaseB
  * Only the lines deducted from the client bill are printed: freight the firm pays, cost of goods
  * and margin are the firm's own figures and never appear on the client's copy.
  */
-export function SaleBill({ sale, client, firm, language, format }: {
-  sale: Sale
-  client: Client | undefined
+export function SaleBill({ sale, firm, language, format }: {
+  sale: SaleRecord
   firm: Firm
   language: 'en' | 'hi'
   format: 'a4' | 'receipt'
@@ -26,9 +26,10 @@ export function SaleBill({ sale, client, firm, language, format }: {
   const kg = t('common.kg')
   const qtl = t('common.qtl')
   const receipt = format === 'receipt'
-  const crop = crops.find((c) => c.id === sale.cropId)!
-  const godown = godowns.find((g) => g.id === sale.godownId)!
-  const d = sale.details ?? {}
+  const { client, crop, godown, details: d } = sale
+  const quantity = sale.quantity ?? new Decimal(0)
+  const perUnit = sale.rateUnit === 'per_kg' ? t('common.perKg') : t('common.perQtl')
+  const today = businessToday()
   const cancelled = sale.status === 'cancelled'
 
   return (
@@ -63,9 +64,9 @@ export function SaleBill({ sale, client, firm, language, format }: {
 
       <section className={cn('grid gap-x-6 gap-y-1 border-b border-line py-3', receipt ? 'grid-cols-1' : 'grid-cols-2')}>
         <Info label={t('saleBill.client')}><strong>{client?.name}</strong></Info>
-        <Info label={t('bill.crop')}>{pickName(crop, language)}</Info>
+        <Info label={t('bill.crop')}>{crop ? pickName(crop, language) : ''}</Info>
         <Info label={t('saleBill.place')}>{client?.village}</Info>
-        <Info label={t('saleBill.godown')}>{godown.name_en}</Info>
+        <Info label={t('saleBill.godown')}>{godown?.name}</Info>
         <Info label={t('bill.mobile')}>{client?.mobile}</Info>
         {d.vehicleNo && <Info label={t('bill.vehicleNo')}>{d.vehicleNo}</Info>}
         {d.clientRef && <Info label={t('saleBill.clientRef')}>{d.clientRef}</Info>}
@@ -73,10 +74,10 @@ export function SaleBill({ sale, client, firm, language, format }: {
 
       <section className="border-b border-line py-3">
         {sale.bagCount && <Line label={t('bill.bags')} value={formatNumber(sale.bagCount, 0)} />}
-        <Line strong label={t('saleBill.quantity')} value={`${formatKg(sale.quantity, kg)} (${formatQtl(sale.quantity, qtl)})`} />
-        <Line label={t('bill.rate')} value={`${formatRate(sale.rate)}${t('common.perQtl')}`} />
-        <Line strong label={t('bill.grossAmount')} value={formatRupees(sale.grossAmount)}
-          note={`${formatQtl(sale.quantity, qtl)} × ${formatRate(sale.rate)}${t('common.perQtl')}`} />
+        <Line strong label={t('saleBill.quantity')} value={`${formatKg(quantity, kg)} (${formatQtl(quantity, qtl)})`} />
+        <Line label={t('bill.rate')} value={`${formatRate(sale.rate)}${perUnit}`} />
+        <Line strong label={t('bill.grossAmount')} value={formatRupees(sale.grossAmount ?? '0')}
+          note={`${sale.rateUnit === 'per_kg' ? formatKg(quantity, kg) : formatQtl(quantity, qtl)} × ${formatRate(sale.rate)}${perUnit}`} />
         {s.invoiceLines.some((l) => !l.removed) && (
           <>
             <p className="mt-2 mb-1 font-semibold">{t('saleBill.deductions')}</p>
@@ -90,10 +91,10 @@ export function SaleBill({ sale, client, firm, language, format }: {
       </section>
 
       <section className="border-b-2 border-ink py-3">
-        <Line strong large label={t('saleBill.receivable')} value={formatRupees(sale.netReceivable)} />
-        {sale.receivedAmount.gt(0) && (
+        <Line strong large label={t('saleBill.receivable')} value={formatRupees(sale.netReceivable ?? '0')} />
+        {sale.paidAmount.gt(0) && !cancelled && (
           <>
-            <Line label={t('saleBill.received', { date: formatDate(TODAY) })} value={`− ${formatRupees(sale.receivedAmount)}`} />
+            <Line label={t('saleBill.received', { date: formatDate(today) })} value={`− ${formatRupees(sale.paidAmount)}`} />
             <Line strong label={t('saleBill.balanceDue')} value={formatRupees(sale.outstanding)} />
           </>
         )}
@@ -103,7 +104,7 @@ export function SaleBill({ sale, client, firm, language, format }: {
         <Signature>{t('saleBill.clientSignature')}</Signature>
         <Signature>{t('bill.firmSignature', { firm: firm.name })}</Signature>
       </footer>
-      <p className="mt-6 text-[10px] text-ink-secondary">{t('bill.snapshotNote')} {t('bill.printed', { date: formatDate(TODAY) })}</p>
+      <p className="mt-6 text-[10px] text-ink-secondary">{t('bill.snapshotNote')} {t('bill.printed', { date: formatDate(today) })}</p>
     </article>
   )
 }

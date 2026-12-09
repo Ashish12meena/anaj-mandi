@@ -33,9 +33,8 @@ import com.mandi.domain.enums.RateUnit;
  *
  * <p>Table {@code sales} - sql/v1/08_sales.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
- * Setters are open for now: when this table's feature is built, fields that must not
- * change after confirmation lose their setters in favour of business methods
- * (docs/architecture.md section 4.4).
+ * The number, the statuses and who confirmed or cancelled it change only through
+ * {@link #confirm}, {@link #cancel} and {@link #paid}; a confirmed sale's charge lines never change.
  */
 @Entity
 @Table(name = "sales")
@@ -52,9 +51,11 @@ public class Sale extends AuditableEntity {
     @Column(name = "firm_id", nullable = false)
     private Long firmId;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "sale_no")
     private String saleNo;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "financial_year")
     private String financialYear;
 
@@ -120,26 +121,33 @@ public class Sale extends AuditableEntity {
     @Column(name = "calc_snapshot")
     private String calcSnapshot;
 
+    @Setter(AccessLevel.NONE)
     @Convert(converter = DocumentStatus.JpaConverter.class)
     @Column(name = "status", nullable = false)
     private DocumentStatus status = DocumentStatus.DRAFT;
 
+    @Setter(AccessLevel.NONE)
     @Convert(converter = PaymentStatus.JpaConverter.class)
     @Column(name = "payment_status", nullable = false)
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "confirmed_by")
     private Long confirmedBy;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_by")
     private Long cancelledBy;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancel_reason")
     private String cancelReason;
 
@@ -148,12 +156,76 @@ public class Sale extends AuditableEntity {
     private List<SaleChargeLine> chargeLines = new ArrayList<>();
 
     public void addChargeLine(SaleChargeLine chargeLine) {
+        requireDraft();
         chargeLines.add(chargeLine);
         chargeLine.setSale(this);
     }
 
-    public void removeChargeLine(SaleChargeLine chargeLine) {
-        chargeLines.remove(chargeLine);
-        chargeLine.setSale(null);
+    /** A draft's lines are worked out again on every save; a confirmed sale's never change. */
+    public void clearChargeLines() {
+        requireDraft();
+        chargeLines.forEach(l -> l.setSale(null));
+        chargeLines.clear();
+    }
+
+    public boolean isDraft() {
+        return status == DocumentStatus.DRAFT;
+    }
+
+    public boolean isConfirmed() {
+        return status == DocumentStatus.CONFIRMED;
+    }
+
+    /**
+     * Draft -> confirmed (PRD 14.5): the bill number, its financial year, who and when. The use case
+     * has already saved the final calculation on the draft.
+     */
+    public void confirm(String saleNo, String financialYear, Long userId, Instant at) {
+        requireDraft();
+        if (saleNo == null || financialYear == null || userId == null || at == null) {
+            throw new IllegalArgumentException("A confirmed sale has a number, a year, a user and a time");
+        }
+        this.saleNo = saleNo;
+        this.financialYear = financialYear;
+        this.confirmedBy = userId;
+        this.confirmedAt = at;
+        this.status = DocumentStatus.CONFIRMED;
+    }
+
+    /**
+     * Confirmed -> cancelled (PRD 20.3): the record stays, with who, when and why. Its stock and
+     * receipts have been taken back by the use case, so the payment status returns to unpaid.
+     */
+    public void cancel(Long userId, Instant at, String reason) {
+        if (status != DocumentStatus.CONFIRMED) {
+            throw new IllegalStateException("Only a confirmed sale can be cancelled, this one is " + status);
+        }
+        if (userId == null || at == null || reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A cancellation has a user, a time and a reason");
+        }
+        this.cancelledBy = userId;
+        this.cancelledAt = at;
+        this.cancelReason = reason;
+        this.status = DocumentStatus.CANCELLED;
+        this.paymentStatus = PaymentStatus.UNPAID;
+    }
+
+    /** Payment status from the amount settled by client receipts (PRD 14.5); never more than the net receivable. */
+    public void paid(BigDecimal paidAmount) {
+        if (status != DocumentStatus.CONFIRMED) {
+            throw new IllegalStateException("Only a confirmed sale is paid");
+        }
+        int compared = paidAmount.compareTo(netReceivable);
+        if (paidAmount.signum() < 0 || compared > 0) {
+            throw new IllegalArgumentException("Paid " + paidAmount + " of " + netReceivable);
+        }
+        this.paymentStatus = paidAmount.signum() == 0 ? PaymentStatus.UNPAID
+                : compared == 0 ? PaymentStatus.PAID : PaymentStatus.PARTIALLY_PAID;
+    }
+
+    private void requireDraft() {
+        if (status != DocumentStatus.DRAFT) {
+            throw new IllegalStateException("Only a draft changes its calculation, this sale is " + status);
+        }
     }
 }

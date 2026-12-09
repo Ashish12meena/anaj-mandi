@@ -17,6 +17,12 @@ public interface PurchaseRepositoryPort {
     /** Confirmed purchases whose stock is not fully received yet (PRD 11.2). */
     long countAwaitingStock(long firmId);
 
+    /**
+     * Kg of a crop bought on confirmed purchases but not received into any godown yet (PRD 11.2):
+     * it cannot be sold until it arrives.
+     */
+    BigDecimal awaitingStockKg(long firmId, long cropId);
+
     /** Saves the purchase with its charge lines and flushes, so a database rule fails here. */
     Purchase save(Purchase purchase);
 
