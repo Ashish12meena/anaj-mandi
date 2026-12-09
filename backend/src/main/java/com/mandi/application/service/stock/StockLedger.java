@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
@@ -151,6 +154,39 @@ public class StockLedger {
         if (balance.getQuantityKg().add(original.getQuantityKg().negate()).signum() < 0) {
             throw ApiException.of(MandiErrorCode.STOCK_NOT_ENOUGH);
         }
+        return reversal(firmId, sourceType, sourceId, original, balance, userId);
+    }
+
+    /**
+     * Takes back every movement a record made, e.g. a transfer's out and in. The balances are locked
+     * in godown + crop order first, so two cancellations never wait on each other; refused with
+     * STOCK_NOT_ENOUGH, and nothing changes, if any godown no longer holds what came into it.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<StockMovement> reverseAll(long firmId, StockSourceType sourceType, long sourceId, Long userId) {
+        List<StockMovement> originals = stock.findMovements(firmId, sourceType, sourceId).stream()
+                .sorted(Comparator.comparing(StockMovement::getGodownId).thenComparing(StockMovement::getCropId))
+                .toList();
+        if (originals.isEmpty()) {
+            throw new IllegalStateException("No stock movement for " + sourceType + " " + sourceId);
+        }
+        List<StockBalance> balances = new ArrayList<>();
+        for (StockMovement original : originals) {
+            StockBalance balance = stock.lockBalance(firmId, original.getGodownId(), original.getCropId());
+            if (balance.getQuantityKg().add(original.getQuantityKg().negate()).signum() < 0) {
+                throw ApiException.of(MandiErrorCode.STOCK_NOT_ENOUGH);
+            }
+            balances.add(balance);
+        }
+        List<StockMovement> reversals = new ArrayList<>();
+        for (int i = 0; i < originals.size(); i++) {
+            reversals.add(reversal(firmId, sourceType, sourceId, originals.get(i), balances.get(i), userId));
+        }
+        return reversals;
+    }
+
+    private StockMovement reversal(long firmId, StockSourceType sourceType, long sourceId, StockMovement original,
+                                   StockBalance balance, Long userId) {
         StockMovement reversal = new StockMovement();
         reversal.setFirmId(firmId);
         reversal.setGodownId(original.getGodownId());

@@ -23,8 +23,7 @@ import com.mandi.domain.enums.RecordStatus;
  *
  * <p>Table {@code stock_transfers} - sql/v1/09_stock.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
- * Setters are open for now: when this table's feature is built, fields that must not
- * change after confirmation lose their setters in favour of business methods
+ * The status and cancellation fields change only through {@link #cancel}
  * (docs/architecture.md section 4.4).
  */
 @Entity
@@ -66,17 +65,36 @@ public class StockTransfer extends AuditableEntity {
     @Column(name = "notes")
     private String notes;
 
+    @Setter(AccessLevel.NONE)
     @Convert(converter = RecordStatus.JpaConverter.class)
     @Column(name = "status", nullable = false)
     private RecordStatus status = RecordStatus.ACTIVE;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_by")
     private Long cancelledBy;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    @Setter(AccessLevel.NONE)
     @Column(name = "cancel_reason")
     private String cancelReason;
 
+    public boolean isActive() {
+        return status == RecordStatus.ACTIVE;
+    }
+
+    /** Cancelled by an owner with a reason (PRD 20.3); the row stays, marked cancelled. */
+    public void cancel(long userId, Instant at, String reason) {
+        if (status != RecordStatus.ACTIVE) {
+            throw new IllegalStateException("This transfer is already cancelled");
+        }
+        this.status = RecordStatus.CANCELLED;
+        this.cancelledBy = userId;
+        this.cancelledAt = at;
+        this.cancelReason = reason;
+        setUpdatedBy(userId);
+    }
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeftRight, History, Package, SlidersHorizontal } from 'lucide-react'
@@ -10,12 +10,13 @@ import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
+import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
+import { errorText } from '@/services/api/errorText'
 import { formatDate, formatKg, formatQtl, formatRupees } from '@/utils/format'
-import { crops, currentUser, godowns } from '@/mocks/data'
-import { stockBalances } from '@/mocks/stock'
-import { purchases } from '@/mocks/transactions'
-import { useFarmers } from '@/mocks/farmerStore'
+import { useCrops } from '@/features/settings/crops'
+import { useGodowns } from './godowns'
+import { useStock, type CropRef } from './stock'
 import { TransferDialog } from './components/TransferDialog'
 import { AdjustmentDialog } from './components/AdjustmentDialog'
 
@@ -23,11 +24,12 @@ const ZERO = new Decimal(0)
 
 /**
  * Stock - guideline 8.10, PRD 11. Quantities come only from movements; nobody types a stock
- * figure. Purchased-but-not-received grain is listed apart and cannot be sold (PRD 11.2).
+ * figure. Purchased-but-not-received grain is listed apart and cannot be sold (PRD 11.2). Any
+ * member moves stock between godowns; only an owner adjusts it.
  */
 export function StockPage() {
   const { t, i18n } = useTranslation()
-  const farmers = useFarmers()
+  const { firm, role } = useFirm()
   const [params, setParams] = useSearchParams()
   const godownF = params.get('godown') ?? ''
   const cropF = params.get('crop') ?? ''
@@ -39,21 +41,24 @@ export function StockPage() {
     setParams(next, { replace: true })
   }
 
-  const rows = useMemo(() => stockBalances
-    .filter((b) => (!godownF || b.godownId === godownF) && (!cropF || b.cropId === cropF))
-    .sort((a, b) => a.godownId.localeCompare(b.godownId) || a.cropId.localeCompare(b.cropId)), [godownF, cropF])
+  const godowns = useGodowns(firm.id).data?.godowns ?? []
+  const crops = useCrops(firm.id).data?.crops ?? []
+  const query = useStock(firm.id, godownF, cropF)
+  const rows = query.data?.holdings ?? []
+  const waiting = query.data?.awaiting ?? []
+  // Every holding, for the dialogs' "available" figures, whatever the page is filtered to.
+  const all = useStock(firm.id).data?.holdings ?? []
   const totalValue = rows.reduce((s, r) => s.plus(r.value), ZERO)
 
   // Totals per crop - quantities of different crops are never added together (guideline 2: units)
-  const byCrop = crops.map((c) => {
-    const rs = rows.filter((r) => r.cropId === c.id)
-    return { crop: c, kg: rs.reduce((s, r) => s.plus(r.kg), ZERO), value: rs.reduce((s, r) => s.plus(r.value), ZERO) }
-  }).filter((x) => x.kg.gt(0))
-
-  const waiting = purchases.filter((p) => p.status === 'confirmed' && p.stockStatus !== 'received'
-    && (!godownF || p.godownId === godownF) && (!cropF || p.cropId === cropF))
+  const byCrop = [...rows.reduce((m, r) => {
+    const x = m.get(r.crop.id) ?? { crop: r.crop, kg: ZERO, value: ZERO }
+    m.set(r.crop.id, { crop: r.crop, kg: x.kg.plus(r.kg), value: x.value.plus(r.value) })
+    return m
+  }, new Map<string, { crop: CropRef; kg: Decimal; value: Decimal }>()).values()]
   const kg = t('common.kg')
   const qtl = t('common.qtl')
+  const anyFilter = Boolean(godownF || cropF)
 
   return (
     <div className="space-y-6">
@@ -63,7 +68,7 @@ export function StockPage() {
         actions={
           <>
             <Link to="/stock-movements" className={buttonVariants({ variant: 'ghost' })}><History aria-hidden="true" />{t('stock.movements')}</Link>
-            {currentUser.role === 'owner' && (
+            {role === 'owner' && (
               <Button variant="secondary" onClick={() => setAdjusting(true)}><SlidersHorizontal aria-hidden="true" />{t('stock.adjust')}</Button>
             )}
             <Button onClick={() => setTransferring(true)}><ArrowLeftRight aria-hidden="true" />{t('stock.transfer')}</Button>
@@ -71,22 +76,24 @@ export function StockPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {byCrop.map(({ crop, kg: q, value }) => (
-          <div key={crop.id} className="rounded-lg border border-line bg-surface p-4">
-            <p className="text-sm text-ink-secondary">{pickName(crop, i18n.language)}</p>
-            <p className="tabular mt-1 text-xl font-semibold text-ink">{formatQtl(q, qtl)}</p>
-            <p className="tabular text-sm text-ink-secondary">{formatRupees(value)}</p>
-          </div>
-        ))}
-      </div>
+      {byCrop.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {byCrop.map(({ crop, kg: q, value }) => (
+            <div key={crop.id} className="rounded-lg border border-line bg-surface p-4">
+              <p className="text-sm text-ink-secondary">{pickName(crop, i18n.language)}</p>
+              <p className="tabular mt-1 text-xl font-semibold text-ink">{formatQtl(q, qtl)}</p>
+              <p className="tabular text-sm text-ink-secondary">{formatRupees(value)}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <Panel>
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 lg:max-w-xl">
           <Field label={t('stock.filters.godown')}>
             <Select value={godownF} onChange={(e) => set('godown', e.target.value)} className="h-9">
               <option value="">{t('common.all')}</option>
-              {godowns.map((g) => <option key={g.id} value={g.id}>{g.name_en}</option>)}
+              {godowns.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </Select>
           </Field>
           <Field label={t('stock.filters.crop')}>
@@ -97,9 +104,14 @@ export function StockPage() {
           </Field>
         </div>
 
-        {rows.length === 0 ? (
-          <EmptyState icon={Package} message={t('stock.empty')}
-            action={<Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button>} />
+        {query.isError ? (
+          <EmptyState icon={Package} message={errorText(t, query.error)}
+            action={<Button variant="secondary" onClick={() => void query.refetch()}>{t('mandis.retry')}</Button>} />
+        ) : query.isPending ? (
+          <p className="px-5 py-8 text-sm text-ink-secondary">{t('common.loading')}</p>
+        ) : rows.length === 0 ? (
+          <EmptyState icon={Package} message={anyFilter ? t('stock.empty') : t('stock.none')}
+            action={anyFilter ? <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button> : undefined} />
         ) : (
           <Table>
             <THead>
@@ -114,17 +126,19 @@ export function StockPage() {
             </THead>
             <TBody>
               {rows.map((r) => (
-                <Tr key={`${r.godownId}|${r.cropId}`}>
-                  <Td primary>{godowns.find((g) => g.id === r.godownId)?.name_en}</Td>
-                  <Td primary>{pickName(crops.find((c) => c.id === r.cropId)!, i18n.language)}</Td>
+                <Tr key={`${r.godown.id}|${r.crop.id}`}>
+                  <Td primary>{r.godown.name}</Td>
+                  <Td primary>{pickName(r.crop, i18n.language)}</Td>
                   <Td numeric>
                     <span className="font-semibold">{formatQtl(r.kg, qtl)}</span>
-                    <span className="block text-xs text-ink-secondary">{formatKg(r.kg, kg)}</span>
+                    <span className="block text-xs text-ink-secondary">
+                      {formatKg(r.kg, kg)}{r.bags > 0 && ` · ${t('stock.bagCount', { count: r.bags })}`}
+                    </span>
                   </Td>
                   <Td numeric>{formatRupees(r.avgCostPerKg)}</Td>
                   <Td numeric className="font-medium">{formatRupees(r.value)}</Td>
                   <Td actions className="whitespace-nowrap text-right">
-                    <Link to={`/stock-movements?godown=${r.godownId}&crop=${r.cropId}`} className="text-sm font-medium text-primary hover:underline">{t('stock.movements')}</Link>
+                    <Link to={`/stock-movements?godown=${r.godown.id}&crop=${r.crop.id}`} className="text-sm font-medium text-primary hover:underline">{t('stock.movements')}</Link>
                   </Td>
                 </Tr>
               ))}
@@ -151,18 +165,21 @@ export function StockPage() {
                 <Th>{t('purchases.columns.farmer')}</Th>
                 <Th>{t('stock.columns.godown')}</Th>
                 <Th>{t('stock.columns.crop')}</Th>
-                <Th numeric>{t('purchases.columns.netWeight')}</Th>
+                <Th numeric>{t('stock.pending')}</Th>
               </Tr>
             </THead>
             <TBody>
               {waiting.map((p) => (
-                <Tr key={p.id}>
+                <Tr key={p.purchaseId}>
                   <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
-                  <Td primary className="whitespace-nowrap"><Link to={`/purchases/${p.id}`} className="font-medium text-primary hover:underline">{p.billNo}</Link></Td>
-                  <Td primary>{farmers.find((f) => f.id === p.farmerId)?.name}</Td>
-                  <Td>{godowns.find((g) => g.id === p.godownId)?.name_en}</Td>
-                  <Td>{pickName(crops.find((c) => c.id === p.cropId)!, i18n.language)}</Td>
-                  <Td numeric>{formatQtl(p.netWeightKg, qtl)}</Td>
+                  <Td primary className="whitespace-nowrap"><Link to={`/purchases/${p.purchaseId}`} className="font-medium text-primary hover:underline">{p.billNo}</Link></Td>
+                  <Td primary>{p.farmer?.name ?? '–'}</Td>
+                  <Td>{p.godown?.name ?? '–'}</Td>
+                  <Td>{pickName(p.crop, i18n.language)}</Td>
+                  <Td numeric>
+                    <span className="font-semibold">{formatQtl(p.pendingKg, qtl)}</span>
+                    {p.receivedKg.gt(0) && <span className="block text-xs text-ink-secondary">{t('stock.receivedOf', { received: formatKg(p.receivedKg, kg), total: formatKg(p.netWeightKg, kg) })}</span>}
+                  </Td>
                 </Tr>
               ))}
             </TBody>
@@ -170,8 +187,11 @@ export function StockPage() {
         )}
       </Panel>
 
-      <TransferDialog open={transferring} onOpenChange={setTransferring} />
-      <AdjustmentDialog open={adjusting} onOpenChange={setAdjusting} />
+      <TransferDialog key={transferring ? 'open' : 'closed'} open={transferring} onOpenChange={setTransferring} holdings={all}
+        godowns={godowns.filter((g) => g.isActive)} />
+      <AdjustmentDialog key={adjusting ? 'open-a' : 'closed-a'} open={adjusting} onOpenChange={setAdjusting} holdings={all}
+        godowns={godowns.filter((g) => g.isActive)} crops={crops.filter((c) => c.isActive)} />
     </div>
   )
 }
+

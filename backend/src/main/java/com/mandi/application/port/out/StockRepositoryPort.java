@@ -1,5 +1,6 @@
 package com.mandi.application.port.out;
 
+import java.util.List;
 import java.util.Optional;
 
 import com.mandi.domain.entity.stock.StockBalance;
@@ -20,4 +21,7 @@ public interface StockRepositoryPort {
 
     /** The movement a record made (not a reversal). */
     Optional<StockMovement> findMovement(long firmId, StockSourceType sourceType, long sourceId);
+
+    /** Every movement a record made (not reversals), e.g. a transfer's out and in. */
+    List<StockMovement> findMovements(long firmId, StockSourceType sourceType, long sourceId);
 }

@@ -58,6 +58,28 @@ class PurchaseRepositoryAdapter implements PurchaseRepositoryPort {
     }
 
     @Override
+    public List<Purchase> findAwaitingStock(long firmId) {
+        return queries.findAwaitingStock(firmId, DocumentStatus.CONFIRMED, StockStatus.RECEIVED);
+    }
+
+    @Override
+    public Map<Long, BigDecimal> receivedKg(long firmId, Collection<Long> purchaseIds) {
+        Map<Long, BigDecimal> received = new HashMap<>();
+        if (purchaseIds.isEmpty()) {
+            return received;
+        }
+        for (Object[] row : queries.receivedKg(firmId, purchaseIds, RecordStatus.ACTIVE)) {
+            received.put((Long) row[0], (BigDecimal) row[1]);
+        }
+        return received;
+    }
+
+    @Override
+    public List<StockReceipt> findReceiptsById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.findReceiptsById(firmId, ids);
+    }
+
+    @Override
     public Purchase save(Purchase purchase) {
         Objects.requireNonNull(purchase.getFirmId(), "firmId");
         return purchases.saveAndFlush(purchase);

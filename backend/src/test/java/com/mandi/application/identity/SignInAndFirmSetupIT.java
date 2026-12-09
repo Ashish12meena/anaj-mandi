@@ -2509,6 +2509,154 @@ class SignInAndFirmSetupIT {
         assertThat(code(owner.post(receipts + "/" + firstReceipt + "/cancel", body("reason", "Late")))).isEqualTo("DATE_LOCKED");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void stockMovesBetweenGodownsAndTheOwnerAdjustsIt() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Stock Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        owner.post("/api/v1/firm-users", body("name", "Staff", "mobile", staffMobile, "role", "STAFF"));
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+
+        String mandi = defaultMandi(owner);
+        Long firmMandiId = jdbc.queryForObject("SELECT id FROM firm_mandis WHERE firm_id = ? AND is_default", Long.class, firmId);
+        String crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE public_id = ?::uuid", Long.class, crop);
+        String main = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+        String back = data(owner.post("/api/v1/godowns", body("name", "Back godown")), ".id");
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Gurmeet Singh")), ".id");
+        for (String table : List.of("charge_rules", "weight_deduction_rules", "rounding_rules", "mandi_crop_defaults")) {
+            jdbc.update("UPDATE " + table + " SET is_active = false WHERE firm_id = ?", firmId);
+        }
+        jdbc.update("INSERT INTO mandi_crop_defaults (firm_id, firm_mandi_id, crop_id, bag_weight_kg, effective_from) VALUES (?, ?, ?, 50, ?::date)",
+                firmId, firmMandiId, cropId, today);
+        // 5,000 kg in the main godown at Rs 20 a kg
+        String purchase = confirmedPurchase(owner, today, mandi, farmer, crop, main, 100, "100000");
+        String purchaseNo = data(owner.get("/api/v1/purchases/" + purchase), ".purchaseNo");
+
+        MockHttpServletResponse stock = staff.get("/api/v1/stock");
+        assertThat(stock.getStatus()).isEqualTo(200);
+        assertThat((List<String>) data(stock, ".holdings[*].quantityKg")).containsExactly("5000.000");
+        assertThat((List<Integer>) data(stock, ".holdings[*].bagCount")).containsExactly(100);
+        assertThat((List<String>) data(stock, ".holdings[*].value")).containsExactly("100000.00");
+        assertThat(new java.math.BigDecimal(((List<String>) data(stock, ".holdings[*].avgCostPerKg")).get(0))).isEqualByComparingTo("20");
+        assertThat((List<Object>) data(stock, ".awaiting")).isEmpty();
+
+        // Moving stock: any member; checked first
+        String transfers = "/api/v1/stock/transfers";
+        String move = """
+                {"transferDate":"%s","cropId":"%s","fromGodownId":"%s","toGodownId":"%s","quantityKg":"%s","bagCount":%s}""";
+        assertThat(code(staff.post(transfers, move.formatted(today, crop, main, main, "100", "null")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(transfers, move.formatted(plusDays(today, 1), crop, main, back, "100", "null")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(transfers, move.formatted(today, crop, main, back, "0", "null")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(transfers, move.formatted(today, crop, main, back, "5000.001", "null")))).isEqualTo("STOCK_NOT_ENOUGH");
+        assertThat(code(staff.post(transfers, move.formatted(today, crop, main, UUID.randomUUID(), "100", "null")))).isEqualTo("GODOWN_NOT_FOUND");
+
+        // 1,000 kg (20 bags) to the back godown at the same cost; a double tap moves it once; no entry in the books
+        MockHttpServletResponse moved = staff.post(transfers, move.formatted(today, crop, main, back, "1000", "20"), "move-tap-1");
+        assertThat(moved.getStatus()).isEqualTo(201);
+        assertThat(staff.post(transfers, move.formatted(today, crop, main, back, "1000", "20"), "move-tap-1").getHeader("Idempotent-Replayed"))
+                .isEqualTo("true");
+        String transfer = data(moved, ".id");
+        assertThat((String) data(moved, ".value")).isEqualTo("20000.00");
+        assertThat((String) data(moved, ".fromGodown.id")).isEqualTo(main);
+        assertThat((String) data(moved, ".toGodown.name")).isEqualTo("Back godown");
+        assertThat((String) data(moved, ".status")).isEqualTo("ACTIVE");
+        stock = staff.get("/api/v1/stock");
+        assertThat((List<String>) data(stock, ".holdings[*].godown.name")).containsExactly("Back godown", "Main godown");
+        assertThat((List<String>) data(stock, ".holdings[*].quantityKg")).containsExactly("1000.000", "4000.000");
+        assertThat((List<Integer>) data(stock, ".holdings[*].bagCount")).containsExactly(20, 80);
+        assertThat((List<String>) data(stock, ".holdings[*].value")).containsExactly("20000.00", "80000.00");
+        assertThat((List<String>) data(staff.get("/api/v1/stock?godownId=" + back), ".holdings[*].quantityKg")).containsExactly("1000.000");
+        assertThat((List<Object>) data(staff.get("/api/v1/stock?godownId=" + UUID.randomUUID()), ".holdings")).isEmpty();
+        assertThat(count("SELECT count(*) FROM journal_entries WHERE firm_id = ? AND source_type = 'stock_transfer'", firmId)).isZero();
+        assertThat(balance(firmId, "stock")).isEqualByComparingTo("100000.00");
+
+        // Adjusting: owner only, with a reason and a note, at the average cost; never below zero
+        String adjustments = "/api/v1/stock/adjustments";
+        String adjust = """
+                {"adjustmentDate":"%s","godownId":"%s","cropId":"%s","quantityKg":"%s","reason":"%s","notes":%s}""";
+        assertThat(code(staff.post(adjustments, adjust.formatted(today, main, crop, "-100", "MOISTURE_LOSS", "\"Dried\"")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(owner.post(adjustments, adjust.formatted(today, main, crop, "0", "MOISTURE_LOSS", "\"Dried\"")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post(adjustments, adjust.formatted(today, main, crop, "-100", "MOISTURE_LOSS", "null")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post(adjustments, adjust.formatted(today, main, crop, "-4000.001", "DAMAGE", "\"Rain\"")))).isEqualTo("STOCK_NOT_ENOUGH");
+        MockHttpServletResponse loss = owner.post(adjustments, adjust.formatted(today, main, crop, "-100", "MOISTURE_LOSS", "\"Dried in the sun\""));
+        assertThat(loss.getStatus()).isEqualTo(201);
+        String lossId = data(loss, ".id");
+        assertThat((String) data(loss, ".quantityKg")).isEqualTo("-100.000");
+        assertThat((String) data(loss, ".value")).isEqualTo("-2000.00");
+        assertThat((String) data(loss, ".reason")).isEqualTo("MOISTURE_LOSS");
+        MockHttpServletResponse gain = owner.post(adjustments, adjust.formatted(today, back, crop, "50", "COUNT_CORRECTION", "\"Recounted\""));
+        assertThat((String) data(gain, ".value")).isEqualTo("1000.00");
+        assertThat(balance(firmId, "stock")).isEqualByComparingTo("99000.00");
+        assertThat(balance(firmId, "stock_adjustment_loss")).isEqualByComparingTo("2000.00");
+        assertThat(balance(firmId, "stock_adjustment_gain")).isEqualByComparingTo("-1000.00");
+
+        // The register: newest first, each with what made it and the godown's balance after it
+        MockHttpServletResponse register = staff.get("/api/v1/stock/movements?godownId=" + main);
+        assertThat((Integer) data(register, ".total")).isEqualTo(3);
+        assertThat((List<String>) data(register, ".items[*].type")).containsExactly("ADJUSTMENT", "TRANSFER_OUT", "PURCHASE_RECEIPT");
+        assertThat((List<String>) data(register, ".items[*].quantityKg")).containsExactly("-100.000", "-1000.000", "5000.000");
+        assertThat((List<String>) data(register, ".items[*].balanceKg")).containsExactly("3900.000", "4000.000", "5000.000");
+        assertThat((List<String>) data(register, ".items[*].sourceKind")).containsExactly("ADJUSTMENT", "TRANSFER", "PURCHASE");
+        assertThat((List<String>) data(register, ".items[*].sourceId")).containsExactly(lossId, transfer, purchase);
+        assertThat((String) data(register, ".items[2].ref")).isEqualTo(purchaseNo);
+        assertThat((String) data(register, ".items[1].otherGodown.id")).isEqualTo(back);
+        assertThat((String) data(register, ".items[1].sourceStatus")).isEqualTo("ACTIVE");
+        assertThat((String) data(register, ".items[0].reason")).isEqualTo("MOISTURE_LOSS");
+        assertThat((Integer) data(staff.get("/api/v1/stock/movements"), ".total")).isEqualTo(5);
+        assertThat((Integer) data(staff.get("/api/v1/stock/movements?type=TRANSFER_IN"), ".total")).isEqualTo(1);
+        assertThat((Integer) data(staff.get("/api/v1/stock/movements?from=" + plusDays(today, 1)), ".total")).isZero();
+
+        // Cancelling a transfer: owner only, with a reason; the grain goes back; refused once the grain has left
+        String move2 = data(staff.post(transfers, move.formatted(today, crop, main, back, "200", "null")), ".id");
+        owner.post(adjustments, adjust.formatted(today, back, crop, "-1250", "DAMAGE", "\"Flooded\""));
+        assertThat(code(staff.post(transfers + "/" + move2 + "/cancel", body("reason", "Wrong godown")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(owner.post(transfers + "/" + move2 + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post(transfers + "/" + move2 + "/cancel", body("reason", "Wrong godown")))).isEqualTo("STOCK_NOT_ENOUGH");
+        assertThat(code(owner.post(transfers + "/" + UUID.randomUUID() + "/cancel", body("reason", "x")))).isEqualTo("STOCK_TRANSFER_NOT_FOUND");
+        String flood = data(staff.get("/api/v1/stock/movements?godownId=" + back + "&type=ADJUSTMENT"), ".items[0].sourceId");
+        MockHttpServletResponse undone = owner.post(adjustments + "/" + flood + "/cancel", body("reason", "Not flooded after all"));
+        assertThat((String) data(undone, ".status")).isEqualTo("CANCELLED");
+        assertThat(code(owner.post(adjustments + "/" + flood + "/cancel", body("reason", "Again")))).isEqualTo("STOCK_ADJUSTMENT_CANCELLED");
+        MockHttpServletResponse back2 = owner.post(transfers + "/" + move2 + "/cancel", body("reason", "Wrong godown"));
+        assertThat((String) data(back2, ".status")).isEqualTo("CANCELLED");
+        assertThat((String) data(back2, ".cancelReason")).isEqualTo("Wrong godown");
+        assertThat(code(owner.post(transfers + "/" + move2 + "/cancel", body("reason", "Again")))).isEqualTo("STOCK_TRANSFER_CANCELLED");
+        owner.post(transfers + "/" + transfer + "/cancel", body("reason", "Moved back"));
+        owner.post(adjustments + "/" + lossId + "/cancel", body("reason", "Weighed again"));
+        stock = staff.get("/api/v1/stock");
+        assertThat((List<String>) data(stock, ".holdings[*].quantityKg")).containsExactly("50.000", "5000.000");
+        assertThat((List<String>) data(stock, ".holdings[*].value")).containsExactly("1000.00", "100000.00");
+        assertThat(balance(firmId, "stock")).isEqualByComparingTo("101000.00");
+        assertThat(balance(firmId, "stock_adjustment_loss")).isEqualByComparingTo("0");
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        register = staff.get("/api/v1/stock/movements?godownId=" + main + "&size=2");
+        assertThat((List<Boolean>) data(register, ".items[*].reversal")).containsExactly(true, true);
+        assertThat((Integer) data(register, ".total")).isEqualTo(7);
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'stock_transfer'", firmId)).isEqualTo(4);
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'stock_adjustment'", firmId)).isEqualTo(5);
+
+        // Bought but not received yet: listed apart, cannot be moved
+        jdbc.update("UPDATE firms SET stock_receipt_mode = 'on_receipt' WHERE id = ?", firmId);
+        String waiting = confirmedPurchase(owner, today, mandi, farmer, crop, main, 20, "20000");
+        stock = staff.get("/api/v1/stock");
+        assertThat((List<String>) data(stock, ".awaiting[*].purchaseId")).containsExactly(waiting);
+        assertThat((List<String>) data(stock, ".awaiting[*].pendingKg")).containsExactly("1000.000");
+        assertThat((List<String>) data(stock, ".awaiting[*].farmerName")).containsExactly("Gurmeet Singh");
+        assertThat((List<String>) data(stock, ".holdings[*].quantityKg")).containsExactly("50.000", "5000.000");
+
+        // A locked date: nothing moved, adjusted or cancelled on or before it
+        putJson(owner, "/api/v1/lock", body("lockDate", today));
+        assertThat(code(staff.post(transfers, move.formatted(today, crop, main, back, "10", "null")))).isEqualTo("DATE_LOCKED");
+        assertThat(code(owner.post(adjustments, adjust.formatted(today, main, crop, "-10", "OTHER", "\"x\"")))).isEqualTo("DATE_LOCKED");
+    }
+
     /** A sale of {@code kg} at 2000 a quintal, confirmed (the firm's rules have no sale charges). */
     private String confirmedSale(Browser browser, String date, String mandi, String client, String crop, String godown,
                                  String kg, String netReceivable) throws Exception {

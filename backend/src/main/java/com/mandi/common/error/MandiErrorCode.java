@@ -147,6 +147,13 @@ public enum MandiErrorCode implements ErrorCode {
     STOCK_RECEIPT_CANCELLED("STOCK_RECEIPT_CANCELLED", 409, ErrorCategory.BUSINESS, "This stock receipt is already cancelled."),
     RECEIPT_MORE_THAN_PENDING("RECEIPT_MORE_THAN_PENDING", 409, ErrorCategory.BUSINESS,
             "This is more than is still to be received for this purchase."),
+    STOCK_TRANSFER_NOT_FOUND("STOCK_TRANSFER_NOT_FOUND", 404, ErrorCategory.CLIENT,
+            "Stock transfer not found. It may belong to another firm."),
+    STOCK_TRANSFER_CANCELLED("STOCK_TRANSFER_CANCELLED", 409, ErrorCategory.BUSINESS, "This stock transfer is already cancelled."),
+    STOCK_ADJUSTMENT_NOT_FOUND("STOCK_ADJUSTMENT_NOT_FOUND", 404, ErrorCategory.CLIENT,
+            "Stock adjustment not found. It may belong to another firm."),
+    STOCK_ADJUSTMENT_CANCELLED("STOCK_ADJUSTMENT_CANCELLED", 409, ErrorCategory.BUSINESS,
+            "This stock adjustment is already cancelled."),
 
     // ---- payments (PRD 12.2-12.3) -------------------------------------------------
     PAYMENT_NOT_FOUND("PAYMENT_NOT_FOUND", 404, ErrorCategory.CLIENT, "Payment not found. It may belong to another firm."),

@@ -23,6 +23,15 @@ public interface PurchaseRepositoryPort {
      */
     BigDecimal awaitingStockKg(long firmId, long cropId);
 
+    /** Confirmed purchases whose stock is not fully received yet, oldest first (date, then id). */
+    List<Purchase> findAwaitingStock(long firmId);
+
+    /** Kg received by active stock receipts, per purchase (missing = nothing received). */
+    Map<Long, BigDecimal> receivedKg(long firmId, Collection<Long> purchaseIds);
+
+    /** The firm's stock receipts with these ids. */
+    List<StockReceipt> findReceiptsById(long firmId, Collection<Long> ids);
+
     /** Saves the purchase with its charge lines and flushes, so a database rule fails here. */
     Purchase save(Purchase purchase);
 

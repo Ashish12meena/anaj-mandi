@@ -1,5 +1,6 @@
 package com.mandi.infrastructure.persistence;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
@@ -50,5 +51,10 @@ class StockRepositoryAdapter implements StockRepositoryPort {
     @Override
     public Optional<StockMovement> findMovement(long firmId, StockSourceType sourceType, long sourceId) {
         return queries.findMovement(firmId, sourceType, sourceId);
+    }
+
+    @Override
+    public List<StockMovement> findMovements(long firmId, StockSourceType sourceType, long sourceId) {
+        return queries.findMovements(firmId, sourceType, sourceId);
     }
 }

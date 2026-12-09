@@ -95,6 +95,23 @@ public interface PurchaseQueryRepository extends Repository<Purchase, Long> {
     List<StockReceipt> findReceipts(@Param("firmId") Long firmId, @Param("purchaseId") Long purchaseId);
 
     @Query("""
+            select p from Purchase p
+            where p.firmId = :firmId and p.status = :confirmed and p.stockStatus <> :received
+            order by p.purchaseDate, p.id""")
+    List<Purchase> findAwaitingStock(@Param("firmId") Long firmId, @Param("confirmed") DocumentStatus confirmed,
+                                     @Param("received") StockStatus received);
+
+    @Query("""
+            select r.purchaseId, sum(r.quantityKg) from StockReceipt r
+            where r.firmId = :firmId and r.purchaseId in :ids and r.status = :active
+            group by r.purchaseId""")
+    List<Object[]> receivedKg(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids,
+                              @Param("active") RecordStatus active);
+
+    @Query("select r from StockReceipt r where r.firmId = :firmId and r.id in :ids")
+    List<StockReceipt> findReceiptsById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
+
+    @Query("""
             select a.purchaseId, sum(a.amount) from PaymentAllocation a
             where a.firmId = :firmId and a.purchaseId in :ids and a.status = :active
             group by a.purchaseId""")

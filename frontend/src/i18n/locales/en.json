@@ -1034,7 +1034,7 @@
     "movements": "Movement register",
     "empty": "No stock for this godown and crop.",
     "transferTitle": "Transfer stock between godowns",
-    "transferHelper": "The cost per kg moves with the stock (PRD 11.4).",
+    "transferHelper": "The stock moves at its average cost per kg; nothing changes in the books.",
     "from": "From godown",
     "to": "To godown",
     "quantity": "Quantity",
@@ -1058,7 +1058,17 @@
     "valueEffect": "Value effect: {{value}} at {{cost}}/kg",
     "negative": "This would take the stock below zero: only {{qty}} available.",
     "adjustConfirm": "Record adjustment",
-    "invalidQty": "Enter a quantity in kg, e.g. 120 or -120."
+    "invalidQty": "Enter a quantity in kg, e.g. 120 or -120.",
+    "none": "No stock yet. Stock comes in when a purchase is received.",
+    "bagCount_one": "{{count}} bag",
+    "bagCount_other": "{{count}} bags",
+    "pending": "Still to receive",
+    "receivedOf": "{{received}} of {{total}} received",
+    "bags": "Bags",
+    "invalidBags": "Enter a whole number of bags.",
+    "transferValue": "Moves {{value}} at {{cost}}/kg",
+    "transferred": "Stock transferred.",
+    "adjusted": "Adjustment recorded."
   },
   "movements": {
     "title": "Stock Movements",
@@ -1089,7 +1099,17 @@
       "adjustment": "Adjustment",
       "reversal": "Cancellation reversal"
     },
-    "noResults": "No movements match these filters."
+    "noResults": "No movements match these filters.",
+    "transferTo": "Transfer to {{godown}}",
+    "transferFrom": "Transfer from {{godown}}",
+    "cancelTransfer": "Cancel transfer",
+    "cancelTransferTitle": "Cancel this transfer?",
+    "cancelTransferBody": "{{qty}} of {{crop}} goes back from {{to}} to {{from}}. Both movements stay in the register with a reversal beside them. This is refused if {{to}} no longer holds that much.",
+    "transferCancelled": "Transfer cancelled.",
+    "cancelAdjustment": "Cancel adjustment",
+    "cancelAdjustmentTitle": "Cancel this adjustment?",
+    "cancelAdjustmentBody": "The adjustment of {{qty}} of {{crop}} in {{godown}} is undone, and its gain or loss comes out of the books. It stays in the register with a reversal beside it.",
+    "adjustmentCancelled": "Adjustment cancelled."
   },
   "godowns": {
     "title": "Godowns",
@@ -2813,7 +2833,11 @@
     "RECEIPT_CANCELLED": "This receipt is already cancelled.",
     "BILL_NOT_OPEN": "This bill cannot take this amount: it belongs to someone else, is cancelled, or is already settled.",
     "ALLOCATION_MORE_THAN_DUE": "This is more than is still due on the bill. Someone may have just settled it: open the form again.",
-    "ALLOCATION_MORE_THAN_PAYMENT": "The amounts applied to bills add up to more than the amount entered."
+    "ALLOCATION_MORE_THAN_PAYMENT": "The amounts applied to bills add up to more than the amount entered.",
+    "STOCK_TRANSFER_NOT_FOUND": "Transfer not found. It may belong to another firm.",
+    "STOCK_TRANSFER_CANCELLED": "This transfer is already cancelled.",
+    "STOCK_ADJUSTMENT_NOT_FOUND": "Adjustment not found. It may belong to another firm.",
+    "STOCK_ADJUSTMENT_CANCELLED": "This adjustment is already cancelled."
   },
   "parties": {
     "form": {

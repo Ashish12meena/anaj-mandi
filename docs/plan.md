@@ -287,12 +287,22 @@ again, the money leaves the account and the sales it settled are open again.
 Cancelling a sale turns the receipts applied to it into an advance. Each
 client has open bills and a ledger statement.
 
+**Built (9 Dec 2026):** stock, connected to the Stock page, Stock Movements,
+and the Transfer and Adjustment dialogs. The Stock page shows what each
+godown holds of each crop (kg, bags, average cost, value) and the purchases
+whose grain has not all arrived. Any member moves stock between godowns at
+its average cost. The owner records a gain or loss with a reason and a note,
+valued at the average cost and posted as a stock gain or loss. The movement
+register lists every movement with its balance after it and its source, and
+the owner cancels a transfer or an adjustment from it, with a reason.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
 Then lock date ✓ and opening balances ✓ (7 Dec 2026).
 Then purchases ✓ and farmer payments ✓ (8 Dec 2026), then sales ✓ and
-client receipts ✓ (9 Dec 2026). Next: to be agreed with the owner.
+client receipts ✓ (9 Dec 2026), then stock ✓ (9 Dec 2026). Next: to be
+agreed with the owner.
 
 **Next for this area**
 

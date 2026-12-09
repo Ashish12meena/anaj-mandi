@@ -341,6 +341,26 @@ applies it, and cancelling a bill releases what was applied to it. Lock order: t
 opening dues, its unpaid bills, then the sequences; cancel locks the voucher, then the bills it
 settled. Record and cancel take `X-Idempotency-Key`.
 
+**Stock** (9 Dec 2026, PRD 11, 17.2, 19.3; any member reads and transfers, owners adjust and cancel).
+Quantities come only from `stock_movements`; nobody types a stock figure. `StockTransferService` and
+`StockAdjustmentService` record and cancel; `StockQueryService` reads; `StockViews` builds the results.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/stock?godownId&cropId` | Holdings above zero (godown, crop, kg, bags, average cost, value), sorted by godown then crop; and confirmed purchases whose grain has not all arrived (net, received, pending). An unknown godown or crop gives empty lists |
+| `GET /api/v1/stock/movements` | Filters `from`, `to`, `godownId`, `cropId`, `type`; paged (default 50, at most 200), newest first. Each row has the balance of its godown + crop after it, and its source: purchase or sale (id and number), transfer (the other godown), adjustment (the reason), opening balance; with the source's status and whether the row is a reversal |
+| `POST /api/v1/stock/transfers` `{transferDate, cropId, fromGodownId, toGodownId, quantityKg, bagCount, notes}` | Any member. Not after today, not locked, two different active godowns, at most what the source holds (`STOCK_NOT_ENOUGH`). Out at the source's average cost, in at the same value; nothing is posted |
+| `POST /api/v1/stock/transfers/{id}/cancel` `{reason}` | Owner only, reason required, not locked, once (`STOCK_TRANSFER_CANCELLED`). Reverses both movements on the original date; `STOCK_NOT_ENOUGH` when the receiving godown no longer holds the grain |
+| `POST /api/v1/stock/adjustments` `{adjustmentDate, godownId, cropId, quantityKg, reason, notes}` | Owner only. Signed quantity (+ gain, − loss), a reason (`MOISTURE_LOSS`, `DAMAGE`, `COUNT_CORRECTION`, `OTHER`) and a note. Valued at the average cost (a loss of everything left takes the whole value); a loss below zero is `STOCK_NOT_ENOUGH` |
+| `POST /api/v1/stock/adjustments/{id}/cancel` `{reason}` | Owner only, reason required, not locked, once (`STOCK_ADJUSTMENT_CANCELLED`). Reverses the movement and the entry on the original date |
+
+Posting (journal source `STOCK_ADJUSTMENT`): a gain is Dr Stock / Cr Stock adjustment gain, a loss
+Dr Stock adjustment loss / Cr Stock; a zero value posts nothing. Transfers post nothing: the value
+moves between godowns inside the one Stock account. `StockLedger.reverseAll` cancels a record with
+several movements: it locks every balance first and refuses before changing any of them. Lock order:
+the record row (on cancel), the godown rows in public-id order, then the balances in godown-id order.
+Every record and cancel takes `X-Idempotency-Key`.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 
@@ -658,7 +678,8 @@ protection, that is two confirmations of one purchase.
   user, `UNIQUE (user_id, idempotency_key)`, and are kept 24 hours.
 - **Which endpoints, in code:** a controller method marked `@Idempotent` (`common.web`). Marked so far
   (8 Dec 2026): create firm; purchase create, confirm, cancel, receive stock, cancel a receipt. The
-  other create and cancel endpoints get it as each screen starts sending keys.
+  other create and cancel endpoints get it as each screen starts sending keys; since then sales, payments,
+  receipts, stock transfers and adjustments have it.
 - **The flow** (`IdempotencyFilter` in `infrastructure.idempotency`, a servlet filter after Spring
   Security: the API layer may not reach the table, so it is not an interceptor in `api.support`). It
   finds the endpoint the request goes to and acts only when it is marked. The claim is one
