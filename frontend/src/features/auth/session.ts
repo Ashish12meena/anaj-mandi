@@ -27,6 +27,11 @@ export type Session = {
   /** 10 digits, e.g. "9876543210". */
   mobile: string
   email: string
+  /** Contact details only (PRD 4.1); '' when not given. `alternateMobile`: 10 digits. */
+  alternateMobile: string
+  city: string
+  state: string
+  address: string
   firms: SessionFirm[]
   activeFirmId: string | null
   /** Signed in but no firm yet: the next step is "Create firm". */
@@ -50,6 +55,10 @@ type MeWire = {
   name: string
   mobile: string
   email: string | null
+  alternateMobile: string | null
+  city: string | null
+  state: string | null
+  address: string | null
   preferredLanguage: string | null
   firms: { id: string; name: string; city: string | null; role: string }[]
   activeFirmId: string | null
@@ -65,6 +74,10 @@ function toSession(me: MeWire): Session {
     name: me.name,
     mobile: normaliseMobile(me.mobile),
     email: me.email ?? '',
+    alternateMobile: me.alternateMobile ? normaliseMobile(me.alternateMobile) : '',
+    city: me.city ?? '',
+    state: me.state ?? '',
+    address: me.address ?? '',
     firms,
     activeFirmId: me.activeFirmId,
     isNew: firms.length === 0,
@@ -179,6 +192,7 @@ function useDemoSession(): Session | null {
   if (!s) return null
   return {
     name: s.name, mobile: s.mobile, email: demo.accountEmail(s.mobile),
+    alternateMobile: '', city: 'Khanna', state: 'Punjab', address: '',
     firms: demoFirms.map((f) => ({ id: f.id, name: f.name, city: f.city, role: currentUser.role })),
     activeFirmId: null, isNew: s.isNew,
   }
@@ -266,3 +280,63 @@ const demoAuth: typeof backendAuth = {
 
 /** Sign-in actions. Failures throw ApiError with the backend's error codes, in both modes. */
 export const auth = USE_BACKEND ? backendAuth : demoAuth
+
+// ====================================================================== My account
+
+export type Profile = { name: string; email: string; alternateMobile: string; city: string; state: string; address: string }
+
+/**
+ * My account (docs/plan.md): the signed-in user's own details, password and sign-in number.
+ * Backend: PUT /api/v1/me/profile, PUT /api/v1/me/password (the current password; the user's
+ * other sessions end), POST /api/v1/me/mobile {newMobile, password} then /mobile/verify {newMobile,
+ * code}. Each change that returns the user updates the session at once (name in the top bar).
+ * Demo: nothing is stored; the code is DEMO_OTP. `saved` says whether the change was kept.
+ */
+const backendAccount = {
+  async saveProfile(p: Profile): Promise<{ saved: boolean }> {
+    signedIn(await apiSend<MeWire>('PUT', '/api/v1/me/profile', {
+      name: p.name.trim(), email: blank(p.email), alternateMobile: blank(p.alternateMobile), city: blank(p.city),
+      state: blank(p.state), address: blank(p.address),
+    }))
+    return { saved: true }
+  },
+  async changePassword(currentPassword: string, newPassword: string): Promise<{ saved: boolean }> {
+    await apiSend<void>('PUT', '/api/v1/me/password', { currentPassword, newPassword })
+    return { saved: true }
+  },
+  async startMobileChange(newMobile: string, password: string): Promise<OtpSent> {
+    return otpSent(await apiSend<OtpSentWire>('POST', '/api/v1/me/mobile', { newMobile, password }))
+  },
+  async confirmMobileChange(newMobile: string, code: string): Promise<{ saved: boolean }> {
+    signedIn(await apiSend<MeWire>('POST', '/api/v1/me/mobile/verify', { newMobile, code }))
+    return { saved: true }
+  },
+}
+
+const demoAccount: typeof backendAccount = {
+  async saveProfile() {
+    await pause()
+    return { saved: false }
+  },
+  async changePassword(currentPassword) {
+    await pause()
+    if (currentPassword !== demo.DEMO_PASSWORD && !demo.logIn(demo.currentSession()?.mobile ?? '', currentPassword)) {
+      throw fail(422, 'WRONG_PASSWORD')
+    }
+    return { saved: false }
+  },
+  async startMobileChange(newMobile) {
+    await pause()
+    if (normaliseMobile(newMobile) === demo.currentSession()?.mobile) throw fail(422, 'SAME_MOBILE')
+    if (demo.accountExists(newMobile)) throw fail(409, 'MOBILE_IN_USE')
+    wrongCodes = 0
+    return DEMO_OTP_SENT
+  },
+  async confirmMobileChange(_newMobile, code) {
+    await pause()
+    checkDemoCode(code)
+    return { saved: false }
+  },
+}
+
+export const account = USE_BACKEND ? backendAccount : demoAccount

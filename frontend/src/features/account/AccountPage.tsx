@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BadgeCheck, Building2, ChevronRight, ShieldCheck } from 'lucide-react'
+import { BadgeCheck, Building2, ChevronRight, KeyRound, ShieldCheck, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,8 +16,10 @@ import { cn } from '@/utils/cn'
 import { currentUser } from '@/mocks/data'
 import { myAccount } from '@/mocks/settings'
 import { USE_BACKEND } from '@/app/config'
-import { useSession } from '@/features/auth/session'
+import { errorText } from '@/services/api/errorText'
+import { account, useSession } from '@/features/auth/session'
 import { displayMobile, isValidMobile, normaliseMobile } from '@/utils/mobile'
+import { ChangeMobileDialog, ChangePasswordDialog } from './SecurityDialogs'
 
 const LANGUAGE_LABELS: Record<Language, string> = { en: 'English', hi: 'हिंदी' }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -29,8 +31,9 @@ type Profile = { name: string; email: string; altMobile: string; city: string; s
  * My account (docs/plan.md): the signed-in user's own profile, for owners and staff alike.
  * Name is required; email, alternate number, city, state and address are optional contact details
  * (PRD 4.1: email is contact only, never verified or used to send anything). The mobile number is
- * the sign-in ID and is not changed here. Password is not handled on this page: forgotten
- * passwords go through "Forgot password" on the log in screen.
+ * the sign-in ID: it changes under "Sign-in and security" with the password and a code sent to the
+ * new number, as does the password (given the current one). Forgotten passwords go through
+ * "Forgot password" on the log in screen.
  */
 export function AccountPage() {
   const { t } = useTranslation()
@@ -38,16 +41,19 @@ export function AccountPage() {
   const session = useSession()
   const mobile = session?.mobile ?? normaliseMobile(currentUser.mobile)
 
-  // Backend mode: name and email are the user's own; the other contact fields are not served yet.
-  const [saved] = useState<Profile>(() => ({
-    name: session?.name ?? currentUser.name,
-    ...(USE_BACKEND ? { email: '', altMobile: '', city: '', state: '', address: '' } : myAccount.profile),
-    email: session?.email || (USE_BACKEND ? '' : myAccount.profile.email),
-  }))
-  const [v, setV] = useState<Profile>(saved)
+  // The saved details come from the session, so a save shows at once (and in the top bar).
+  const saved: Profile = session
+    ? { name: session.name, email: session.email, altMobile: session.alternateMobile ? displayMobile(session.alternateMobile) : '',
+        city: session.city, state: session.state, address: session.address }
+    : { name: currentUser.name, ...myAccount.profile }
+  /** What the user has typed; null = showing the saved details. */
+  const [edited, setEdited] = useState<Profile | null>(null)
+  const v = edited ?? saved
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
-  const set = (k: keyof Profile) => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }))
+  const [saveError, setSaveError] = useState<string>()
+  const [security, setSecurity] = useState<'password' | 'mobile' | null>(null)
+  const set = (k: keyof Profile) => (e: { target: { value: string } }) => setEdited({ ...v, [k]: e.target.value })
 
   const dirty = (Object.keys(v) as (keyof Profile)[]).some((k) => v[k] !== saved[k])
   const { dialog } = useUnsavedGuard(dirty)
@@ -60,19 +66,26 @@ export function AccountPage() {
       : normaliseMobile(v.altMobile) === mobile ? t('account.errors.altSame') : undefined,
   }
 
-  const save = (e: FormEvent) => {
+  const save = async (e: FormEvent) => {
     e.preventDefault()
     setTried(true)
-    if (Object.values(errors).some(Boolean)) return
+    setSaveError(undefined)
+    if (saving || Object.values(errors).some(Boolean)) return
     setSaving(true)
-    setTimeout(() => {
-      setSaving(false)
+    try {
+      const { saved: kept } = await account.saveProfile({ name: v.name, email: v.email, alternateMobile: v.altMobile ? normaliseMobile(v.altMobile) : '',
+        city: v.city, state: v.state, address: v.address })
+      setEdited(null) // the form shows the saved details again (demo: nothing is stored)
       setTried(false)
-      setV(saved) // design preview: nothing is stored, so the form shows the saved values again
-      toast(t('common.notSaved'))
-    }, 400)
+      if (kept) toast.success(t('account.details.saved'))
+      else toast(t('common.notSaved'))
+    } catch (err) {
+      setSaveError(errorText(t, err))
+    } finally {
+      setSaving(false)
+    }
   }
-  const discard = () => { setV(saved); setTried(false) }
+  const discard = () => { setEdited(null); setTried(false); setSaveError(undefined) }
 
   const filled = OPTIONAL.filter((k) => saved[k].trim()).length
   const initials = saved.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
@@ -157,12 +170,38 @@ export function AccountPage() {
           </PanelBody>
 
           <div className={cn('flex flex-wrap items-center justify-end gap-3 border-t border-line px-5 py-4 transition-colors', dirty && 'bg-primary-subtle/40')}>
-            {dirty && <span className="mr-auto text-sm text-ink-secondary">{t('account.unsaved')}</span>}
+            {saveError && <span className="mr-auto text-sm text-danger" role="alert">{saveError}</span>}
+            {dirty && !saveError && <span className="mr-auto text-sm text-ink-secondary">{t('account.unsaved')}</span>}
             {dirty && <Button variant="secondary" onClick={discard}>{t('common.cancel')}</Button>}
             <Button type="submit" disabled={!dirty} loading={saving}>{t('account.details.save')}</Button>
           </div>
         </form>
       </Panel>
+
+      {/* Sign-in and security */}
+      <Panel>
+        <PanelHeader title={t('account.security.title')} description={t('account.security.note')} />
+        <ul className="divide-y divide-line">
+          <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+            <Smartphone className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-ink-secondary">{t('account.details.mobile')}</span>
+              <span className="tabular block font-medium text-ink">{displayMobile(mobile)}</span>
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => setSecurity('mobile')}>{t('account.security.changeMobile')}</Button>
+          </li>
+          <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+            <KeyRound className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-ink-secondary">{t('auth.password')}</span>
+              <span className="block font-medium text-ink" aria-hidden="true">••••••••</span>
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => setSecurity('password')}>{t('account.security.changePassword')}</Button>
+          </li>
+        </ul>
+      </Panel>
+      <ChangePasswordDialog key={security === 'password' ? 'password-open' : 'password'} open={security === 'password'} onClose={() => setSecurity(null)} />
+      <ChangeMobileDialog key={security === 'mobile' ? 'mobile-open' : 'mobile'} open={security === 'mobile'} currentMobile={mobile} onClose={() => setSecurity(null)} />
 
       {/* Preferences */}
       <Panel>

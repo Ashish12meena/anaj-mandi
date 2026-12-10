@@ -30,4 +30,14 @@ class SpringSessionUserSessions implements UserSessionsPort {
             repository.findByPrincipalName(String.valueOf(userId)).keySet().forEach(repository::deleteById);
         }
     }
+
+    @Override
+    public void endOtherSessions(long userId, String keepSessionId) {
+        FindByIndexNameSessionRepository<? extends Session> repository = sessions.getIfAvailable();
+        if (repository != null) {
+            repository.findByPrincipalName(String.valueOf(userId)).keySet().stream()
+                    .filter(id -> !id.equals(keepSessionId))
+                    .forEach(repository::deleteById);
+        }
+    }
 }

@@ -1,6 +1,8 @@
 package com.mandi.infrastructure.persistence.jpa;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.repository.Repository;
 
@@ -12,4 +14,6 @@ public interface StandardWeightDeductionRuleQueryRepository extends Repository<S
     List<StandardWeightDeductionRule> findByMandiIdAndIsActiveTrueOrderByIdAsc(Long mandiId);
 
     List<StandardWeightDeductionRule> findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(Long mandiId, Integer version);
+
+    Optional<StandardWeightDeductionRule> findByMandiIdAndPublicIdAndIsActiveTrue(Long mandiId, UUID publicId);
 }

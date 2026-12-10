@@ -2587,7 +2587,7 @@
       "note": "Only your name is required. The rest is optional and used only to contact you.",
       "name": "Full name",
       "mobile": "Mobile number",
-      "mobileHelper": "You sign in with this number. It cannot be changed here.",
+      "mobileHelper": "You sign in with this number. Change it under Sign-in and security below.",
       "contact": "Contact",
       "email": "Email",
       "emailHelper": "Optional. For contact only; nothing is emailed from the app.",
@@ -2597,7 +2597,8 @@
       "city": "City / town",
       "state": "State",
       "address": "Address",
-      "save": "Save changes"
+      "save": "Save changes",
+      "saved": "Your details are saved."
     },
     "language": {
       "title": "Screen language",
@@ -2615,6 +2616,30 @@
       "nameRequired": "Enter your name.",
       "emailInvalid": "Enter a valid email, e.g. name@example.com, or leave it empty.",
       "altSame": "This is already your sign-in number. Enter a different one or leave it empty."
+    },
+    "security": {
+      "title": "Sign-in and security",
+      "note": "The mobile number and password you sign in with.",
+      "changeMobile": "Change mobile number",
+      "changePassword": "Change password",
+      "passwordNote": "You stay signed in on this device. Every other device where you are signed in is signed out.",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "repeatPassword": "New password again",
+      "savePassword": "Change password",
+      "passwordChanged": "Password changed. Other devices are signed out.",
+      "mobileNote": "You sign in with {{mobile}} now. We send a code to the new number to check it is yours.",
+      "newMobile": "New mobile number",
+      "yourPassword": "Your password",
+      "yourPasswordHelper": "To check it is you.",
+      "sendCode": "Send code",
+      "confirmMobile": "Change number",
+      "mobileChanged": "You now sign in with {{mobile}}.",
+      "errors": {
+        "currentRequired": "Enter your current password.",
+        "samePassword": "The new password must be different from the current one.",
+        "repeatDifferent": "The two new passwords are not the same."
+      }
     }
   },
   "admin": {
@@ -2746,7 +2771,7 @@
       },
       "remove": {
         "title": "Remove {{name}}?",
-        "body": "It is removed from the standard settings when you next publish. Firms that already have this charge keep it until their owner changes it.",
+        "body": "It leaves the standard settings now and the change reaches firms when you publish. Firms that already have it keep it until their owner applies the update.",
         "button": "Remove"
       },
       "crop": {
@@ -2775,6 +2800,15 @@
       "editBody": "The new name shows for every firm, including on past records.",
       "save": "Save crop",
       "note": "Variety (e.g. HD-2967) is typed on each purchase; it is not a separate crop."
+    },
+    "standard": {
+      "saved": "Saved. Firms see it after you publish.",
+      "removed": "{{name}} removed. Firms see it after you publish.",
+      "published": "Published as version {{version}}. Firms using this mandi now see \"Updated standard charges available\".",
+      "unpublished": "Unpublished changes",
+      "unpublishedNotice": "These settings have changes that firms have not been offered yet. Publish when you have finished, so firms using this mandi see \"Updated standard charges available\".",
+      "nothingToPublish": "Nothing has changed since the last publish.",
+      "ruleBody": "This changes the standard setting only. No firm changes until you publish and the firm's owner applies it."
     }
   },
   "errors": {
@@ -2886,7 +2920,12 @@
     "DEDUCTION_NOT_APPROVED": "Only an approved deduction can be cancelled, and only once.",
     "DEDUCTION_PURCHASE_NOT_OPEN": "The purchase must be a confirmed purchase of this farmer. If it was cancelled, reject this request.",
     "DEDUCTION_MORE_THAN_DUE": "This is more than is still owed on the purchase. Leave the purchase out, or lower the amount.",
-    "PURCHASE_HAS_DEDUCTIONS": "An approved deduction is linked to this purchase. Cancel the deduction first."
+    "PURCHASE_HAS_DEDUCTIONS": "An approved deduction is linked to this purchase. Cancel the deduction first.",
+    "WRONG_PASSWORD": "Your current password is wrong.",
+    "MOBILE_IN_USE": "Another account already uses this mobile number.",
+    "SAME_MOBILE": "This is already your mobile number.",
+    "STANDARD_RULE_TAKEN": "This mandi already has a standard rule for that. Change that rule instead.",
+    "NOTHING_TO_PUBLISH": "There are no changes to publish since the last time."
   },
   "parties": {
     "form": {

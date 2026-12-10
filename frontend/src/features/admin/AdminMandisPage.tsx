@@ -120,7 +120,10 @@ export function AdminMandisPage() {
                           ? <Badge tone="warning"><AlertTriangle className="size-3" aria-hidden="true" />{t('admin.mandis.notSetUp')}</Badge>
                           : t('admin.mandis.chargeCount', { purchase: m.purchaseCharges, sale: m.saleCharges })}
                       </Td>
-                      <Td className="whitespace-nowrap">{m.publishedOn ? formatDate(m.publishedOn) : t('admin.mandis.neverPublished')}</Td>
+                      <Td className="whitespace-nowrap">
+                        {m.publishedOn ? formatDate(m.publishedOn) : t('admin.mandis.neverPublished')}
+                        {m.hasUnpublishedChanges && <span className="block"><Badge tone="warning">{t('admin.standard.unpublished')}</Badge></span>}
+                      </Td>
                       <Td numeric>{m.firmsUsing}</Td>
                       <Td>
                         <span className="flex flex-wrap gap-1">

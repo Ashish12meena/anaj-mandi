@@ -16,8 +16,8 @@ const MODES = ['never', 'any_weight', 'from_kg'] as const
  * (owner review, 1 Dec 2026). Mandis differ: never / at any weight / only from a set weight such as 10 kg.
  * Render with key={mandiId} so switching mandi starts from that mandi's value.
  *
- * With `onSave` the rule is saved through it; `readOnly` shows it without the save button (staff).
- * Without either (the admin design screen) saving only says it is not saved yet.
+ * The rule is saved through `onSave` (a firm's mandi, or a supported mandi's standard settings);
+ * `readOnly` shows it without the save button (staff).
  */
 export function PartBagSetting({ initial, onSave, readOnly = false }: {
   initial: PartBagRule
@@ -34,11 +34,7 @@ export function PartBagSetting({ initial, onSave, readOnly = false }: {
 
   const save = async () => {
     setTried(true)
-    if (minError || saving) return
-    if (!onSave) {
-      toast(t('common.notSaved'))
-      return
-    }
+    if (minError || saving || !onSave) return
     setSaving(true)
     try {
       await onSave(mode === 'from_kg' ? { mode, minKg: minKg.trim() } : { mode })

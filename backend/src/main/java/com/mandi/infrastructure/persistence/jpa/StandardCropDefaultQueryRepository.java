@@ -1,6 +1,8 @@
 package com.mandi.infrastructure.persistence.jpa;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.repository.Repository;
 
@@ -12,4 +14,6 @@ public interface StandardCropDefaultQueryRepository extends Repository<StandardC
     List<StandardCropDefault> findByMandiIdAndIsActiveTrueOrderByIdAsc(Long mandiId);
 
     List<StandardCropDefault> findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(Long mandiId, Integer version);
+
+    Optional<StandardCropDefault> findByMandiIdAndPublicIdAndIsActiveTrue(Long mandiId, UUID publicId);
 }

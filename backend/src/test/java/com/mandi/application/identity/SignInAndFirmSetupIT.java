@@ -523,6 +523,63 @@ class SignInAndFirmSetupIT {
     }
 
     @Test
+    void myAccountSavesTheProfileAndChangesThePasswordAndTheMobileNumber() throws Exception {
+        String mobile = newMobile();
+        Browser phone = registered(mobile, "first-password");
+        Browser desk = new Browser().open();
+        assertThat(desk.post("/api/v1/auth/login", body("mobile", mobile, "password", "first-password")).getStatus()).isEqualTo(200);
+
+        // Profile: name required; contact details optional and cleaned; the alternate number is not the sign-in number
+        assertThat(putJson(phone, "/api/v1/me/profile", body("name", " ")).getStatus()).isEqualTo(422);
+        MockHttpServletResponse badEmail = putJson(phone, "/api/v1/me/profile", body("name", "Ramesh", "email", "not-an-email"));
+        assertThat((String) JsonPath.read(badEmail.getContentAsString(), "$.errors[0].field")).isEqualTo("email");
+        assertThat((String) JsonPath.read(putJson(phone, "/api/v1/me/profile", body("name", "Ramesh", "alternateMobile", mobile))
+                .getContentAsString(), "$.errors[0].field")).isEqualTo("alternateMobile");
+        String alternate = newMobile();
+        MockHttpServletResponse saved = putJson(phone, "/api/v1/me/profile", body("name", "  Ramesh   Kumar ", "email", "r@example.com",
+                "alternateMobile", alternate, "city", "Khanna", "state", "Punjab", "address", ""));
+        assertThat(saved.getStatus()).isEqualTo(200);
+        assertThat((String) data(saved, ".name")).isEqualTo("Ramesh Kumar");
+        assertThat((String) data(saved, ".alternateMobile")).isEqualTo("+91" + alternate);
+        assertThat((Object) data(saved, ".address")).isNull();
+        assertThat((String) data(desk.get("/api/v1/me"), ".city")).isEqualTo("Khanna");
+
+        // Password: a wrong current one is refused and counts towards the login block; the other sessions end
+        assertThat(code(putJson(phone, "/api/v1/me/password", body("currentPassword", "nope-nope", "newPassword", "second-password"))))
+                .isEqualTo("WRONG_PASSWORD");
+        assertThat(count("SELECT failed_login_count FROM users WHERE mobile = ?", "+91" + mobile)).isEqualTo(1);
+        assertThat(putJson(phone, "/api/v1/me/password", body("currentPassword", "first-password", "newPassword", "short")).getStatus())
+                .isEqualTo(422);
+        assertThat(putJson(phone, "/api/v1/me/password", body("currentPassword", "first-password", "newPassword", "second-password"))
+                .getStatus()).isEqualTo(204);
+        assertThat(phone.get("/api/v1/me").getStatus()).isEqualTo(200);            // this session stays
+        assertThat(code(desk.get("/api/v1/me"))).isEqualTo("UNAUTHORIZED");       // the others end
+        assertThat(count("SELECT failed_login_count FROM users WHERE mobile = ?", "+91" + mobile)).isZero();
+
+        // Mobile number: the password, then the code sent to the new number
+        String taken = newMobile();
+        registered(taken, "someone-else");
+        assertThat(code(phone.post("/api/v1/me/mobile", body("newMobile", mobile, "password", "second-password")))).isEqualTo("SAME_MOBILE");
+        assertThat(code(phone.post("/api/v1/me/mobile", body("newMobile", taken, "password", "second-password")))).isEqualTo("MOBILE_IN_USE");
+        String next = alternate;   // the alternate number becomes the sign-in number: the alternate is then cleared
+        assertThat(code(phone.post("/api/v1/me/mobile", body("newMobile", next, "password", "first-password")))).isEqualTo("WRONG_PASSWORD");
+        assertThat(phone.post("/api/v1/me/mobile", body("newMobile", next, "password", "second-password")).getStatus()).isEqualTo(200);
+        assertThat(code(phone.post("/api/v1/me/mobile/verify", body("newMobile", next, "code", "000000")))).isEqualTo("OTP_INVALID");
+        MockHttpServletResponse moved = phone.post("/api/v1/me/mobile/verify", body("newMobile", next, "code", sms.lastCodeFor(next)));
+        assertThat(moved.getStatus()).isEqualTo(200);
+        assertThat((String) data(moved, ".mobile")).isEqualTo("+91" + next);
+        assertThat((Object) data(moved, ".alternateMobile")).isNull();
+
+        Browser later = new Browser().open();
+        assertThat(code(later.post("/api/v1/auth/login", body("mobile", mobile, "password", "second-password")))).isEqualTo("INVALID_CREDENTIALS");
+        assertThat(later.post("/api/v1/auth/login", body("mobile", next, "password", "second-password")).getStatus()).isEqualTo(200);
+        assertThat(count("""
+                SELECT count(*) FROM audit_log a JOIN users u ON u.id = a.entity_id
+                WHERE a.firm_id IS NULL AND a.entity_type = 'user' AND a.action = 'update' AND u.mobile = ?""", "+91" + next))
+                .isEqualTo(3);
+    }
+
+    @Test
     void codesAreRateLimited() throws Exception {
         String mobile = newMobile();
         Browser browser = new Browser().open();
@@ -2221,6 +2278,93 @@ class SignInAndFirmSetupIT {
                 SELECT count(*) FROM audit_log a JOIN mandis m ON m.id = a.entity_id
                 WHERE a.firm_id IS NULL AND a.entity_type = 'mandi' AND a.action = 'admin_change' AND m.public_id = ?::uuid""",
                 mandiId)).isEqualTo(3);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void adminEditsStandardSettingsAndPublishesThemToFirms() throws Exception {
+        Browser admin = admin(newMobile(), "admin@123");
+        String mandi = data(admin.post("/api/v1/admin/mandis", body("nameEn", "IT Std " + UUID.randomUUID().toString().substring(0, 8),
+                "district", "Ludhiana", "state", "Punjab")), ".id");
+        String base = "/api/v1/admin/mandis/" + mandi;
+        String wheat = jdbc.queryForObject("SELECT public_id::text FROM crops WHERE name_en = 'IT Wheat' AND firm_id IS NULL", String.class);
+
+        // Nothing to publish yet, and no charges
+        assertThat(code(admin.post(base + "/publish", "{}"))).isEqualTo("MANDI_NOT_SET_UP");
+
+        // Charges: checked like a firm's; a firm-paid charge names an expense category key
+        MockHttpServletResponse noCategory = admin.post(base + "/charges", body("appliesTo", "PURCHASE", "nameEn", "Weighment",
+                "basis", "PER_VEHICLE", "rate", "50", "treatment", "FIRM_PAYS"));
+        assertThat((String) JsonPath.read(noCategory.getContentAsString(), "$.errors[0].field")).isEqualTo("expenseCategoryKey");
+        assertThat(admin.post(base + "/charges", body("appliesTo", "PURCHASE", "nameEn", "Fee", "basis", "PERCENT", "rate", "1",
+                "treatment", "DEDUCT_FROM_INVOICE")).getStatus()).isEqualTo(422);
+        MockHttpServletResponse fee = admin.post(base + "/charges", body("appliesTo", "PURCHASE", "nameEn", " Mandi  fee ",
+                "basis", "PERCENT", "rate", "1.5", "treatment", "DEDUCT_FROM_FARMER"));
+        assertThat(fee.getStatus()).isEqualTo(200);
+        assertThat((List<String>) data(fee, ".charges[*].nameEn")).containsExactly("Mandi fee");
+        assertThat((Boolean) data(fee, ".mandi.hasUnpublishedChanges")).isTrue();
+        assertThat((Integer) data(fee, ".mandi.publishedVersion")).isZero();
+        String feeId = data(fee, ".charges[0].id");
+        admin.post(base + "/charges", body("appliesTo", "PURCHASE", "nameEn", "Weighment", "basis", "PER_VEHICLE", "rate", "50",
+                "treatment", "FIRM_PAYS", "expenseCategoryKey", "WEIGHMENT", "cropId", wheat));
+
+        // Weight, rounding (one per target), bag weights (one per crop, system crops only), the part-filled bag rule
+        MockHttpServletResponse weight = admin.post(base + "/weight-rules", body("basis", "PER_BAG_KG", "value", "1"));
+        String weightId = data(weight, ".weightRules[0].id");
+        assertThat(admin.post(base + "/rounding-rules", body("target", "NET_PAYABLE", "precision", "1", "mode", "HALF_UP")).getStatus())
+                .isEqualTo(200);
+        assertThat(code(admin.post(base + "/rounding-rules", body("target", "NET_PAYABLE", "precision", "0.5", "mode", "UP"))))
+                .isEqualTo("STANDARD_RULE_TAKEN");
+        assertThat((String) data(admin.post(base + "/bag-weights", body("cropId", wheat, "bagWeightKg", "50")), ".bagWeights[0].bagWeightKg"))
+                .isEqualTo("50");
+        assertThat(code(admin.post(base + "/bag-weights", body("cropId", wheat, "bagWeightKg", "60")))).isEqualTo("STANDARD_RULE_TAKEN");
+        assertThat(code(admin.post(base + "/bag-weights", body("cropId", UUID.randomUUID().toString(), "bagWeightKg", "60"))))
+                .isEqualTo("CROP_NOT_FOUND");
+        assertThat(putJson(admin, base + "/settings", body("amountWeightBasis", "NET_WEIGHT", "partBagMode", "FROM_KG")).getStatus())
+                .isEqualTo(422);
+        MockHttpServletResponse partBag = putJson(admin, base + "/settings", body("amountWeightBasis", "NET_WEIGHT", "partBagMode", "FROM_KG",
+                "partBagMinKg", "10"));
+        assertThat((String) data(partBag, ".partBagMode")).isEqualTo("FROM_KG");
+
+        // Publish: version 1; again with no change is refused
+        MockHttpServletResponse published = admin.post(base + "/publish", "{}");
+        assertThat(published.getStatus()).isEqualTo(200);
+        assertThat((Integer) data(published, ".mandi.publishedVersion")).isEqualTo(1);
+        assertThat((Boolean) data(published, ".mandi.hasUnpublishedChanges")).isFalse();
+        assertThat(code(admin.post(base + "/publish", "{}"))).isEqualTo("NOTHING_TO_PUBLISH");
+
+        // A firm that adds the mandi copies the current settings, with nothing to apply
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        assertThat(owner.post("/api/v1/firms", body("name", "Std Firm", "mobile", ownerMobile, "mandiId", mandi)).getStatus()).isEqualTo(201);
+        String firmBase = "/api/v1/firm-mandis/" + mandi;
+        MockHttpServletResponse firmRules = owner.get(firmBase + "/rules");
+        assertThat((List<String>) data(firmRules, ".charges[*].nameEn")).containsExactlyInAnyOrder("Mandi fee", "Weighment");
+        assertThat((Boolean) data(owner.get("/api/v1/firm-mandis"), ".mandis[0].standardUpdateAvailable")).isFalse();
+
+        // Edits are not seen until they are published: fee 1.5 -> 2, the weight rule removed
+        putJson(admin, base + "/charges/" + feeId, body("nameEn", "Mandi fee", "basis", "PERCENT", "rate", "2", "treatment", "DEDUCT_FROM_FARMER"));
+        assertThat((List<?>) data(admin.post(base + "/weight-rules/" + weightId + "/remove", "{}"), ".weightRules")).isEmpty();
+        assertThat(code(admin.post(base + "/weight-rules/" + weightId + "/remove", "{}"))).isEqualTo("RULE_NOT_FOUND");
+        assertThat((Boolean) data(admin.get(base), ".mandi.hasUnpublishedChanges")).isTrue();
+        assertThat((Boolean) data(owner.get("/api/v1/firm-mandis"), ".mandis[0].standardUpdateAvailable")).isFalse();
+
+        assertThat((Integer) data(admin.post(base + "/publish", "{}"), ".mandi.publishedVersion")).isEqualTo(2);
+        assertThat((Boolean) data(owner.get("/api/v1/firm-mandis"), ".mandis[0].standardUpdateAvailable")).isTrue();
+        MockHttpServletResponse preview = owner.get(firmBase + "/standard-update");
+        assertThat((Integer) data(preview, ".version")).isEqualTo(2);
+        assertThat((Integer) data(preview, ".appliedVersion")).isEqualTo(1);
+        assertThat((List<String>) data(preview, ".charges[?(@.current.nameEn == 'Mandi fee')].standard.rate")).containsExactly("2");
+        assertThat((List<?>) data(preview, ".weightRules[?(@.standard == null)]")).hasSize(1);
+
+        // Every change is in the platform audit log; the two publishes as publish_standard
+        Long internalId = jdbc.queryForObject("SELECT id FROM mandis WHERE public_id = ?::uuid", Long.class, mandi);
+        assertThat(count("""
+                SELECT count(*) FROM audit_log WHERE firm_id IS NULL AND entity_type = 'mandi' AND action = 'publish_standard'
+                AND entity_id = ?""", internalId)).isEqualTo(2);
+        assertThat(count("""
+                SELECT count(*) FROM audit_log WHERE firm_id IS NULL AND action = 'admin_change' AND entity_type = 'standard_charge_rule'
+                AND entity_id IN (SELECT id FROM standard_charge_rules WHERE mandi_id = ?)""", internalId)).isEqualTo(3);
     }
 
     @Test

@@ -99,8 +99,17 @@ class OtpIssuer {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     Check check(String mobile, OtpPurpose purpose, String code) {
+        return check(mobile, purpose, code, null);
+    }
+
+    /**
+     * As {@link #check(String, OtpPurpose, String)}, for a code sent on behalf of one account: a code
+     * another account asked for (e.g. two people moving to the same new number) counts as none.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Check check(String mobile, OtpPurpose purpose, String code, Long forUserId) {
         Optional<OtpRequest> latest = otps.findLatestUnused(mobile, purpose);
-        if (latest.isEmpty()) {
+        if (latest.isEmpty() || (forUserId != null && !forUserId.equals(latest.get().getUserId()))) {
             return Check.EXPIRED;
         }
         OtpRequest otp = latest.get();

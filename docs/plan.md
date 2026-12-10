@@ -4,6 +4,8 @@
 
 **Status:** built as a design preview with sample data (3 Dec 2026), at
 `frontend/src/features/account/`. Opened from **My account** in the name menu.
+Connected to real data on 10 Dec 2026: saving the details, changing the
+password and changing the mobile number (see Built, 10 Dec 2026).
 
 Clicking your own name in the top bar (e.g. "Ramesh Kumar") opens a menu
 that only has your name, mobile number and Sign out. Add a **My account**
@@ -28,9 +30,11 @@ page where any user, owner or staff, can look after their own account.
 
 **Leave out**
 
-- Password: no change-password or forgot-password here (owner decision,
-  3 Dec 2026). Forgotten passwords go through "Forgot password" on the log in
-  screen.
+- ~~Password: no change-password here (owner decision, 3 Dec 2026).~~
+  Changed by the owner on 10 Dec 2026: **Sign-in and security** on this page
+  changes the password (current password needed) and the mobile number
+  (password, then an OTP to the new number). Forgotten passwords still go
+  through "Forgot password" on the log in screen.
 - Last sign-in / device.
 - Firm details (owner name, firm email, address): they stay in Settings → Firm.
 - Managing other users: stays in Settings → Users (owner only).
@@ -69,9 +73,14 @@ Being built for real in three steps (8 Dec 2026):
    `/api/v1/admin/mandis` (list, detail with the current standard
    settings, add, edit, deactivate, reactivate) and
    `PUT /api/v1/admin/mandis/app-default`. The default must be active and
-   have standard charges, and cannot be deactivated. Until step 3 the
-   standard settings on a mandi's page are read-only.
-3. Standard settings and **Publish to firms**.
+   have standard charges, and cannot be deactivated.
+3. **Standard settings and Publish to firms: done (10 Dec 2026).** On a
+   mandi's page the admin adds, changes and removes standard charges,
+   weight deduction, rounding and bag weight rules, and sets the amount
+   weight and part-filled bag rule. No firm changes; the mandi shows
+   "Unpublished changes" until **Publish to firms**, which raises the
+   version. Firms using the mandi then see "Updated standard charges
+   available" and apply it from a date, as before.
 
 **Decided (8 Dec 2026)**
 
@@ -345,6 +354,25 @@ purchases and sales, what is owed both ways, stock by crop, every cash and
 bank balance, unpaid expenses, deductions waiting for the owner, and the
 latest records, each linking to its page. Staff see all of these too (PRD 4.6).
 
+**Built (10 Dec 2026):** My account, connected to real data. Any user saves
+their own details (name required; email, alternate mobile, city, state,
+address optional). Changing the password needs the current one; a wrong
+current password counts towards the same 5-try block as signing in, and the
+change signs out every other device. Changing the mobile number needs the
+password and an OTP sent to the new number; a number another account uses is
+refused. Every change is in the audit log.
+
+**Built (10 Dec 2026):** platform admin step 3, standard settings and
+publishing. The admin edits a supported mandi's standard charges (with an
+expense category when the firm pays, and an optional crop), weight deduction,
+rounding (one per target) and bag weight (one per crop) rules, the amount
+weight and the part-filled bag rule. Rules are changed in place or removed,
+so a firm's copy still matches the rule it came from. Edits change no firm
+and mark the mandi "Unpublished changes"; **Publish to firms** raises the
+version (nothing to publish is refused) and firms using the mandi see
+"Updated standard charges available", showing only what changed. Every edit
+and publish is in the platform audit log.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
@@ -354,19 +382,20 @@ client receipts ✓ (9 Dec 2026), then stock ✓ and expenses ✓ (9 Dec 2026).
 Then owner money, transfers and the cash/bank book ✓ (10 Dec 2026).
 Then additional farmer deduction with owner approval ✓ (10 Dec 2026).
 Then reports, financial overview and dashboard ✓ (10 Dec 2026).
+Then My account and admin standard settings with publishing ✓ (10 Dec 2026).
 
 **Next for this area**
 
 - Double-tap protection (`X-Idempotency-Key`) on create firm, with the
   shared idempotency filter.
-- ~~Staff invite and first login~~ done 6 Dec 2026. Change password and
-  mobile; save My account.
+- ~~Staff invite and first login~~ done 6 Dec 2026. ~~Change password and
+  mobile; save My account~~ done 10 Dec 2026.
 - ~~Connect the frontend~~ done 6 Dec 2026 for sign-in, firm creation and
   the firm switcher (`npm run dev`; `npm run dev:demo` keeps the sample
   data), and for firm settings.
 - Real SMS provider (MSG91) before go-live.
 - ~~Admin sign-in~~ done 8 Dec 2026, with system crops (Platform admin
   area, step 1). Supported mandis and the app default done 8 Dec 2026
-  (step 2). Next: standard settings and publish.
+  (step 2). Standard settings and publish done 10 Dec 2026 (step 3).
 - ~~A development seed for mandis and crops~~ done: `sql/dev/seed_dev.sql`
   (backend/docs/setup.md step 3a).

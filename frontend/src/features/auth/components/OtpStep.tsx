@@ -9,7 +9,7 @@ import { USE_BACKEND } from '@/app/config'
 import { DEMO_OTP } from '@/mocks/authStore'
 import { errorCode, errorText } from '@/services/api/errorText'
 import { displayMobile } from '@/utils/mobile'
-import { auth, type OtpPurpose } from '../session'
+import { auth, type OtpPurpose, type OtpSent } from '../session'
 
 const MAX_WRONG_ATTEMPTS = 5
 
@@ -17,9 +17,12 @@ const MAX_WRONG_ATTEMPTS = 5
  * Enter the 6-digit SMS code (PRD 4.1 OTP rules): resend after 30 s, at most 5 wrong attempts per
  * code, valid 10 minutes. The server enforces the rules; this screen counts down and explains.
  */
-export function OtpStep({ mobile, purpose, resendAfterSeconds, submitLabel, verify, onVerified, onChangeNumber }: {
+export function OtpStep({ mobile, purpose, resendAfterSeconds, submitLabel, verify, onVerified, onChangeNumber, resend: sendAgain }: {
   mobile: string
-  purpose: OtpPurpose
+  /** Which kind of code `auth.resendOtp` asks for; not used when `resend` is given. */
+  purpose?: OtpPurpose
+  /** Sends the code again some other way (e.g. a mobile change, which needs the password again). */
+  resend?: () => Promise<OtpSent>
   /** From the server's answer when the code was sent. */
   resendAfterSeconds: number
   submitLabel: string
@@ -45,7 +48,7 @@ export function OtpStep({ mobile, purpose, resendAfterSeconds, submitLabel, veri
   const resend = async () => {
     setResending(true)
     try {
-      const sent = await auth.resendOtp(mobile, purpose)
+      const sent = sendAgain ? await sendAgain() : await auth.resendOtp(mobile, purpose ?? 'register')
       setSeconds(sent.resendAfterSeconds)
       setWrong(0)
       setLocked(false)

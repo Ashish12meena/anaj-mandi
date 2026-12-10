@@ -1,6 +1,8 @@
 package com.mandi.infrastructure.persistence.jpa;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.repository.Repository;
 
@@ -12,4 +14,6 @@ public interface StandardRoundingRuleQueryRepository extends Repository<Standard
     List<StandardRoundingRule> findByMandiIdAndIsActiveTrueOrderByIdAsc(Long mandiId);
 
     List<StandardRoundingRule> findByMandiIdAndChangedInVersionGreaterThanOrderByIdAsc(Long mandiId, Integer version);
+
+    Optional<StandardRoundingRule> findByMandiIdAndPublicIdAndIsActiveTrue(Long mandiId, UUID publicId);
 }

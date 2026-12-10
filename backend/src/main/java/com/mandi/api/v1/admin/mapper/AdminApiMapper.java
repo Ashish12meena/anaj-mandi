@@ -5,6 +5,16 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
+import com.mandi.api.v1.admin.dto.request.StandardBagWeightRequest;
+import com.mandi.api.v1.admin.dto.request.StandardChargeRequest;
+import com.mandi.api.v1.admin.dto.request.StandardMandiSettingsRequest;
+import com.mandi.api.v1.admin.dto.request.StandardRoundingRuleRequest;
+import com.mandi.api.v1.admin.dto.request.StandardWeightRuleRequest;
+import com.mandi.application.port.in.dto.SaveStandardBagWeightCommand;
+import com.mandi.application.port.in.dto.SaveStandardChargeCommand;
+import com.mandi.application.port.in.dto.SaveStandardRoundingRuleCommand;
+import com.mandi.application.port.in.dto.SaveStandardWeightRuleCommand;
+import com.mandi.application.port.in.dto.UpdateStandardMandiSettingsCommand;
 import com.mandi.api.v1.admin.dto.request.MandiRequest;
 import com.mandi.api.v1.admin.dto.request.SystemCropRequest;
 import com.mandi.api.v1.admin.dto.response.AdminMandiDetailResponse;
@@ -51,6 +61,27 @@ public class AdminApiMapper {
         return new AdminMandiResponse(m.id(), m.nameEn(), m.nameHi(), m.district(), m.state(), m.isActive(), m.isAppDefault(),
                 m.publishedVersion(), m.publishedAt(), m.hasUnpublishedChanges(), m.purchaseCharges(), m.saleCharges(),
                 m.firmsUsing());
+    }
+
+    public SaveStandardChargeCommand toCommand(StandardChargeRequest r, long adminUserId, UUID mandiId, UUID ruleId) {
+        return new SaveStandardChargeCommand(adminUserId, mandiId, ruleId, r.appliesTo(), r.cropId(), r.nameEn(), r.nameHi(),
+                r.description(), r.basis(), r.rate(), r.treatment(), r.expenseCategoryKey(), r.autoApply(), r.sortOrder());
+    }
+
+    public SaveStandardWeightRuleCommand toCommand(StandardWeightRuleRequest r, long adminUserId, UUID mandiId, UUID ruleId) {
+        return new SaveStandardWeightRuleCommand(adminUserId, mandiId, ruleId, r.cropId(), r.basis(), r.value());
+    }
+
+    public SaveStandardRoundingRuleCommand toCommand(StandardRoundingRuleRequest r, long adminUserId, UUID mandiId, UUID ruleId) {
+        return new SaveStandardRoundingRuleCommand(adminUserId, mandiId, ruleId, r.target(), r.precision(), r.mode());
+    }
+
+    public SaveStandardBagWeightCommand toCommand(StandardBagWeightRequest r, long adminUserId, UUID mandiId, UUID ruleId) {
+        return new SaveStandardBagWeightCommand(adminUserId, mandiId, ruleId, r.cropId(), r.bagWeightKg());
+    }
+
+    public UpdateStandardMandiSettingsCommand toCommand(StandardMandiSettingsRequest r, long adminUserId, UUID mandiId) {
+        return new UpdateStandardMandiSettingsCommand(adminUserId, mandiId, r.amountWeightBasis(), r.partBagMode(), r.partBagMinKg());
     }
 
     public AdminMandiDetailResponse toResponse(AdminMandiDetailResult d) {

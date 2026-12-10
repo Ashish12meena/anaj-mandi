@@ -41,6 +41,9 @@ public enum MandiErrorCode implements ErrorCode {
             "A firm has added this mobile number. Verify it with a code and set your password first."),
     NO_INVITE("NO_INVITE", 404, ErrorCategory.CLIENT,
             "No firm has added this mobile number. Ask the firm owner, or create an account."),
+    WRONG_PASSWORD("WRONG_PASSWORD", 422, ErrorCategory.CLIENT, "Your current password is wrong."),
+    MOBILE_IN_USE("MOBILE_IN_USE", 409, ErrorCategory.BUSINESS, "Another account already uses this mobile number."),
+    SAME_MOBILE("SAME_MOBILE", 422, ErrorCategory.CLIENT, "This is already your mobile number."),
 
     // ---- firm and mandis (PRD 4.2-4.5, 5.1) -----------------------------------
     MANDI_NOT_FOUND("MANDI_NOT_FOUND", 404, ErrorCategory.CLIENT, "This mandi is not available."),
@@ -78,6 +81,9 @@ public enum MandiErrorCode implements ErrorCode {
             "Another rule already covers these dates. Change that rule instead."),
     EXPENSE_CATEGORY_NOT_FOUND("EXPENSE_CATEGORY_NOT_FOUND", 404, ErrorCategory.CLIENT, "Expense category not found."),
     NO_STANDARD_UPDATE("NO_STANDARD_UPDATE", 409, ErrorCategory.BUSINESS, "There is no new standard update for this mandi."),
+    STANDARD_RULE_TAKEN("STANDARD_RULE_TAKEN", 409, ErrorCategory.BUSINESS,
+            "This mandi already has a standard rule for that. Change that rule instead."),
+    NOTHING_TO_PUBLISH("NOTHING_TO_PUBLISH", 409, ErrorCategory.BUSINESS, "There are no changes to publish since the last time."),
 
     // ---- firm users (PRD 4.1 "Adding staff", 4.6) ------------------------------
     MEMBER_NOT_FOUND("MEMBER_NOT_FOUND", 404, ErrorCategory.CLIENT, "This person is not a member of the firm."),

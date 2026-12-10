@@ -130,6 +130,17 @@ endpoint `GET /api/v1/system/info` that goes through every layer; `domain.policy
 | `GET /api/v1/mandis` | Supported mandis for the firm setup screen |
 | `POST /api/v1/firms` | Create a firm with its starter set (ledger accounts, expense categories, Cash, Main godown, the mandi's standard settings); the creator is owner and it becomes the active firm |
 
+**My account** (10 Dec 2026; any signed-in user, their own account only). `AccountService`:
+
+| Endpoint | What it does |
+|---|---|
+| `PUT /api/v1/me/profile` | Name (required), email, alternate mobile (not the sign-in number), city, state, address. Returns the same as `GET /api/v1/me` |
+| `PUT /api/v1/me/password` | Current and new password (at least 8). A wrong current password is `WRONG_PASSWORD` (422, never 401: the frontend reads 401 as signed out) and counts towards the 5-try login block (`LOGIN_BLOCKED`), committed before the error. Ends every other session of the user; this one stays. 204 |
+| `POST /api/v1/me/mobile` → `/mobile/verify` | New number and password (`SAME_MOBILE`, `WRONG_PASSWORD`, `MOBILE_IN_USE`), then the OTP sent to the new number. The OTP (purpose `CHANGE_MOBILE`) is tied to the user who asked for it; verifying checks the number is still free under a row lock, clears the alternate mobile if it was the new number, and returns the account |
+
+Each change records a user-level `audit_log` row (no firm); the password row says only that it
+changed, and mobiles are masked.
+
 **Firm settings** (6 Dec 2026, PRD 4.2-4.3; always the active firm of the session, `NO_ACTIVE_FIRM` without one):
 
 | Endpoint | What it does |
@@ -450,6 +461,24 @@ with every ledger, and assets - liabilities = the owner's side by construction:
 | `GET /api/v1/reports/expenses-by-category?from&to` | Per category: entries, paid, unpaid and the part from bills' charge lines (cancelled ones left out) |
 | `GET /api/v1/financial-overview?asOf` | The position on a date (default today; not after today, `OUT_OF_RANGE` on `asOf`); cash accounts with a balance |
 | `GET /api/v1/dashboard` | `myRole`, today's purchases and sales, party balances, stock by crop, value not yet received, every cash/bank balance, unpaid expenses, pending deductions, and the 8 latest records of each kind merged by time |
+
+**Platform admin: standard settings and publishing** (10 Dec 2026, PRD 4.8, 5.1; admin session only,
+`AdminAccess` on every call). `StandardSettingsAdminService`; every write answers with the mandi's whole
+detail (`GET /api/v1/admin/mandis/{id}`), and adds are `@Idempotent`.
+
+| Endpoint (under `/api/v1/admin/mandis/{id}`) | What it does |
+|---|---|
+| `PUT /settings` | The weight the amount is worked out on and the part-bag rule (`FROM_KG` needs the minimum) |
+| `POST /charges`, `PUT /charges/{ruleId}`, `POST /charges/{ruleId}/remove` | Add, change, remove a standard charge: the same checks as a firm's charge (rate up to 4 decimals, percentage at most 100, treatment fits the side, `FIRM_PAYS` needs `expenseCategoryKey`); crop: an active system crop or none. A change keeps its side. The app default mandi keeps at least one charge (`MANDI_IS_APP_DEFAULT`) |
+| the same for `weight-rules`, `rounding-rules`, `bag-weights` | Rounding is one per target and bag weight one per crop among active rules (`STANDARD_RULE_TAKEN`); a change keeps its target or crop |
+| `POST /publish` | Raises `standard_settings_version` and sets `standard_settings_published_at`; records `PUBLISH_STANDARD`. `MANDI_INACTIVE`, `MANDI_NOT_SET_UP` (no charges), `NOTHING_TO_PUBLISH` (no edit since the last publish) |
+
+Rules are changed in place (same id) or removed (`is_active = false`), so a firm's copy keeps
+matching by `source_standard_rule_id`. A real change sets the row's `changed_in_version` to the next
+version and the mandi's `standard_settings_edited_at` (always after the last publish, so the two
+never tie); saving the same values marks nothing. "Unpublished changes" is edited after published.
+Firms see only rows whose `changed_in_version` is above the version they applied. Each edit records
+an `ADMIN_CHANGE` row with no firm.
 
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.

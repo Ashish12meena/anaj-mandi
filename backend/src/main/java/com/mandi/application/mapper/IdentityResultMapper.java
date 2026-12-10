@@ -24,7 +24,8 @@ public final class IdentityResultMapper {
         List<UserFirmResult> firmResults = firms.stream()
                 .map(f -> new UserFirmResult(f.publicId(), f.name(), f.city(), f.role()))
                 .toList();
-        return new CurrentUserResult(user.getName(), user.getMobile(), user.getEmail(), user.getPreferredLanguage(),
+        return new CurrentUserResult(user.getName(), user.getMobile(), user.getEmail(), user.getAlternateMobile(), user.getCity(),
+                user.getState(), user.getAddress(), user.getPreferredLanguage(),
                 firmResults, active);
     }
 }

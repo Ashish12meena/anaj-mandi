@@ -2,6 +2,14 @@ package com.mandi.api.v1.identity.mapper;
 
 import org.springframework.stereotype.Component;
 
+import com.mandi.api.v1.identity.dto.request.UpdateProfileRequest;
+import com.mandi.api.v1.identity.dto.request.ChangePasswordRequest;
+import com.mandi.api.v1.identity.dto.request.StartMobileChangeRequest;
+import com.mandi.api.v1.identity.dto.request.ConfirmMobileChangeRequest;
+import com.mandi.application.port.in.dto.UpdateMyProfileCommand;
+import com.mandi.application.port.in.dto.ChangeMyPasswordCommand;
+import com.mandi.application.port.in.dto.StartMobileChangeCommand;
+import com.mandi.application.port.in.dto.ConfirmMobileChangeCommand;
 import com.mandi.api.v1.identity.dto.request.CompletePasswordResetRequest;
 import com.mandi.api.v1.identity.dto.request.LogInRequest;
 import com.mandi.api.v1.identity.dto.request.PasswordResetRequest;
@@ -64,6 +72,23 @@ public class IdentityApiMapper {
         return new CurrentUserQuery(userId, activeFirmId);
     }
 
+    public UpdateMyProfileCommand toCommand(UpdateProfileRequest r, long userId, Long activeFirmId) {
+        return new UpdateMyProfileCommand(userId, activeFirmId, r.name(), r.email(), r.alternateMobile(), r.city(), r.state(),
+                r.address());
+    }
+
+    public ChangeMyPasswordCommand toCommand(ChangePasswordRequest r, long userId, String sessionId) {
+        return new ChangeMyPasswordCommand(userId, r.currentPassword(), r.newPassword(), sessionId);
+    }
+
+    public StartMobileChangeCommand toCommand(StartMobileChangeRequest r, long userId) {
+        return new StartMobileChangeCommand(userId, r.newMobile(), r.password());
+    }
+
+    public ConfirmMobileChangeCommand toCommand(ConfirmMobileChangeRequest r, long userId, Long activeFirmId) {
+        return new ConfirmMobileChangeCommand(userId, activeFirmId, r.newMobile(), r.code());
+    }
+
     public SwitchFirmCommand toCommand(SwitchFirmRequest request, long userId) {
         return new SwitchFirmCommand(userId, request.firmId());
     }
@@ -73,7 +98,8 @@ public class IdentityApiMapper {
     }
 
     public MeResponse toResponse(CurrentUserResult result) {
-        return new MeResponse(result.name(), result.mobile(), result.email(), result.preferredLanguage(),
+        return new MeResponse(result.name(), result.mobile(), result.email(), result.alternateMobile(), result.city(),
+                result.state(), result.address(), result.preferredLanguage(),
                 result.firms().stream().map(f -> new MyFirmResponse(f.id(), f.name(), f.city(), f.role())).toList(),
                 result.activeFirmId());
     }

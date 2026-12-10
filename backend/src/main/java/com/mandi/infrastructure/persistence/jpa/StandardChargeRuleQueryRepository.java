@@ -1,6 +1,8 @@
 package com.mandi.infrastructure.persistence.jpa;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.repository.Repository;
 
@@ -12,4 +14,6 @@ public interface StandardChargeRuleQueryRepository extends Repository<StandardCh
     List<StandardChargeRule> findByMandiIdAndIsActiveTrueOrderBySortOrderAscIdAsc(Long mandiId);
 
     List<StandardChargeRule> findByMandiIdAndChangedInVersionGreaterThanOrderBySortOrderAscIdAsc(Long mandiId, Integer version);
+
+    Optional<StandardChargeRule> findByMandiIdAndPublicIdAndIsActiveTrue(Long mandiId, UUID publicId);
 }
