@@ -2959,6 +2959,159 @@ class SignInAndFirmSetupIT {
         assertThat(code(other.get("/api/v1/money-accounts/" + cash + "/book"))).isEqualTo("MONEY_ACCOUNT_NOT_FOUND");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void staffRequestsDeductionsThatOnlyTheOwnerApprovesRejectsOrCancels() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Deduction Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        owner.post("/api/v1/firm-users", body("name", "Staff", "mobile", staffMobile, "role", "STAFF"));
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+
+        // No charges: 50 kg bags at 2000 a quintal
+        String mandi = defaultMandi(owner);
+        Long firmMandiId = jdbc.queryForObject("SELECT id FROM firm_mandis WHERE firm_id = ? AND is_default", Long.class, firmId);
+        String crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE public_id = ?::uuid", Long.class, crop);
+        String godown = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+        String cash = data(owner.get("/api/v1/money-accounts"), ".accounts[0].id");
+        for (String table : List.of("charge_rules", "weight_deduction_rules", "rounding_rules", "mandi_crop_defaults")) {
+            jdbc.update("UPDATE " + table + " SET is_active = false WHERE firm_id = ?", firmId);
+        }
+        jdbc.update("INSERT INTO mandi_crop_defaults (firm_id, firm_mandi_id, crop_id, bag_weight_kg, effective_from) VALUES (?, ?, ?, 50, ?::date)",
+                firmId, firmMandiId, cropId, today);
+        owner.post("/api/v1/opening-balances", body("type", "MONEY_ACCOUNT", "moneyAccountId", cash, "amount", "50000"));
+
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Jagtar Singh", "villageCity", "Bhadson")), ".id");
+        String other = data(owner.post("/api/v1/farmers", body("name", "Gurmeet Kaur")), ".id");
+        String first = confirmedPurchase(staff, today, mandi, farmer, crop, godown, 10, "10000");
+        String second = confirmedPurchase(staff, today, mandi, farmer, crop, godown, 20, "20000");
+        String theirs = confirmedPurchase(staff, today, mandi, other, crop, godown, 10, "10000");
+        assertThat((String) data(owner.get("/api/v1/farmers/" + farmer), ".balance")).isEqualTo("30000.00");
+
+        // What a request checks
+        String deductions = "/api/v1/farmer-deductions";
+        String request = """
+                {"farmerId":"%s","requestDate":"%s","amount":"%s","reason":"%s","purchaseId":%s}""";
+        MockHttpServletResponse invalid = staff.post(deductions, request.formatted(farmer, plusDays(today, 1), "0", " ", "null"));
+        assertThat(code(invalid)).isEqualTo("VALIDATION_FAILED");
+        assertThat((List<String>) JsonPath.read(invalid.getContentAsString(), "$.errors[*].field"))
+                .containsExactly("requestDate", "amount", "reason");
+        assertThat(code(staff.post(deductions, request.formatted(farmer, today, "10000.01", "Wet paddy", "\"" + first + "\""))))
+                .isEqualTo("DEDUCTION_MORE_THAN_DUE");
+        assertThat(code(staff.post(deductions, request.formatted(farmer, today, "10", "Wet paddy", "\"" + theirs + "\""))))
+                .isEqualTo("DEDUCTION_PURCHASE_NOT_OPEN");
+        assertThat(count("SELECT count(*) FROM farmer_adjustment_requests WHERE firm_id = ?", firmId)).isZero();
+
+        // Staff asks for 500 off the first purchase (a double tap saves it once) and 300 off the balance two days ago
+        MockHttpServletResponse asked = staff.post(deductions,
+                request.formatted(farmer, today, "500", "Wet paddy", "\"" + first + "\""), "deduct-tap-1");
+        assertThat(asked.getStatus()).isEqualTo(201);
+        assertThat(staff.post(deductions, request.formatted(farmer, today, "500", "Wet paddy", "\"" + first + "\""), "deduct-tap-1")
+                .getHeader("Idempotent-Replayed")).isEqualTo("true");
+        String wet = data(asked, ".id");
+        assertThat((String) data(asked, ".status")).isEqualTo("PENDING");
+        assertThat((String) data(asked, ".farmer.name")).isEqualTo("Jagtar Singh");
+        assertThat((String) data(asked, ".purchase.id")).isEqualTo(first);
+        assertThat((String) data(asked, ".amount")).isEqualTo("500.00");
+        assertThat((String) data(asked, ".requestedBy")).isEqualTo("Ramesh Kumar");
+        String bags = data(staff.post(deductions, request.formatted(farmer, plusDays(today, -2), "300", "Bags not returned", "null")), ".id");
+
+        // Nothing changes until the owner approves; the owner sees what waits
+        assertThat((String) data(owner.get("/api/v1/farmers/" + farmer), ".balance")).isEqualTo("30000.00");
+        MockHttpServletResponse waiting = owner.get(deductions + "?status=PENDING");
+        assertThat((Integer) data(waiting, ".total")).isEqualTo(2);
+        assertThat((List<String>) data(waiting, ".items[*].id")).containsExactly(wet, bags);
+        assertThat((Integer) data(waiting, ".pendingCount")).isEqualTo(2);
+        assertThat((String) data(waiting, ".pendingAmount")).isEqualTo("800.00");
+        assertThat(code(staff.post(deductions + "/" + wet + "/approve", "{}"))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(deductions + "/" + wet + "/reject", "{}"))).isEqualTo("OWNER_ONLY");
+
+        // Approved: posted on its date, settling part of the first purchase
+        MockHttpServletResponse approved = owner.post(deductions + "/" + wet + "/approve", body("note", "Checked the lot"));
+        assertThat((String) data(approved, ".status")).isEqualTo("APPROVED");
+        assertThat((String) data(approved, ".effectiveDate")).isEqualTo(today);
+        assertThat((String) data(approved, ".decisionNote")).isEqualTo("Checked the lot");
+        assertThat((String) data(owner.get("/api/v1/farmers/" + farmer), ".balance")).isEqualTo("29500.00");
+        MockHttpServletResponse bill = owner.get("/api/v1/purchases/" + first);
+        assertThat((String) data(bill, ".deductedAmount")).isEqualTo("500.00");
+        assertThat((String) data(bill, ".outstanding")).isEqualTo("9500.00");
+        assertThat((String) data(bill, ".paymentStatus")).isEqualTo("PARTIALLY_PAID");
+        assertThat(balance(firmId, "farmer_adjustments_recovered")).isEqualByComparingTo("-500");
+        assertThat((List<String>) data(staff.get("/api/v1/farmer-payments/open-bills?farmerId=" + farmer), ".bills[*].outstanding"))
+                .containsExactly("9500.00", "20000.00");
+        assertThat(code(owner.post(deductions + "/" + wet + "/approve", "{}"))).isEqualTo("DEDUCTION_NOT_PENDING");
+        assertThat(code(owner.post("/api/v1/purchases/" + first + "/cancel", body("reason", "Wrong farmer"))))
+                .isEqualTo("PURCHASE_HAS_DEDUCTIONS");
+
+        // A request is checked again when approved: the second purchase was paid in full meanwhile
+        String late = data(staff.post(deductions, request.formatted(farmer, today, "100", "Late delivery", "\"" + second + "\"")), ".id");
+        assertThat(owner.post("/api/v1/farmer-payments", """
+                {"farmerId":"%s","paymentDate":"%s","amount":"20000","moneyAccountId":"%s","mode":"CASH",
+                 "allocations":[{"billId":"%s","amount":"20000"}]}""".formatted(farmer, today, cash, second)).getStatus()).isEqualTo(201);
+        assertThat(code(owner.post(deductions + "/" + late + "/approve", "{}"))).isEqualTo("DEDUCTION_MORE_THAN_DUE");
+        MockHttpServletResponse rejected = owner.post(deductions + "/" + late + "/reject", body("note", "Paid already"));
+        assertThat((String) data(rejected, ".status")).isEqualTo("REJECTED");
+        assertThat(code(owner.post(deductions + "/" + late + "/cancel", body("reason", "x")))).isEqualTo("DEDUCTION_NOT_APPROVED");
+        assertThat((String) data(owner.get("/api/v1/purchases/" + second), ".paymentStatus")).isEqualTo("PAID");
+
+        // A request on a locked date is posted on an open date the owner gives, not before the request
+        putJson(owner, "/api/v1/lock", body("lockDate", plusDays(today, -1)));
+        String approve = deductions + "/" + bags + "/approve";
+        assertThat(code(owner.post(approve, "{}"))).isEqualTo("DATE_LOCKED");
+        assertThat(code(owner.post(approve, body("effectiveDate", plusDays(today, -1))))).isEqualTo("DATE_LOCKED");
+        assertThat(code(owner.post(approve, body("effectiveDate", plusDays(today, 1))))).isEqualTo("VALIDATION_FAILED");
+        MockHttpServletResponse moved = owner.post(approve, body("effectiveDate", today));
+        assertThat((String) data(moved, ".status")).isEqualTo("APPROVED");
+        assertThat((String) data(moved, ".requestDate")).isEqualTo(plusDays(today, -2));
+        assertThat((String) data(moved, ".effectiveDate")).isEqualTo(today);
+        assertThat((String) data(owner.get("/api/v1/farmers/" + farmer), ".balance")).isEqualTo("9200.00");
+        assertThat(code(staff.post(deductions, request.formatted(farmer, plusDays(today, -1), "10", "Late", "null"))))
+                .isEqualTo("DATE_LOCKED");
+
+        // The farmer's ledger shows each approved deduction with its reason
+        MockHttpServletResponse statement = staff.get("/api/v1/farmers/" + farmer + "/statement");
+        assertThat((List<String>) data(statement, ".entries[*].source")).containsExactly(
+                "PURCHASE", "PURCHASE", "FARMER_ADJUSTMENT_REQUEST", "PAYMENT", "FARMER_ADJUSTMENT_REQUEST");
+        assertThat((String) data(statement, ".entries[2].ref")).isEqualTo("Wet paddy");
+        assertThat((String) data(statement, ".entries[2].sourceId")).isEqualTo(wet);
+        assertThat((String) data(statement, ".entries[2].change")).isEqualTo("-500.00");
+
+        // The register: filters, and one deduction
+        assertThat((Integer) data(staff.get(deductions + "?farmerId=" + farmer), ".total")).isEqualTo(3);
+        assertThat((Integer) data(staff.get(deductions + "?purchaseId=" + first), ".total")).isEqualTo(1);
+        assertThat((Integer) data(staff.get(deductions + "?q=WET"), ".total")).isEqualTo(1);
+        assertThat((Integer) data(staff.get(deductions + "?status=APPROVED"), ".total")).isEqualTo(2);
+        assertThat((Integer) data(staff.get(deductions + "?farmerId=" + UUID.randomUUID()), ".total")).isZero();
+        assertThat((Integer) data(staff.get(deductions), ".pendingCount")).isZero();
+        assertThat((String) data(staff.get(deductions + "/" + late), ".decisionNote")).isEqualTo("Paid already");
+        assertThat(code(staff.get(deductions + "/" + UUID.randomUUID()))).isEqualTo("DEDUCTION_NOT_FOUND");
+
+        // Cancelling: owner only, with a reason; the purchase owes it again and can then be cancelled
+        String cancel = deductions + "/" + wet + "/cancel";
+        assertThat(code(staff.post(cancel, body("reason", "Dry after all")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(owner.post(cancel, body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
+        MockHttpServletResponse cancelled = owner.post(cancel, body("reason", "Dry after all"));
+        assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
+        assertThat((String) data(cancelled, ".cancelReason")).isEqualTo("Dry after all");
+        assertThat((String) data(owner.get("/api/v1/farmers/" + farmer), ".balance")).isEqualTo("9700.00");
+        assertThat((String) data(owner.get("/api/v1/purchases/" + first), ".paymentStatus")).isEqualTo("UNPAID");
+        assertThat((String) data(owner.get("/api/v1/purchases/" + first), ".outstanding")).isEqualTo("10000.00");
+        assertThat(code(owner.post(cancel, body("reason", "Again")))).isEqualTo("DEDUCTION_NOT_APPROVED");
+        assertThat(owner.post("/api/v1/purchases/" + first + "/cancel", body("reason", "Wrong farmer")).getStatus()).isEqualTo(200);
+        assertThat(code(staff.post(deductions, request.formatted(farmer, today, "10", "Wet", "\"" + first + "\""))))
+                .isEqualTo("DEDUCTION_PURCHASE_NOT_OPEN");
+
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'farmer_adjustment_request'", firmId))
+                .isEqualTo(7);
+    }
+
     /** A sale of {@code kg} at 2000 a quintal, confirmed (the firm's rules have no sale charges). */
     private String confirmedSale(Browser browser, String date, String mandi, String client, String crop, String godown,
                                  String kg, String netReceivable) throws Exception {

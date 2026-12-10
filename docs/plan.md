@@ -321,6 +321,19 @@ from the book, with a reason; a cancellation shows as its own line. Add book
 on this page now saves too (owner only); its starting money is entered in
 Opening Balances.
 
+**Built (10 Dec 2026):** additional farmer deductions with owner approval.
+Any member asks for a deduction from a farmer, with the date, amount and
+reason, from the farmer's page or a purchase's page. It may name one of the
+farmer's confirmed purchases: it then settles part of that bill and cannot be
+more than the bill still owes; without one it only lowers the farmer's
+balance. Nothing changes until the owner approves it, on the farmer's page or
+the new Farmer Deductions register, which lists every request by status with
+what waits for approval. A request whose date has since been locked is
+approved onto an open date the owner chooses. The owner rejects a request
+(nothing is deducted) or cancels an approved one with a reason (the amount is
+owed again). Approved deductions show on the farmer's ledger and the
+purchase's page; a purchase with one is cancelled only after the deduction.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
@@ -328,7 +341,7 @@ Then lock date ✓ and opening balances ✓ (7 Dec 2026).
 Then purchases ✓ and farmer payments ✓ (8 Dec 2026), then sales ✓ and
 client receipts ✓ (9 Dec 2026), then stock ✓ and expenses ✓ (9 Dec 2026).
 Then owner money, transfers and the cash/bank book ✓ (10 Dec 2026).
-Next (owner, 10 Dec 2026): additional farmer deduction with owner approval.
+Then additional farmer deduction with owner approval ✓ (10 Dec 2026).
 
 **Next for this area**
 

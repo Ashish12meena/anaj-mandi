@@ -25,6 +25,7 @@ import com.mandi.application.port.in.dto.FarmerPaymentResult;
 import com.mandi.application.port.in.dto.FarmerPaymentsQuery;
 import com.mandi.application.port.in.dto.FarmerStatementQuery;
 import com.mandi.application.port.in.dto.FarmerStatementResult;
+import com.mandi.application.port.out.DeductionRepositoryPort;
 import com.mandi.application.port.out.JournalRepositoryPort;
 import com.mandi.application.port.out.LedgerRepositoryPort;
 import com.mandi.application.port.out.MoneyRepositoryPort;
@@ -38,6 +39,7 @@ import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.common.error.ApiException;
 import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.ledger.MoneyAccount;
+import com.mandi.domain.entity.money.FarmerAdjustmentRequest;
 import com.mandi.domain.entity.money.Payment;
 import com.mandi.domain.entity.opening.OpeningBalanceEntry;
 import com.mandi.domain.entity.parties.Party;
@@ -64,20 +66,22 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
     private final JournalRepositoryPort journal;
     private final PurchaseRepositoryPort purchases;
     private final OpeningBalanceRepositoryPort openings;
+    private final DeductionRepositoryPort deductions;
     private final FarmerBills bills;
     private final FarmerPaymentViews views;
     private final FirmAccess access;
 
     FarmerPaymentQueryService(MoneyRepositoryPort money, PartyRepositoryPort parties, LedgerRepositoryPort ledger,
                               JournalRepositoryPort journal, PurchaseRepositoryPort purchases,
-                              OpeningBalanceRepositoryPort openings, FarmerBills bills, FarmerPaymentViews views,
-                              FirmAccess access) {
+                              OpeningBalanceRepositoryPort openings, DeductionRepositoryPort deductions, FarmerBills bills,
+                              FarmerPaymentViews views, FirmAccess access) {
         this.money = money;
         this.parties = parties;
         this.ledger = ledger;
         this.journal = journal;
         this.purchases = purchases;
         this.openings = openings;
+        this.deductions = deductions;
         this.bills = bills;
         this.views = views;
         this.access = access;
@@ -152,6 +156,9 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
         Map<Long, OpeningBalanceEntry> opening = openings.findAllById(firmId,
                 sources(lines, JournalSourceType.OPENING_BALANCE_ENTRY)).stream()
                 .collect(Collectors.toMap(OpeningBalanceEntry::getId, Function.identity()));
+        Map<Long, FarmerAdjustmentRequest> deducted = deductions.findAllById(firmId,
+                sources(lines, JournalSourceType.FARMER_ADJUSTMENT_REQUEST)).stream()
+                .collect(Collectors.toMap(FarmerAdjustmentRequest::getId, Function.identity()));
 
         List<FarmerStatementResult.Entry> entries = new ArrayList<>();
         BigDecimal balance = BigDecimal.ZERO;
@@ -176,8 +183,13 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
                     ref = e == null ? null : e.getNotes();
                     sourceId = e == null ? null : e.getPublicId();
                 }
+                case FARMER_ADJUSTMENT_REQUEST -> {
+                    FarmerAdjustmentRequest r = deducted.get(l.sourceId());
+                    ref = r == null ? null : r.getReason();
+                    sourceId = r == null ? null : r.getPublicId();
+                }
                 default -> {
-                    // Additional deductions: shown with no reference until that module is built.
+                    // Nothing else posts to a farmer.
                 }
             }
             entries.add(new FarmerStatementResult.Entry(l.entryDate(), l.sourceType(), l.reversal(), ref, sourceId,

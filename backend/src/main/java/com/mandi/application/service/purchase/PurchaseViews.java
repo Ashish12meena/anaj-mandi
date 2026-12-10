@@ -87,7 +87,7 @@ class PurchaseViews {
     List<PurchaseListResult.Item> items(long firmId, List<Purchase> list, MembershipRole role, long actor) {
         Names n = names(firmId, list);
         List<Long> confirmed = list.stream().filter(Purchase::isConfirmed).map(Purchase::getId).toList();
-        Map<Long, BigDecimal> paid = confirmed.isEmpty() ? Map.of() : purchases.paidAmounts(firmId, confirmed);
+        Map<Long, BigDecimal> paid = confirmed.isEmpty() ? Map.of() : purchases.settledAmounts(firmId, confirmed);
         return list.stream().map(p -> new PurchaseListResult.Item(p.getPublicId(), p.getPurchaseNo(), p.getPurchaseDate(),
                 p.getStatus(), p.getPaymentStatus(), p.getStockStatus(), n.mandi(p.getFirmMandiId()), n.farmer(p.getFarmerId()),
                 n.crop(p.getCropId()), p.getNetWeightKg(), p.getRate(), p.getRateUnit(), p.getGrossAmount(),
@@ -105,6 +105,9 @@ class PurchaseViews {
 
         BigDecimal paid = p.isConfirmed()
                 ? purchases.paidAmounts(firmId, List.of(p.getId())).getOrDefault(p.getId(), BigDecimal.ZERO)
+                : BigDecimal.ZERO;
+        BigDecimal deducted = p.isConfirmed()
+                ? purchases.deductedAmounts(firmId, List.of(p.getId())).getOrDefault(p.getId(), BigDecimal.ZERO)
                 : BigDecimal.ZERO;
         List<PurchaseResult.Receipt> receipts = p.getId() == null ? List.of() : purchases.findReceipts(firmId, p.getId())
                 .stream()
@@ -133,7 +136,7 @@ class PurchaseViews {
                 rounded(p.getNetPayableUnrounded(), p.getNetPayable()),
                 p.getCostPerKg(), partBagCounted(p), chargeBagCount(p),
                 lines(p, choices, n), choices.toResult(),
-                paid, p.isConfirmed() ? p.getNetPayable().subtract(paid) : null,
+                paid, deducted, p.isConfirmed() ? p.getNetPayable().subtract(paid).subtract(deducted) : null,
                 receipts, allocations, expenses,
                 n.user(p.getCreatedBy()), p.getCreatedAt(), n.user(p.getConfirmedBy()), p.getConfirmedAt(),
                 n.user(p.getCancelledBy()), p.getCancelledAt(), p.getCancelReason(),

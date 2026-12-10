@@ -34,7 +34,8 @@
     "users": "Users & Permissions",
     "openingBalances": "Opening Balances",
     "lockDate": "Financial Year / Lock Date",
-    "auditLog": "Audit Log"
+    "auditLog": "Audit Log",
+    "deductions": "Farmer Deductions"
   },
   "shell": {
     "collapse": "Collapse menu",
@@ -658,7 +659,8 @@
     "expensePaid": "Paid",
     "expenseUnpaid": "Unpaid",
     "deleted": "Draft deleted.",
-    "cancelled": "Purchase cancelled."
+    "cancelled": "Purchase cancelled.",
+    "deducted": "Additional deductions"
   },
   "farmerDetail": {
     "tabs": {
@@ -2872,7 +2874,13 @@
     "OWNER_MONEY_NOT_FOUND": "Owner money entry not found. It may belong to another firm.",
     "OWNER_MONEY_CANCELLED": "This owner money entry is already cancelled.",
     "MONEY_TRANSFER_NOT_FOUND": "Transfer not found. It may belong to another firm.",
-    "MONEY_TRANSFER_CANCELLED": "This transfer is already cancelled."
+    "MONEY_TRANSFER_CANCELLED": "This transfer is already cancelled.",
+    "DEDUCTION_NOT_FOUND": "Deduction not found. It may belong to another firm.",
+    "DEDUCTION_NOT_PENDING": "This deduction has already been approved or rejected.",
+    "DEDUCTION_NOT_APPROVED": "Only an approved deduction can be cancelled, and only once.",
+    "DEDUCTION_PURCHASE_NOT_OPEN": "The purchase must be a confirmed purchase of this farmer. If it was cancelled, reject this request.",
+    "DEDUCTION_MORE_THAN_DUE": "This is more than is still owed on the purchase. Leave the purchase out, or lower the amount.",
+    "PURCHASE_HAS_DEDUCTIONS": "An approved deduction is linked to this purchase. Cancel the deduction first."
   },
   "parties": {
     "form": {
@@ -2912,5 +2920,63 @@
       "reactivateTitle": "Reactivate {{name}}?",
       "blocked": "{{name}} cannot be deactivated yet: {{way}} {{balance}}. Settle the balance to zero first."
     }
+  },
+  "deductions": {
+    "title": "Farmer deductions",
+    "description": "Additional deductions from farmers. Each waits for the owner’s approval before it changes a balance.",
+    "descriptionOwner": "Additional deductions from farmers. Approve or reject what waits; nothing changes a balance until you approve it.",
+    "awaiting": "Awaiting approval",
+    "request": "Request deduction",
+    "send": "Send for approval",
+    "requestBody": "A deduction from what the firm owes {{farmer}}.",
+    "waitsForOwner": "Nothing changes until the owner approves it.",
+    "requested": "Deduction of {{amount}} sent for approval.",
+    "fields": {
+      "date": "Date",
+      "purchase": "Purchase",
+      "amount": "Amount",
+      "reason": "Reason",
+      "effectiveDate": "Post on",
+      "note": "Note (optional)"
+    },
+    "noBill": "None – lower the balance only",
+    "billHelper": "Settles part of this bill. {{amount}} is still owed on it.",
+    "noBillHelper": "Lowers what the firm owes the farmer, not any one bill.",
+    "moreThanDue": "More than this bill still owes ({{amount}}).",
+    "dateLocked": "This date is locked. Choose a later date.",
+    "approveTitle": "Approve deduction of {{amount}}",
+    "approveBody": "{{amount}} is taken off what the firm owes {{farmer}}.",
+    "approveBodyBill": "{{amount}} is taken off what the firm owes {{farmer}}, settling part of bill {{bill}}.",
+    "lockedDate": "The request date {{date}} is locked, so it is posted on the date you choose.",
+    "effectiveLocked": "Choose {{date}} or later.",
+    "noOpenDate": "Every date up to today is locked. Reject it, or move the lock date back first.",
+    "approved": "Deduction of {{amount}} approved.",
+    "rejectTitle": "Reject deduction of {{amount}}",
+    "rejectBody": "Nothing is deducted. The request is kept, marked rejected.",
+    "rejected": "Deduction rejected.",
+    "cancelTitle": "Cancel deduction of {{amount}}",
+    "cancelBody": "{{amount}} is added back to what the firm owes {{farmer}}. The deduction stays in the records, marked cancelled.",
+    "cancelAction": "Cancel deduction",
+    "cancelled": "Deduction cancelled.",
+    "cancelledBecause": "Cancelled: {{reason}}",
+    "noteBy": "{{name}}: {{note}}",
+    "by": "by {{name}}",
+    "postedOn": "Posted on {{date}}",
+    "decideOnFarmer": "Open on the farmer’s page",
+    "columns": {
+      "date": "Date",
+      "farmer": "Farmer",
+      "purchase": "Purchase",
+      "reason": "Reason",
+      "requestedBy": "Requested by",
+      "status": "Status",
+      "amount": "Amount"
+    },
+    "filters": {
+      "q": "Farmer or reason",
+      "qPlaceholder": "Search"
+    },
+    "empty": "No additional deductions yet. Request one from a farmer’s or a purchase’s page.",
+    "noResults": "No deductions match these filters."
   }
 }

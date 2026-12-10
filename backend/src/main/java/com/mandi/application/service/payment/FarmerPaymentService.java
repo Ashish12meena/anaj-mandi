@@ -198,7 +198,7 @@ class FarmerPaymentService implements RecordFarmerPaymentUseCase, CancelFarmerPa
             a.setUpdatedBy(actor);
             money.saveAllocation(a);
         }
-        refreshPaymentStatus(firmId, paidPurchases, actor);
+        refreshPaymentStatus(purchases, firmId, paidPurchases, actor);
 
         periods.recordedChange(firmId, date);
         audit.record(firmId, actor, ENTITY, payment.getId(), AuditAction.CREATE, null, summary(payment, farmer, apply), null);
@@ -306,7 +306,7 @@ class FarmerPaymentService implements RecordFarmerPaymentUseCase, CancelFarmerPa
         payment.cancel(actor, now, reason);
         payment = money.savePayment(payment);
         money.releasePaymentAllocations(firmId, paymentId, actor, now);
-        refreshPaymentStatus(firmId, purchaseIds, actor);
+        refreshPaymentStatus(purchases, firmId, purchaseIds, actor);
 
         periods.recordedChange(firmId, payment.getPaymentDate());
         audit.record(firmId, actor, ENTITY, paymentId, AuditAction.CANCEL, before, Map.of("status", "cancelled"), reason);
@@ -316,12 +316,12 @@ class FarmerPaymentService implements RecordFarmerPaymentUseCase, CancelFarmerPa
 
     // ---- shared ----------------------------------------------------------------
 
-    /** A purchase's payment status follows what its active allocations settle (PRD 12.2). */
-    private void refreshPaymentStatus(long firmId, List<Long> purchaseIds, Long actor) {
+    /** A purchase's payment status follows what its active allocations and approved deductions settle (PRD 12.2, 12.6). */
+    static void refreshPaymentStatus(PurchaseRepositoryPort purchases, long firmId, List<Long> purchaseIds, Long actor) {
         if (purchaseIds.isEmpty()) {
             return;
         }
-        Map<Long, BigDecimal> paid = purchases.paidAmounts(firmId, purchaseIds);
+        Map<Long, BigDecimal> paid = purchases.settledAmounts(firmId, purchaseIds);
         for (Purchase p : purchases.findAllById(firmId, purchaseIds)) {
             if (p.isConfirmed()) {
                 p.paid(paid.getOrDefault(p.getId(), BigDecimal.ZERO));

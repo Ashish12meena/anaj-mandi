@@ -53,6 +53,15 @@ public interface PurchaseRepositoryPort {
     /** Amount settled by active payment allocations, per purchase (missing = nothing paid). */
     Map<Long, BigDecimal> paidAmounts(long firmId, Collection<Long> purchaseIds);
 
+    /** Amount taken off by approved additional deductions linked to it (PRD 12.6), per purchase (missing = nothing). */
+    Map<Long, BigDecimal> deductedAmounts(long firmId, Collection<Long> purchaseIds);
+
+    /**
+     * What is settled on each purchase: active payment allocations plus approved deductions linked to it
+     * (missing = nothing). The payment status and what is still owed follow this.
+     */
+    Map<Long, BigDecimal> settledAmounts(long firmId, Collection<Long> purchaseIds);
+
     /** The payments applied to this purchase (active and released), oldest first. */
     List<AllocationView> findAllocations(long firmId, long purchaseId);
 

@@ -182,7 +182,21 @@ public enum MandiErrorCode implements ErrorCode {
     OWNER_MONEY_CANCELLED("OWNER_MONEY_CANCELLED", 409, ErrorCategory.BUSINESS, "This owner money entry is already cancelled."),
     MONEY_TRANSFER_NOT_FOUND("MONEY_TRANSFER_NOT_FOUND", 404, ErrorCategory.CLIENT,
             "Transfer not found. It may belong to another firm."),
-    MONEY_TRANSFER_CANCELLED("MONEY_TRANSFER_CANCELLED", 409, ErrorCategory.BUSINESS, "This transfer is already cancelled.");
+    MONEY_TRANSFER_CANCELLED("MONEY_TRANSFER_CANCELLED", 409, ErrorCategory.BUSINESS, "This transfer is already cancelled."),
+
+    // ---- additional farmer deductions (PRD 12.4-12.6) ----------------------------------
+    DEDUCTION_NOT_FOUND("DEDUCTION_NOT_FOUND", 404, ErrorCategory.CLIENT,
+            "Deduction not found. It may belong to another firm."),
+    DEDUCTION_NOT_PENDING("DEDUCTION_NOT_PENDING", 409, ErrorCategory.BUSINESS,
+            "This deduction has already been approved or rejected."),
+    DEDUCTION_NOT_APPROVED("DEDUCTION_NOT_APPROVED", 409, ErrorCategory.BUSINESS,
+            "Only an approved deduction can be cancelled, and only once."),
+    DEDUCTION_PURCHASE_NOT_OPEN("DEDUCTION_PURCHASE_NOT_OPEN", 409, ErrorCategory.BUSINESS,
+            "The purchase must be a confirmed purchase of this farmer. If it was cancelled, reject this request."),
+    DEDUCTION_MORE_THAN_DUE("DEDUCTION_MORE_THAN_DUE", 409, ErrorCategory.BUSINESS,
+            "This is more than is still owed on the purchase. Leave the purchase out, or lower the amount."),
+    PURCHASE_HAS_DEDUCTIONS("PURCHASE_HAS_DEDUCTIONS", 409, ErrorCategory.BUSINESS,
+            "An approved deduction is linked to this purchase. Cancel the deduction first.");
 
     private final String code;
     private final int httpStatus;

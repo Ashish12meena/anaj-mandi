@@ -1,6 +1,6 @@
 import {
   ArrowLeftRight, BarChart3, History, Building2, Calculator, LockKeyhole, Coins, FileSpreadsheet, HandCoins,
-  LayoutDashboard, Landmark, Package, Receipt, ScrollText, Settings, ShoppingCart, Sprout, Store,
+  LayoutDashboard, Landmark, MinusCircle, Package, Receipt, ScrollText, Settings, ShoppingCart, Sprout, Store,
   Tractor, Users, Wallet, Warehouse, type LucideIcon,
 } from 'lucide-react'
 
@@ -31,6 +31,7 @@ export const navGroups: NavGroup[] = [
   ] },
   { key: 'money', items: [
     { key: 'farmerPayments', path: '/farmer-payments', icon: HandCoins, section: '8.12', built: true },
+    { key: 'deductions', path: '/farmer-deductions', icon: MinusCircle, section: '8.6', built: true },
     { key: 'clientReceipts', path: '/client-receipts', icon: Coins, section: '8.13', built: true },
     { key: 'expenses', path: '/expenses', icon: Receipt, section: '8.14', built: true },
     { key: 'cashBank', path: '/cash-bank', icon: Wallet, section: '8.15', built: true },

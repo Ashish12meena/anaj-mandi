@@ -24,6 +24,7 @@ import { GodownsPage } from '@/features/stock/GodownsPage'
 import { PartyMoneyRegisterPage } from '@/features/payments/PartyMoneyRegisterPage'
 import { RecordPartyMoneyPage } from '@/features/payments/RecordPartyMoneyPage'
 import { ExpensesPage } from '@/features/expenses/ExpensesPage'
+import { DeductionsPage } from '@/features/deductions/DeductionsPage'
 import { CashBankPage } from '@/features/cash-bank/CashBankPage'
 import { ReportsPage } from '@/features/reports/ReportsPage'
 import { ReportPage } from '@/features/reports/ReportPage'
@@ -106,6 +107,7 @@ export const router = createBrowserRouter([
       { path: '/farmer-payments/new', element: <RecordPartyMoneyPage key="farmer" kind="farmer" /> },
       { path: '/client-receipts', element: <PartyMoneyRegisterPage key="client" kind="client" /> },
       { path: '/client-receipts/new', element: <RecordPartyMoneyPage key="client" kind="client" /> },
+      { path: '/farmer-deductions', element: <DeductionsPage /> },
       { path: '/expenses', element: <ExpensesPage /> },
       { path: '/cash-bank', element: <CashBankPage /> },
       { path: '/reports', element: <ReportsPage /> },

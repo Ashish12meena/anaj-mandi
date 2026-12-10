@@ -3,15 +3,11 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, HandCoins, MinusCircle, Pencil, Tractor } from 'lucide-react'
 import Decimal from 'decimal.js'
-import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
-import { Dialog } from '@/components/ui/dialog'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { PaymentStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -19,7 +15,9 @@ import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
 import { formatDate, formatQtl, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { deductionRequests } from '@/mocks/transactions'
+import { errorText } from '@/services/api/errorText'
+import { NO_DEDUCTION_FILTERS, useDeductions } from '@/features/deductions/deductions'
+import { DeductionsTable, RequestDeductionDialog } from '@/features/deductions/components/DeductionParts'
 import { usePurchases } from '@/features/purchases/purchases'
 import { useFarmerPayments, useFarmerStatement, type FarmerStatementEntry } from '@/features/payments/farmerPayments'
 import { BalanceBanner } from '@/features/parties/PartyBalance'
@@ -38,8 +36,8 @@ type Tab = (typeof TABS)[number]
  * Farmer detail - guideline 8.6. The balance always says which way it runs (PRD 12.1); the
  * statement (PRD 10.2) shows opening balance, entries and closing balance for a period.
  * Owner and staff edit the details and deactivate / reactivate (PRD 4.6, 7.5). The ledger,
- * purchases and payments come from the server; deductions are sample records until that module
- * is built.
+ * purchases, payments and additional deductions (PRD 12.4-12.6) come from the server: any member
+ * asks for a deduction, the owner approves or rejects it here.
  */
 export function FarmerDetailPage() {
   const { id = '' } = useParams()
@@ -55,7 +53,7 @@ export function FarmerDetailPage() {
 
 function FarmerDetail({ farmer }: { farmer: Farmer }) {
   const { t, i18n } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm } = useFirm()
   const [params, setParams] = useSearchParams()
   const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'overview'
   const [requesting, setRequesting] = useState(false)
@@ -69,18 +67,19 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
   const confirmed = own.filter((p) => p.status === 'confirmed')
   const paymentList = useFarmerPayments(firm.id, { ...NO_PAYMENT_FILTERS, farmer: farmer.id }, 1, 200)
   const payments = paymentList.data?.items ?? []
-  const deductions = deductionRequests.filter((d) => d.farmerId === farmer.id)
+  const deductionList = useDeductions(firm.id, { ...NO_DEDUCTION_FILTERS, farmer: farmer.id }, 1, 200)
+  const deductions = deductionList.data?.items ?? []
+  const pendingDeductions = deductions.filter((d) => d.status === 'pending').length
   // From the ledger, so they cover every purchase and payment, cancellations taken off.
   const net = (source: FarmerStatementEntry['source']) => entries.filter((e) => e.source === source)
   const purchaseCount = net('purchase').reduce((n, e) => n + (e.cancelled ? -1 : 1), 0)
   const bought = net('purchase').reduce((s, e) => s.plus(e.change), new Decimal(0))
   const paid = net('payment').reduce((s, e) => s.minus(e.change), new Decimal(0))
-  const billNo = (purchaseId?: string) => own.find((p) => p.id === purchaseId)?.billNo
-  const isOwner = role === 'owner'
   const entryLink = (e: FarmerStatementEntry) => !e.sourceId ? undefined
     : e.source === 'purchase' ? `/purchases/${e.sourceId}`
       : e.source === 'payment' ? `/farmer-payments?q=${encodeURIComponent(e.ref)}`
-        : e.source === 'opening' ? '/settings/opening-balances?section=farmers' : undefined
+        : e.source === 'opening' ? '/settings/opening-balances?section=farmers'
+          : e.source === 'deduction' ? `/farmers/${farmer.id}?tab=deductions` : undefined
 
   return (
     <div className="space-y-6">
@@ -121,8 +120,8 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
             <Stat label={t('farmerDetail.stats.purchases')} value={String(purchaseCount)} />
             <Stat label={t('farmerDetail.stats.bought')} value={formatRupees(bought)} />
             <Stat label={t('farmerDetail.stats.paid')} value={formatRupees(paid)} />
-            <Stat label={t('farmerDetail.stats.pending')} value={String(deductions.filter((d) => d.status === 'pending').length)}
-              tone={deductions.some((d) => d.status === 'pending') ? 'warning' : undefined} />
+            <Stat label={t('farmerDetail.stats.pending')} value={String(pendingDeductions)}
+              tone={pendingDeductions > 0 ? 'warning' : undefined} />
           </div>
           <PartyContactPanel party={farmer} villageLabel={t('farmers.form.village')} onDeactivate={() => setChangingStatus(true)} />
         </TabsContent>
@@ -226,53 +225,16 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
 
         <TabsContent value="deductions">
           <Panel>
-            {deductions.length === 0 ? <EmptyState message={t('farmerDetail.noDeductions')} /> : (
-              <Table>
-                <THead>
-                  <Tr>
-                    <Th>{t('farmerDetail.deductionColumns.date')}</Th>
-                    <Th>{t('farmerDetail.deductionColumns.purchase')}</Th>
-                    <Th>{t('farmerDetail.deductionColumns.reason')}</Th>
-                    <Th>{t('farmerDetail.deductionColumns.requestedBy')}</Th>
-                    <Th numeric>{t('farmerDetail.deductionColumns.amount')}</Th>
-                    <Th>{t('farmerDetail.deductionColumns.status')}</Th>
-                    <Th><span className="sr-only">{t('common.actions')}</span></Th>
-                  </Tr>
-                </THead>
-                <TBody>
-                  {deductions.map((d) => (
-                    <Tr key={d.id}>
-                      <Td className="whitespace-nowrap">{formatDate(d.date)}</Td>
-                      <Td primary className="whitespace-nowrap">
-                        {d.purchaseId ? <Link to={`/purchases/${d.purchaseId}`} className="text-primary hover:underline">{billNo(d.purchaseId)}</Link> : '–'}
-                      </Td>
-                      <Td primary>{d.reason}</Td>
-                      <Td>{d.requestedBy}</Td>
-                      <Td numeric className="font-medium">{formatRupees(d.amount)}</Td>
-                      <Td>
-                        <Badge tone={d.status === 'pending' ? 'warning' : d.status === 'approved' ? 'success' : 'neutral'}>
-                          {t(`farmerDetail.deductionStatus.${d.status}`)}
-                        </Badge>
-                      </Td>
-                      <Td className="whitespace-nowrap text-right">
-                        {d.status === 'pending' && isOwner && (
-                          <span className="inline-flex gap-1">
-                            <Button size="sm" variant="secondary" onClick={() => toast(t('common.notSaved'))}>{t('farmerDetail.approve')}</Button>
-                            <Button size="sm" variant="ghost" onClick={() => toast(t('common.notSaved'))}>{t('farmerDetail.reject')}</Button>
-                          </span>
-                        )}
-                      </Td>
-                    </Tr>
-                  ))}
-                </TBody>
-              </Table>
-            )}
+            {deductionList.isError ? <EmptyState message={errorText(t, deductionList.error)} />
+              : deductions.length === 0 ? <EmptyState message={t('farmerDetail.noDeductions')} />
+                : <DeductionsTable rows={deductions} />}
           </Panel>
         </TabsContent>
       </Tabs>
 
-      <RequestDeductionDialog open={requesting} onOpenChange={setRequesting}
-        purchaseOptions={confirmed.map((p) => ({ id: p.id, label: `${p.billNo} · ${formatDate(p.date)}` }))} />
+      <RequestDeductionDialog open={requesting} onOpenChange={setRequesting} farmer={farmer}
+        bills={confirmed.filter((p) => p.outstanding.gt(0))
+          .map((p) => ({ id: p.id, label: `${p.billNo} · ${formatDate(p.date)}`, outstanding: p.outstanding }))} />
       <PartyFormDialog kind="farmer" api={farmersApi} firmId={firm.id} open={editing} onOpenChange={setEditing} party={farmer} />
       <PartyStatusDialog kind="farmer" api={farmersApi} firmId={firm.id} party={farmer} open={changingStatus} onOpenChange={setChangingStatus} />
     </div>
@@ -285,54 +247,5 @@ function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: 
       <p className="text-sm text-ink-secondary">{label}</p>
       <p className={cn('tabular mt-1 text-xl font-semibold', tone === 'warning' ? 'text-warning-ink' : 'text-ink')}>{value}</p>
     </div>
-  )
-}
-
-/** PRD 12.5: staff or owner requests; the owner approves later. Reason is required. */
-function RequestDeductionDialog({ open, onOpenChange, purchaseOptions }: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  purchaseOptions: { id: string; label: string }[]
-}) {
-  const { t } = useTranslation()
-  const [amount, setAmount] = useState('')
-  const [reason, setReason] = useState('')
-  const [purchaseId, setPurchaseId] = useState('')
-  const [tried, setTried] = useState(false)
-  const amountValid = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && Number(amount) > 0
-  const close = () => { setAmount(''); setReason(''); setPurchaseId(''); setTried(false); onOpenChange(false) }
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && close()}
-      title={t('farmerDetail.requestDeduction')}
-      footer={
-        <>
-          <Button variant="secondary" onClick={close}>{t('common.cancel')}</Button>
-          <Button onClick={() => {
-            setTried(true)
-            if (!amountValid || !reason.trim()) return
-            close()
-            toast(t('common.notSaved'))
-          }}>{t('farmerDetail.requestDeduction')}</Button>
-        </>
-      }
-    >
-      <div className="grid gap-4">
-        <Field label={t('farmerDetail.deductionColumns.purchase')}>
-          <Select value={purchaseId} onChange={(e) => setPurchaseId(e.target.value)}>
-            <option value="">–</option>
-            {purchaseOptions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-          </Select>
-        </Field>
-        <Field label={t('farmerDetail.deductionColumns.amount')} required error={tried && !amountValid ? t('newPurchase.charges.overrideAmountInvalid') : undefined}>
-          <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" unit="₹" autoFocus />
-        </Field>
-        <Field label={t('farmerDetail.deductionColumns.reason')} required error={tried && !reason.trim() ? t('farmerDetail.reasonRequired') : undefined}>
-          <Input value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-      </div>
-    </Dialog>
   )
 }

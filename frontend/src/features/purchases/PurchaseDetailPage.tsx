@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Ban, FileText, HandCoins, PackageCheck, Pencil, Printer } from 'lucide-react'
+import { ArrowLeft, Ban, FileText, HandCoins, MinusCircle, PackageCheck, Pencil, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
@@ -17,13 +17,14 @@ import { formatDate, formatDateTime, formatKg, formatRupees } from '@/utils/form
 import { cn } from '@/utils/cn'
 import { errorText } from '@/services/api/errorText'
 import { newActionKey } from '@/services/api/client'
-import { deductionRequests } from '@/mocks/transactions'
+import { NO_DEDUCTION_FILTERS, useDeductions } from '@/features/deductions/deductions'
+import { DeductionStatusBadge, RequestDeductionDialog } from '@/features/deductions/components/DeductionParts'
 import { PurchaseBill } from './components/PurchaseBill'
 import { payBillPath } from '@/features/payments/partyMoney'
 import { CancelPurchaseDialog } from './components/CancelPurchaseDialog'
 import { ReceiveStockDialog } from './components/ReceiveStockDialog'
 import { CancelRecordDialog } from '@/components/feedback/CancelRecordDialog'
-import { purchasesApi, usePurchase, type ReceiveInput, type StockReceipt } from './purchases'
+import { purchasesApi, usePurchase, type PurchaseRecord, type ReceiveInput, type StockReceipt } from './purchases'
 
 /**
  * Purchase detail with bill preview - guideline 8.23, PRD 10.1-10.3.
@@ -56,7 +57,6 @@ export function PurchaseDetailPage() {
   }
 
   const purchase = query.data
-  const deductions = USE_BACKEND ? [] : deductionRequests.filter((d) => d.purchaseId === purchase.id)
   const isOwner = role === 'owner'
   const locked = Boolean(firm.lockDate && purchase.date <= firm.lockDate)
   const isDraft = purchase.status === 'draft'
@@ -159,7 +159,10 @@ export function PurchaseDetailPage() {
                 {purchase.payments.map((p) => (
                   <Sum key={p.id} muted label={`${p.voucherNo} · ${formatDate(p.date)}`} value={`− ${formatRupees(p.amount)}`} />
                 ))}
-                {purchase.payments.length === 0 && <p className="text-sm text-ink-secondary">{t('purchaseDetail.noPayments')}</p>}
+                {purchase.deductedAmount.gt(0) && (
+                  <Sum muted label={t('purchaseDetail.deducted')} value={`− ${formatRupees(purchase.deductedAmount)}`} />
+                )}
+                {purchase.payments.length === 0 && purchase.deductedAmount.isZero() && <p className="text-sm text-ink-secondary">{t('purchaseDetail.noPayments')}</p>}
                 <div className="border-t border-line pt-3">
                   <Sum strong label={t('purchaseDetail.outstanding')} value={formatRupees(purchase.outstanding)} />
                 </div>
@@ -217,24 +220,7 @@ export function PurchaseDetailPage() {
             </Panel>
           )}
 
-          {deductions.length > 0 && (
-            <Panel>
-              <PanelHeader title={t('purchaseDetail.deductionsTitle')} />
-              <PanelBody className="space-y-3">
-                {deductions.map((d) => (
-                  <div key={d.id} className="text-sm">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="font-medium">{formatRupees(d.amount)}</span>
-                      <Badge tone={d.status === 'pending' ? 'warning' : d.status === 'approved' ? 'success' : 'neutral'}>
-                        {t(`farmerDetail.deductionStatus.${d.status}`)}
-                      </Badge>
-                    </div>
-                    <p className="text-ink-secondary">{d.reason}</p>
-                  </div>
-                ))}
-              </PanelBody>
-            </Panel>
-          )}
+          {purchase.status !== 'draft' && <PurchaseDeductions purchase={purchase} />}
 
           <Panel>
             <PanelHeader title={t('purchaseDetail.historyTitle')} />
@@ -286,5 +272,46 @@ function Sum({ label, value, strong, muted }: { label: ReactNode; value: ReactNo
       <span>{label}</span>
       <span className="tabular shrink-0">{value}</span>
     </div>
+  )
+}
+
+/**
+ * Additional deductions linked to this purchase (PRD 12.4-12.6): an approved one settles part of the bill.
+ * Any member asks for one here; the owner decides on the farmer's page or the deductions register.
+ */
+function PurchaseDeductions({ purchase }: { purchase: PurchaseRecord }) {
+  const { t } = useTranslation()
+  const { firm } = useFirm()
+  const [requesting, setRequesting] = useState(false)
+  const list = useDeductions(firm.id, { ...NO_DEDUCTION_FILTERS, purchase: purchase.id }, 1, 200)
+  const rows = list.data?.items ?? []
+  const canRequest = purchase.status === 'confirmed' && purchase.outstanding.gt(0) && purchase.farmer !== null
+  if (rows.length === 0 && !canRequest) return null
+
+  return (
+    <Panel>
+      <PanelHeader title={t('purchaseDetail.deductionsTitle')}
+        actions={canRequest ? <Button size="sm" variant="ghost" onClick={() => setRequesting(true)}><MinusCircle aria-hidden="true" />{t('deductions.request')}</Button> : undefined} />
+      <PanelBody className="space-y-3">
+        {rows.length === 0 && <p className="text-sm text-ink-secondary">{t('farmerDetail.noDeductions')}</p>}
+        {rows.map((d) => (
+          <div key={d.id} className={cn('text-sm', (d.status === 'rejected' || d.status === 'cancelled') && 'text-ink-secondary')}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className={cn('tabular font-medium', (d.status === 'rejected' || d.status === 'cancelled') && 'line-through')}>{formatRupees(d.amount)}</span>
+              <DeductionStatusBadge status={d.status} />
+            </div>
+            <p className="text-ink-secondary">{d.reason}</p>
+            <p className="text-xs text-ink-secondary">{formatDate(d.date)}{d.requestedBy ? ` · ${t('deductions.by', { name: d.requestedBy })}` : ''}</p>
+          </div>
+        ))}
+        {rows.some((d) => d.status === 'pending') && purchase.farmer && (
+          <Link to={`/farmers/${purchase.farmer.id}?tab=deductions`} className="block text-sm text-primary hover:underline">{t('deductions.decideOnFarmer')}</Link>
+        )}
+      </PanelBody>
+      {canRequest && purchase.farmer && (
+        <RequestDeductionDialog open={requesting} onOpenChange={setRequesting} farmer={purchase.farmer} purchaseId={purchase.id}
+          bills={[{ id: purchase.id, label: `${purchase.billNo ?? ''} · ${formatDate(purchase.date)}`, outstanding: purchase.outstanding }]} />
+      )}
+    </Panel>
   )
 }

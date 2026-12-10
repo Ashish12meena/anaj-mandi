@@ -403,6 +403,28 @@ journal, not from `payments`, so it agrees with the balances by construction and
 moved money: opening balances, payments, receipts, expenses paid with the entry (source `EXPENSE`) or
 later, owner money and transfers. Record and cancel take `X-Idempotency-Key`.
 
+**Additional farmer deductions with owner approval** (10 Dec 2026, PRD 12.4-12.6, 20.3). Rows in
+`farmer_adjustment_requests` (journal source `FARMER_ADJUSTMENT_REQUEST`), no schema change.
+`FarmerDeductionService` requests, approves, rejects and cancels; `FarmerDeductionQueryService` reads;
+`DeductionViews` builds the results. The entity changes status only through `approve`, `reject` and
+`cancel` (pending -> approved or rejected; approved -> cancelled).
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/farmer-deductions?from&to&farmerId&purchaseId&status&q&page&size` | Any member. Newest first; `q` matches the farmer's name or the reason; with the firm's `pendingCount` and `pendingAmount` whatever the filters |
+| `POST /api/v1/farmer-deductions` `{farmerId, requestDate, amount, reason, purchaseId}` | Any member. Date not after today and not locked; an active farmer; reason required. `purchaseId` optional: that farmer's confirmed purchase (`DEDUCTION_PURCHASE_NOT_OPEN`), amount not more than it still owes (`DEDUCTION_MORE_THAN_DUE`). Nothing is posted |
+| `POST /api/v1/farmer-deductions/{id}/approve` `{effectiveDate?, note?}` | Owner only, pending only (`DEDUCTION_NOT_PENDING`). Posted on the request date, or, when that is locked, on `effectiveDate`: open, not after today, not before the request. The purchase is checked again |
+| `POST /api/v1/farmer-deductions/{id}/reject` `{note?}` | Owner only, pending only. Nothing is posted |
+| `POST /api/v1/farmer-deductions/{id}/cancel` `{reason}`, `GET /{id}` | Owner only, approved only (`DEDUCTION_NOT_APPROVED`), effective date not locked. Reverses the entry on that date |
+
+Posting on approval: Dr Farmer payable (the farmer) / Cr Farmer adjustments recovered. A deduction linked
+to a purchase counts as settled on it, like a payment allocation: `PurchaseRepositoryPort.settledAmounts`
+(allocations plus approved deductions) feeds the purchase's payment status, its outstanding, the open
+bills a payment can settle, and the purchase's `deductedAmount`. One without a purchase only lowers the
+balance. A purchase with an approved deduction is not cancelled (`PURCHASE_HAS_DEDUCTIONS`): the
+deduction is cancelled first. The farmer statement shows each one with its reason. Lock order on
+approval: the request, the farmer, the purchase. Every write takes `X-Idempotency-Key`.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 

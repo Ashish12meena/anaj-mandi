@@ -21,6 +21,7 @@ import com.mandi.application.port.out.PurchaseRepositoryPort;
 import com.mandi.application.port.out.PurchaseSearchCriteria;
 import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.StockReceipt;
+import com.mandi.domain.enums.AdjustmentRequestStatus;
 import com.mandi.domain.enums.AllocationStatus;
 import com.mandi.domain.enums.DocumentStatus;
 import com.mandi.domain.enums.PaymentStatus;
@@ -131,6 +132,25 @@ class PurchaseRepositoryAdapter implements PurchaseRepositoryPort {
             paid.put((Long) row[0], (BigDecimal) row[1]);
         }
         return paid;
+    }
+
+    @Override
+    public Map<Long, BigDecimal> deductedAmounts(long firmId, Collection<Long> purchaseIds) {
+        Map<Long, BigDecimal> deducted = new HashMap<>();
+        if (purchaseIds.isEmpty()) {
+            return deducted;
+        }
+        for (Object[] row : queries.deductedAmounts(firmId, purchaseIds, AdjustmentRequestStatus.APPROVED)) {
+            deducted.put((Long) row[0], (BigDecimal) row[1]);
+        }
+        return deducted;
+    }
+
+    @Override
+    public Map<Long, BigDecimal> settledAmounts(long firmId, Collection<Long> purchaseIds) {
+        Map<Long, BigDecimal> settled = paidAmounts(firmId, purchaseIds);
+        deductedAmounts(firmId, purchaseIds).forEach((id, amount) -> settled.merge(id, amount, BigDecimal::add));
+        return settled;
     }
 
     @Override

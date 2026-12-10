@@ -1,5 +1,6 @@
 package com.mandi.application.service.purchase;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -87,6 +88,10 @@ class PurchaseCancelService implements CancelPurchaseUseCase {
             throw ApiException.of(MandiErrorCode.PURCHASE_NOT_CONFIRMED);
         }
         periods.requireOpen(firmId, p.getPurchaseDate());
+        // An approved deduction linked to it is undone first, by its own cancellation (PRD 12.6).
+        if (purchases.deductedAmounts(firmId, List.of(p.getId())).getOrDefault(p.getId(), BigDecimal.ZERO).signum() > 0) {
+            throw ApiException.of(MandiErrorCode.PURCHASE_HAS_DEDUCTIONS);
+        }
         List<StockReceipt> receipts = purchases.findReceipts(firmId, p.getId()).stream()
                 .filter(r -> r.getStatus() == RecordStatus.ACTIVE).toList();
         receipts.forEach(r -> periods.requireOpen(firmId, r.getReceiptDate()));

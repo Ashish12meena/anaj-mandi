@@ -19,6 +19,7 @@ import org.springframework.data.repository.query.Param;
 import com.mandi.application.port.out.AllocationView;
 import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.StockReceipt;
+import com.mandi.domain.enums.AdjustmentRequestStatus;
 import com.mandi.domain.enums.AllocationStatus;
 import com.mandi.domain.enums.DocumentStatus;
 import com.mandi.domain.enums.PaymentStatus;
@@ -117,6 +118,13 @@ public interface PurchaseQueryRepository extends Repository<Purchase, Long> {
             group by a.purchaseId""")
     List<Object[]> paidAmounts(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids,
                                @Param("active") AllocationStatus active);
+
+    @Query("""
+            select r.purchaseId, sum(r.amount) from FarmerAdjustmentRequest r
+            where r.firmId = :firmId and r.purchaseId in :ids and r.status = :approved
+            group by r.purchaseId""")
+    List<Object[]> deductedAmounts(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids,
+                                   @Param("approved") AdjustmentRequestStatus approved);
 
     @Query("""
             select new com.mandi.application.port.out.AllocationView(p.publicId, p.voucherNo, p.paymentDate, a.amount, a.status)

@@ -19,7 +19,7 @@ import com.mandi.domain.enums.PaymentTargetType;
 /**
  * The bills a farmer payment can settle (PRD 12.3, Data Model 7.8): what the firm owed the farmer
  * on the go-live date (an opening balance above zero) and confirmed purchases, less what active
- * allocations already settle. Oldest first: opening balances, then purchases by date, then id.
+ * allocations and, for a purchase, approved deductions linked to it already settle. Oldest first: opening balances, then purchases by date, then id.
  */
 @Component
 class FarmerBills {
@@ -61,7 +61,7 @@ class FarmerBills {
     }
 
     private List<Bill> bills(long firmId, List<Purchase> unpaid, List<OpeningBalanceEntry> dues) {
-        Map<Long, BigDecimal> paidPurchases = purchases.paidAmounts(firmId, unpaid.stream().map(Purchase::getId).toList());
+        Map<Long, BigDecimal> paidPurchases = purchases.settledAmounts(firmId, unpaid.stream().map(Purchase::getId).toList());
         Map<Long, BigDecimal> paidOpenings = openings.paidAmounts(firmId, dues.stream().map(OpeningBalanceEntry::getId).toList());
         List<Bill> bills = new ArrayList<>();
         for (OpeningBalanceEntry e : dues) {

@@ -23,8 +23,9 @@ import com.mandi.domain.enums.WeightInputMode;
  * last preview and may be null; a confirmed or cancelled purchase has them all.
  *
  * @param choices     the user's charge changes as saved, so a draft opens again as it was left
- * @param paidAmount  settled by active payment allocations
- * @param outstanding net payable less paid; null for a draft or cancelled purchase
+ * @param paidAmount     settled by active payment allocations
+ * @param deductedAmount taken off by approved additional deductions linked to it (PRD 12.6)
+ * @param outstanding    net payable less paid and deducted; null for a draft or cancelled purchase
  * @param editable    a draft this user may change or delete (its creator, or an owner)
  * @param locked      the purchase date is on or before the lock date: nothing about it may change
  */
@@ -39,7 +40,8 @@ public record PurchaseResult(UUID id, String purchaseNo, String financialYear, L
                              BigDecimal amountWeightKg, BigDecimal rate, RateUnit rateUnit, Rounded grossAmount,
                              BigDecimal farmerDeductionsTotal, BigDecimal firmChargesTotal, Rounded netPayable,
                              BigDecimal costPerKg, boolean partBagCounted, BigDecimal chargeBagCount,
-                             List<Line> lines, Choices choices, BigDecimal paidAmount, BigDecimal outstanding,
+                             List<Line> lines, Choices choices, BigDecimal paidAmount, BigDecimal deductedAmount,
+                             BigDecimal outstanding,
                              List<Receipt> receipts, List<Allocation> allocations, List<LinkedExpense> expenses,
                              String createdByName, Instant createdAt, String confirmedByName, Instant confirmedAt,
                              String cancelledByName, Instant cancelledAt, String cancelReason, boolean editable,

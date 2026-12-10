@@ -51,6 +51,8 @@ export type PurchaseRecord = {
   deductions: Decimal | null
   netPayable: Decimal | null
   paidAmount: Decimal
+  /** Approved additional deductions linked to it (PRD 12.6): settled like a payment. */
+  deductedAmount: Decimal
   outstanding: Decimal
   /** The charge changes as saved: a draft opens again as it was left. */
   choices: { addedRuleIds: string[]; oneOffs: ChargeRule[]; lines: ChargeLineInput[] }
@@ -195,7 +197,7 @@ type PurchaseWire = {
     oneOffs: { key: string; nameEn: string; nameHi: string | null; amount: string; treatment: string; expenseCategoryId: string | null }[]
     lines: { ruleId: string; removed: boolean; overrideAmount: string | null; overrideReason: string | null }[]
   }
-  paidAmount: string; outstanding: string | null
+  paidAmount: string; deductedAmount?: string; outstanding: string | null
   allocations: { paymentId: string; voucherNo: string; paymentDate: string; amount: string; status: string }[]
   receipts: { id: string; receiptDate: string; godown: { id: string; name: string } | null; quantityKg: string
     bagCount: number | null; notes: string | null; status: string; cancelReason: string | null }[]
@@ -275,6 +277,7 @@ function fromWire(w: PurchaseWire): PurchaseRecord {
     deductions: w.farmerDeductionsTotal === null ? null : new Decimal(w.farmerDeductionsTotal),
     netPayable: preview.netPayable?.value ?? null,
     paidAmount: paid,
+    deductedAmount: new Decimal(w.deductedAmount ?? 0),
     outstanding: w.outstanding === null ? new Decimal(0) : new Decimal(w.outstanding),
     choices: {
       addedRuleIds: w.choices.addedRuleIds,
@@ -402,7 +405,7 @@ function fromSample(p: SamplePurchase): PurchaseRecord {
     details: { variety: d.variety ?? '', moisture: d.moisture ?? '', quality: d.quality ?? '', lotRef: d.lotRef ?? '',
       vehicleNo: d.vehicleNo ?? '', weighmentRef: d.weighmentRef ?? '', notes: '' },
     preview: p.preview, netWeightKg: p.netWeightKg, grossAmount: p.grossAmount, deductions: p.deductions, netPayable: p.netPayable,
-    paidAmount: p.paidAmount, outstanding: p.outstanding,
+    paidAmount: p.paidAmount, deductedAmount: new Decimal(0), outstanding: p.outstanding,
     choices: { addedRuleIds: [], oneOffs: [], lines: [] },
     payments: farmerPayments.filter((x) => x.allocations.some((a) => a.purchaseId === p.id))
       .map((x) => ({ id: x.id, voucherNo: x.voucherNo, date: x.date, amount: x.allocations.find((a) => a.purchaseId === p.id)!.amount })),

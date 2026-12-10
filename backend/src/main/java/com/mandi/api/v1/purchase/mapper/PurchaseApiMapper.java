@@ -126,7 +126,7 @@ public class PurchaseApiMapper {
                                 text(o.amount()), o.treatment(), o.expenseCategoryId())).toList(),
                         c.lines().stream().map(l -> new PurchaseResponse.LineChoice(l.ruleId(), l.removed(),
                                 text(l.overrideAmount()), l.overrideReason())).toList()),
-                text(p.paidAmount()), text(p.outstanding()),
+                text(p.paidAmount()), text(p.deductedAmount()), text(p.outstanding()),
                 p.receipts().stream().map(r -> new PurchaseResponse.Receipt(r.id(), r.receiptDate(), godown(r.godown()),
                         text(r.quantityKg()), r.bagCount(), r.notes(), r.status(), r.cancelReason())).toList(),
                 p.allocations().stream().map(a -> new PurchaseResponse.Allocation(a.paymentId(), a.voucherNo(),
