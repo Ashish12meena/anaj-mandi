@@ -9,27 +9,28 @@ import { Badge } from '@/components/ui/badge'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
+import { errorText } from '@/services/api/errorText'
 import { formatDate, formatQtl, formatRupees, formatKg } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops, currentUser, FINANCIAL_YEAR, TODAY } from '@/mocks/data'
-import { dashboard, recentTransactions } from '@/mocks/dashboard'
 import { BillsAwaitingPayment } from '@/features/payments/BillsAwaitingPayment'
+import { businessToday } from '@/features/purchases/purchases'
+import { financialYearOf, useDashboard, type Dashboard } from '@/features/reports/reportData'
 
 /**
  * Guideline 8.1: a fast daily overview with actual numbers. Each figure is its own fact and
  * links to its register; money, stock, payables and receivables are never merged.
  */
 export function DashboardPage() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { firm } = useFirm()
-  const isOwner = currentUser.role === 'owner'
-  const kg = t('common.kg')
+  const q = useDashboard(firm.id)
+  const today = q.data?.today ?? businessToday()
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={t('dashboard.title')}
-        description={t('dashboard.subtitle', { date: formatDate(TODAY), fy: FINANCIAL_YEAR })}
+        description={t('dashboard.subtitle', { date: formatDate(today), fy: financialYearOf(today) })}
         actions={
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap [&>a]:max-sm:h-auto [&>a]:max-sm:min-h-11 [&>a]:max-sm:justify-start [&>a]:max-sm:whitespace-normal [&>a]:max-sm:py-2 [&>a]:max-sm:text-left">
             <Link to="/purchases/new" className={cn(buttonVariants(), 'col-span-2 max-sm:justify-center!')}><Plus aria-hidden="true" />{t('dashboard.quick.newPurchase')}</Link>
@@ -48,14 +49,29 @@ export function DashboardPage() {
         </div>
       )}
 
+      {q.isError ? (
+        <Panel><p className="px-5 py-6 text-sm text-danger" role="alert">{errorText(t, q.error)}</p></Panel>
+      ) : !q.data ? (
+        <Panel><p className="px-5 py-6 text-sm text-ink-secondary">{t('common.loading')}</p></Panel>
+      ) : <Figures dashboard={q.data} />}
+    </div>
+  )
+}
+
+/** Today's figures, balances and recent records; each links to its register. */
+function Figures({ dashboard }: { dashboard: Dashboard }) {
+  const { t, i18n } = useTranslation()
+  const kg = t('common.kg')
+  return (
+    <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi to="/purchases" label={t('dashboard.purchasesToday')} value={formatRupees(dashboard.purchasesToday.amount)}
-          sub={`${t('dashboard.entries', { count: dashboard.purchasesToday.count })} · ${formatQtl(dashboard.purchasesToday.netWeightKg, t('common.qtl'))}`} />
+          sub={`${t('dashboard.entries', { count: dashboard.purchasesToday.count })} · ${formatQtl(dashboard.purchasesToday.weightKg, t('common.qtl'))}`} />
         <Kpi to="/sales" label={t('dashboard.salesToday')} value={formatRupees(dashboard.salesToday.amount)}
-          sub={`${t('dashboard.entries', { count: dashboard.salesToday.count })} · ${formatQtl(dashboard.salesToday.netWeightKg, t('common.qtl'))}`} />
-        <Kpi to="/farmers" label={t('dashboard.farmerOutstanding')} value={formatRupees(dashboard.farmerOutstanding)}
+          sub={`${t('dashboard.entries', { count: dashboard.salesToday.count })} · ${formatQtl(dashboard.salesToday.weightKg, t('common.qtl'))}`} />
+        <Kpi to="/farmers" label={t('dashboard.farmerOutstanding')} value={formatRupees(dashboard.farmerPayables)}
           sub={`${t('dashboard.farmerAdvances')}: ${formatRupees(dashboard.farmerAdvances)}`} />
-        <Kpi to="/clients" label={t('dashboard.clientReceivable')} value={formatRupees(dashboard.clientReceivable)}
+        <Kpi to="/clients" label={t('dashboard.clientReceivable')} value={formatRupees(dashboard.clientReceivables)}
           sub={`${t('dashboard.clientAdvances')}: ${formatRupees(dashboard.clientAdvances)}`} />
       </div>
 
@@ -63,20 +79,24 @@ export function DashboardPage() {
         <Panel>
           <PanelHeader title={t('dashboard.stockAvailable')} actions={<RegisterLink to="/stock" />} />
           <ul className="divide-y divide-line">
-            {dashboard.stockByCrop.map((s) => {
-              const crop = crops.find((c) => c.id === s.cropId)!
-              return (
-                <li key={s.cropId} className="flex items-baseline justify-between gap-3 px-5 py-3">
-                  <span className="font-medium text-ink">{pickName(crop, i18n.language)}</span>
-                  <span className="text-right">
-                    <span className="tabular block font-semibold text-ink">{formatQtl(s.kg, t('common.qtl'))}</span>
-                    <span className="tabular block text-xs text-ink-secondary">
-                      {formatKg(s.kg, kg)} · {t('dashboard.stockValue', { amount: formatRupees(s.value) })}
-                    </span>
+            {dashboard.stock.length === 0 && <li className="px-5 py-3 text-sm text-ink-secondary">{t('dashboard.noStock')}</li>}
+            {dashboard.stock.map((s) => (
+              <li key={s.key} className="flex items-baseline justify-between gap-3 px-5 py-3">
+                <span className="font-medium text-ink">{s.crop ? pickName(s.crop, i18n.language) : '–'}</span>
+                <span className="text-right">
+                  <span className="tabular block font-semibold text-ink">{formatQtl(s.kg, t('common.qtl'))}</span>
+                  <span className="tabular block text-xs text-ink-secondary">
+                    {formatKg(s.kg, kg)} · {t('dashboard.stockValue', { amount: formatRupees(s.value) })}
                   </span>
-                </li>
-              )
-            })}
+                </span>
+              </li>
+            ))}
+            {!dashboard.notReceivedValue.isZero() && (
+              <li className="flex items-baseline justify-between gap-3 px-5 py-3">
+                <Link to="/stock" className="text-ink-secondary hover:text-primary hover:underline">{t('stock.notReceived')}</Link>
+                <span className="tabular text-sm text-ink-secondary">{t('dashboard.stockValue', { amount: formatRupees(dashboard.notReceivedValue) })}</span>
+              </li>
+            )}
           </ul>
         </Panel>
 
@@ -97,12 +117,13 @@ export function DashboardPage() {
         </Panel>
 
         <div className="grid gap-4">
-          <Kpi to="/expenses" label={t('dashboard.unpaidExpenses')} value={formatRupees(dashboard.unpaidExpenses.amount)}
+          <Kpi to="/expenses?state=unpaid" label={t('dashboard.unpaidExpenses')} value={formatRupees(dashboard.unpaidExpenses.amount)}
             sub={t('dashboard.entries', { count: dashboard.unpaidExpenses.count })} />
-          {isOwner && (
-            <Kpi to="/farmers" label={t('dashboard.pendingApprovals')}
-              value={t('dashboard.pendingApprovalsValue', { count: dashboard.pendingApprovals })}
-              tone={dashboard.pendingApprovals > 0 ? 'warning' : undefined} />
+          {dashboard.isOwner && (
+            <Kpi to="/farmer-deductions?status=pending" label={t('dashboard.pendingApprovals')}
+              value={t('dashboard.pendingApprovalsValue', { count: dashboard.pendingDeductions.count })}
+              sub={dashboard.pendingDeductions.count > 0 ? formatRupees(dashboard.pendingDeductions.amount) : undefined}
+              tone={dashboard.pendingDeductions.count > 0 ? 'warning' : undefined} />
           )}
         </div>
       </div>
@@ -122,8 +143,11 @@ export function DashboardPage() {
             </Tr>
           </THead>
           <TBody>
-            {recentTransactions.map((tx) => (
-              <Tr key={tx.id}>
+            {dashboard.recent.length === 0 && (
+              <Tr><Td colSpan={5} className="text-ink-secondary">{t('dashboard.noRecent')}</Td></Tr>
+            )}
+            {dashboard.recent.map((tx) => (
+              <Tr key={tx.key}>
                 <Td className="whitespace-nowrap">{formatDate(tx.date)}</Td>
                 <Td><Badge>{t(`dashboard.kinds.${tx.kind}`)}</Badge></Td>
                 <Td primary className="whitespace-nowrap font-medium">
@@ -136,7 +160,7 @@ export function DashboardPage() {
           </TBody>
         </Table>
       </Panel>
-    </div>
+    </>
   )
 }
 

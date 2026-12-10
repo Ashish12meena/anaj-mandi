@@ -3,17 +3,22 @@ import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, CheckCircle2, Info, Printer } from 'lucide-react'
 import type Decimal from 'decimal.js'
+import type { Position as PositionData } from '@/features/reports/reportData'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel, PanelHeader } from '@/components/ui/panel'
 import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
+import { USE_BACKEND } from '@/app/config'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
+import { errorText } from '@/services/api/errorText'
 import { formatDate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
-import { crops, godowns, TODAY } from '@/mocks/data'
-import { dataWarnings, GO_LIVE, positionAsOf } from '@/mocks/finance'
+import { crops, godowns } from '@/mocks/data'
+import { dataWarnings, GO_LIVE } from '@/mocks/finance'
+import { businessToday } from '@/features/purchases/purchases'
+import { useFinancialOverview } from '@/features/reports/reportData'
 
 /**
  * Financial Overview - guideline 8.18, PRD 19.6. A position on any date, built only from recorded
@@ -24,12 +29,14 @@ export function FinancialOverviewPage() {
   const { t, i18n } = useTranslation()
   const { firm } = useFirm()
   const [params, setParams] = useSearchParams()
-  const raw = params.get('asOf') ?? TODAY
-  const asOf = raw < GO_LIVE ? GO_LIVE : raw > TODAY ? TODAY : raw
-  const p = positionAsOf(asOf)
-  const net = p.assets.minus(p.liabilities)
-  const agrees = net.toFixed(2) === p.ownerSide.toFixed(2)
-  const estimated = dataWarnings.estimatedOpeningStock
+  const today = businessToday()
+  const goLive = (USE_BACKEND ? firm.goLiveDate : GO_LIVE) || today
+  const raw = params.get('asOf') || today
+  const asOf = raw < goLive ? goLive : raw > today ? today : raw
+  const q = useFinancialOverview(firm.id, asOf)
+  const p = q.data
+  /** The sample data marks opening stock whose cost was estimated; the books carry no such mark. */
+  const estimated = USE_BACKEND ? [] : dataWarnings.estimatedOpeningStock
   const locked = firm.lockDate && asOf <= firm.lockDate
 
   return (
@@ -45,8 +52,8 @@ export function FinancialOverviewPage() {
 
       <Panel className="no-print">
         <div className="flex flex-wrap items-end gap-4 p-4">
-          <Field label={t('overview.asOf')} helper={t('overview.asOfHelper', { date: formatDate(GO_LIVE) })} className="w-56">
-            <Input type="date" value={asOf} min={GO_LIVE} max={TODAY} onChange={(e) => setParams(e.target.value ? { asOf: e.target.value } : {}, { replace: true })} className="h-9" />
+          <Field label={t('overview.asOf')} helper={t('overview.asOfHelper', { date: formatDate(goLive) })} className="w-56">
+            <Input type="date" value={asOf} min={goLive} max={today} onChange={(e) => setParams(e.target.value ? { asOf: e.target.value } : {}, { replace: true })} className="h-9" />
           </Field>
           {locked && <p className="text-sm text-ink-secondary">{t('overview.locked')}</p>}
         </div>
@@ -66,6 +73,22 @@ export function FinancialOverviewPage() {
         </div>
       )}
 
+      {q.isError ? (
+        <Panel><p className="px-5 py-6 text-sm text-danger" role="alert">{errorText(t, q.error)}</p></Panel>
+      ) : !p ? (
+        <Panel><p className="px-5 py-6 text-sm text-ink-secondary">{t('common.loading')}</p></Panel>
+      ) : <Position p={p} asOf={asOf} />}
+    </div>
+  )
+}
+
+/** Both sides and the check line that they agree. */
+function Position({ p, asOf }: { p: PositionData; asOf: string }) {
+  const { t } = useTranslation()
+  const net = p.assets.minus(p.liabilities)
+  const agrees = net.toFixed(2) === p.ownerSide.toFixed(2)
+  return (
+    <>
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Panel>
           <PanelHeader title={t('overview.assets')} description={t('overview.assetsNote')} />
@@ -75,7 +98,7 @@ export function FinancialOverviewPage() {
               <Line label={t('overview.cashTotal')} value={p.cashTotal} strong />
             </Group>
             <Line label={t('overview.stock')} value={p.stockValue} to="/stock" note={t('overview.stockNote')} />
-            <Line label={t('overview.notReceived')} value={p.notReceivedValue} />
+            {!p.notReceivedValue.isZero() && <Line label={t('overview.notReceived')} value={p.notReceivedValue} />}
             <Line label={t('overview.clientReceivables')} value={p.clientReceivables} to="/reports/client-balances" />
             <Line label={t('overview.farmerAdvances')} value={p.farmerAdvances} to="/reports/farmer-balances" />
             <Total label={t('overview.totalAssets')} value={p.assets} />
@@ -87,7 +110,7 @@ export function FinancialOverviewPage() {
           <dl className="divide-y divide-line">
             <Line label={t('overview.farmerPayables')} value={p.farmerPayables} to="/reports/farmer-balances" />
             <Line label={t('overview.clientAdvances')} value={p.clientAdvances} to="/reports/client-balances" />
-            <Line label={t('overview.unpaidExpenses')} value={p.unpaidExpenses} to="/expenses?status=unpaid" />
+            <Line label={t('overview.unpaidExpenses')} value={p.unpaidExpenses} to="/expenses?state=unpaid" />
             <Total label={t('overview.totalLiabilities')} value={p.liabilities} muted />
             <Group title={t('overview.owner')}>
               <Line label={t('overview.openingNet')} value={p.openingNet} sub to="/settings/opening-balances?section=summary" />
@@ -105,7 +128,7 @@ export function FinancialOverviewPage() {
         {agrees ? <CheckCircle2 className="size-4" aria-hidden="true" /> : <AlertTriangle className="size-4" aria-hidden="true" />}
         {agrees ? t('overview.agrees', { amount: formatRupees(net) }) : t('overview.disagrees')}
       </p>
-    </div>
+    </>
   )
 }
 

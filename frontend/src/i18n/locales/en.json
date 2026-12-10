@@ -279,7 +279,9 @@
       "number": "Number",
       "party": "Party",
       "amount": "Amount"
-    }
+    },
+    "noStock": "No stock in hand.",
+    "noRecent": "Nothing recorded yet."
   },
   "purchases": {
     "title": "Purchases",
@@ -1566,7 +1568,8 @@
       "basedOn": "Only what has been recorded in the app",
       "byCategory": "Expenses by category",
       "ownerNote": "Money the owner adds or withdraws is not profit or expense, so it is not here.",
-      "estimatedStock": "Opening stock was entered with an estimated cost ({{items}}). Profit on that stock is only as reliable as the estimate."
+      "estimatedStock": "Opening stock was entered with an estimated cost ({{items}}). Profit on that stock is only as reliable as the estimate.",
+      "otherIncome": "Other income"
     },
     "margin": {
       "total": "Total margin"
@@ -1586,6 +1589,9 @@
     },
     "expenses": {
       "autoNote": "Created automatically from firm-paid charges"
+    },
+    "deductions": {
+      "more": "Only the first {{count}} requests in this period are shown. See them all in the register:"
     }
   },
   "overview": {

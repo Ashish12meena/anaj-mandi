@@ -334,6 +334,17 @@ approved onto an open date the owner chooses. The owner rejects a request
 owed again). Approved deductions show on the farmer's ledger and the
 purchase's page; a purchase with one is cancelled only after the deduction.
 
+**Built (10 Dec 2026):** reports, the Financial Overview and the dashboard,
+connected to real data. Profit, margin per sale, charges (purchase and sale
+side), expenses by category, farmer and client balances and the deduction
+register read the firm's records for any period (from the go-live date to
+today by default), with print and spreadsheet export. Profit and the
+Financial Overview are read from the books, so they always agree with every
+ledger and the overview's two sides always match. The dashboard shows today's
+purchases and sales, what is owed both ways, stock by crop, every cash and
+bank balance, unpaid expenses, deductions waiting for the owner, and the
+latest records, each linking to its page. Staff see all of these too (PRD 4.6).
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
@@ -342,6 +353,7 @@ Then purchases ✓ and farmer payments ✓ (8 Dec 2026), then sales ✓ and
 client receipts ✓ (9 Dec 2026), then stock ✓ and expenses ✓ (9 Dec 2026).
 Then owner money, transfers and the cash/bank book ✓ (10 Dec 2026).
 Then additional farmer deduction with owner approval ✓ (10 Dec 2026).
+Then reports, financial overview and dashboard ✓ (10 Dec 2026).
 
 **Next for this area**
 

@@ -425,6 +425,32 @@ balance. A purchase with an approved deduction is not cancelled (`PURCHASE_HAS_D
 deduction is cancelled first. The farmer statement shows each one with its reason. Lock order on
 approval: the request, the farmer, the purchase. Every write takes `X-Idempotency-Key`.
 
+**Reports, the Financial Overview and the dashboard** (10 Dec 2026, PRD 17.3, 19.2-19.6, guideline
+8.1). Read only; any member (PRD 4.6). `application.service.report`: `Books` reads the journal,
+`ReportService` the four reports, `FinancialOverviewService`, `DashboardService`. One port,
+`ReportRepositoryPort` (`ReportRepositoryAdapter` over `ReportQueryRepository`), sums debits and credits
+per ledger account and party between two dates, and totals confirmed purchases, sales, their charge
+lines and expenses. Profit and the overview come only from those journal totals, so they always agree
+with every ledger, and assets - liabilities = the owner's side by construction:
+
+- Profit (`Books.profit`): each income and expense account by its system key (sales, sale invoice
+  deductions, cost of goods sold, farmer deductions and adjustments recovered, stock adjustment gain and
+  loss); an expense category's own account is an expense with its category; any other income account
+  is "other income".
+- Position (`Books.position`, as of a date, from the go-live date): cash and bank accounts; stock and
+  stock in transit; Farmer payable and Client receivable split per party into what is owed and what is
+  held in advance; Expenses payable as unpaid expenses; opening balance equity, owner capital and owner
+  drawings; profit to date is minus the net of every income and expense account.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/reports/profit?from&to` | Gross sales to profit, with the sale count and expenses by category. Default: go-live date to today; `from` after `to` is `OUT_OF_RANGE` on `from` |
+| `GET /api/v1/reports/sale-margins?from&to` | Each confirmed sale: client, crop, quantity, net receivable, cost of goods, firm-paid charges, margin; with totals |
+| `GET /api/v1/reports/charges?from&to&side=PURCHASE\|SALE` | Charge lines of confirmed bills by charge and treatment, with how many times and the total; largest first |
+| `GET /api/v1/reports/expenses-by-category?from&to` | Per category: entries, paid, unpaid and the part from bills' charge lines (cancelled ones left out) |
+| `GET /api/v1/financial-overview?asOf` | The position on a date (default today; not after today, `OUT_OF_RANGE` on `asOf`); cash accounts with a balance |
+| `GET /api/v1/dashboard` | `myRole`, today's purchases and sales, party balances, stock by crop, value not yet received, every cash/bank balance, unpaid expenses, pending deductions, and the 8 latest records of each kind merged by time |
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 

@@ -10,7 +10,7 @@ import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { formatDate } from '@/utils/format'
-import { TODAY } from '@/mocks/data'
+import { errorText } from '@/services/api/errorText'
 import { useReportRange } from './reportRange'
 
 export type Csv = { name: string; header: string[]; rows: (string | number)[][] }
@@ -30,7 +30,7 @@ function downloadCsv({ name, header, rows }: Csv) {
  * totals above the table, print and export, an empty state, and a note when the period
  * includes locked dates.
  */
-export function ReportShell({ title, purpose, range = true, filters, summary, csv, empty, children }: {
+export function ReportShell({ title, purpose, range = true, filters, summary, csv, empty, loading, error, children }: {
   title: string
   purpose: string
   range?: boolean
@@ -38,11 +38,15 @@ export function ReportShell({ title, purpose, range = true, filters, summary, cs
   summary?: ReactNode
   csv?: Csv
   empty?: boolean
+  /** The figures are still being read. */
+  loading?: boolean
+  /** Reading them failed; shown in place of the report. */
+  error?: unknown
   children: ReactNode
 }) {
   const { t } = useTranslation()
   const { firm } = useFirm()
-  const { from, to, set } = useReportRange()
+  const { from, to, today, set } = useReportRange()
   const locked = range && firm.lockDate && from <= firm.lockDate
 
   return (
@@ -55,7 +59,7 @@ export function ReportShell({ title, purpose, range = true, filters, summary, cs
             <>
               <Link to="/reports" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.reports')}</Link>
               <Button variant="secondary" onClick={() => window.print()}><Printer aria-hidden="true" />{t('reports.print')}</Button>
-              {csv && <Button variant="secondary" disabled={empty} onClick={() => downloadCsv(csv)}><Download aria-hidden="true" />{t('reports.export')}</Button>}
+              {csv && <Button variant="secondary" disabled={empty || loading || Boolean(error)} onClick={() => downloadCsv(csv)}><Download aria-hidden="true" />{t('reports.export')}</Button>}
             </>
           }
         />
@@ -72,7 +76,7 @@ export function ReportShell({ title, purpose, range = true, filters, summary, cs
             {range && (
               <>
                 <Field label={t('common.from')} className="w-44"><Input type="date" value={from} max={to} onChange={(e) => set('from', e.target.value)} className="h-9" /></Field>
-                <Field label={t('common.to')} className="w-44"><Input type="date" value={to} min={from} max={TODAY} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
+                <Field label={t('common.to')} className="w-44"><Input type="date" value={to} min={from} max={today} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
               </>
             )}
             {filters}
@@ -85,9 +89,16 @@ export function ReportShell({ title, purpose, range = true, filters, summary, cs
         </Panel>
       )}
 
-      {summary && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{summary}</div>}
-
-      <Panel>{empty ? <EmptyState icon={FileSearch} message={t('reports.empty')} /> : children}</Panel>
+      {error ? (
+        <Panel><p className="px-5 py-6 text-sm text-danger" role="alert">{errorText(t, error)}</p></Panel>
+      ) : loading ? (
+        <Panel><p className="px-5 py-6 text-sm text-ink-secondary">{t('common.loading')}</p></Panel>
+      ) : (
+        <>
+          {summary && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{summary}</div>}
+          <Panel>{empty ? <EmptyState icon={FileSearch} message={t('reports.empty')} /> : children}</Panel>
+        </>
+      )}
     </div>
   )
 }

@@ -7,19 +7,22 @@ import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/input'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Field } from '@/components/forms/field'
+import { USE_BACKEND } from '@/app/config'
+import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
 import { formatDate, formatQtl, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { crops, godowns } from '@/mocks/data'
-import { deductionRequests, purchases } from '@/mocks/transactions'
-import { sales } from '@/mocks/stock'
-import { expenses, EXPENSE_CATEGORIES } from '@/mocks/money'
-import { dataWarnings, profitFor } from '@/mocks/finance'
-import { useFarmers } from '@/mocks/farmerStore'
-import { useClients } from '@/mocks/clientStore'
+import { dataWarnings } from '@/mocks/finance'
+import { useFarmers } from '@/features/farmers/farmers'
+import { useClients } from '@/features/clients/clients'
+import { categoryName } from '@/features/expenses/expenses'
+import { DEDUCTION_STATUSES, NO_DEDUCTION_FILTERS, useDeductions } from '@/features/deductions/deductions'
+import { DeductionStatusBadge } from '@/features/deductions/components/DeductionParts'
 import { NotFoundPage } from '@/features/planned/PlannedPage'
 import { ReportShell, SummaryCard } from './ReportShell'
 import { useReportRange } from './reportRange'
+import { useCharges, useExpensesByCategory, useProfit, useSaleMargins, type ChargeTreatment } from './reportData'
 
 const ZERO = new Decimal(0)
 const sum = (ds: Decimal[]) => ds.reduce((s, d) => s.plus(d), ZERO)
@@ -35,12 +38,15 @@ export function ReportPage() {
 // ------------------------------------------------------------------ profit (PRD 17.3)
 function ProfitReport() {
   const { t, i18n } = useTranslation()
+  const { firm } = useFirm()
   const { from, to } = useReportRange()
-  const p = profitFor(from, to)
-  const estimated = dataWarnings.estimatedOpeningStock
+  const q = useProfit(firm.id, from, to)
+  const p = q.data
+  /** The sample data marks opening stock whose cost was estimated; the books carry no such mark. */
+  const estimated = USE_BACKEND ? [] : dataWarnings.estimatedOpeningStock
   const line = (label: string, value: Decimal, sign: '+' | '−' | '', strong = false, note?: string) =>
     ({ label, value, sign, strong, note })
-  const lines = [
+  const lines = !p ? [] : [
     line(t('reports.profit.grossSales'), p.grossSales, ''),
     line(t('reports.profit.saleDeductions'), p.saleDeductions, '−'),
     line(t('reports.profit.netSales'), p.netSales, '', true),
@@ -49,53 +55,57 @@ function ProfitReport() {
     line(t('reports.profit.approvedDeductions'), p.approvedDeductions, '+'),
     line(t('reports.profit.expenses'), p.expenses, '−', false, t('reports.profit.expensesNote')),
     line(t('reports.profit.adjustments'), p.stockAdjustments.abs(), p.stockAdjustments.isNegative() ? '−' : '+'),
+    ...(p.otherIncome.isZero() ? [] : [line(t('reports.profit.otherIncome'), p.otherIncome.abs(), p.otherIncome.isNegative() ? '−' as const : '+' as const)]),
   ]
   return (
     <ReportShell
       title={t('reports.items.profit.title')}
       purpose={t('reports.items.profit.desc')}
-      csv={{ name: `profit_${from}_${to}`, header: [t('reports.columns.item'), t('reports.columns.amount')],
+      loading={q.isPending} error={q.error}
+      csv={p && { name: `profit_${from}_${to}`, header: [t('reports.columns.item'), t('reports.columns.amount')],
         rows: [...lines.map((l) => [l.label, `${l.sign === '−' ? '-' : ''}${money(l.value)}`]), [t('reports.profit.result'), money(p.profit)]] }}
-      summary={
+      summary={p && (
         <>
           <SummaryCard label={t('reports.profit.result')} value={formatRupees(p.profit)} tone={p.profit.isNegative() ? 'danger' : undefined} note={t('reports.profit.basedOn')} />
           <SummaryCard label={t('reports.profit.netSales')} value={formatRupees(p.netSales)} note={t('reports.saleCount', { count: p.saleCount })} />
           <SummaryCard label={t('reports.profit.cogs')} value={formatRupees(p.costOfGoods)} />
           <SummaryCard label={t('reports.profit.expenses')} value={formatRupees(p.expenses)} />
         </>
-      }
+      )}
     >
-      <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <dl className="divide-y divide-line">
-          {lines.map((l) => (
-            <div key={l.label} className={cn('flex items-baseline justify-between gap-4 px-5 py-3', l.strong && 'bg-surface-muted font-semibold')}>
-              <dt>{l.label}{l.note && <span className="block text-xs font-normal text-ink-secondary">{l.note}</span>}</dt>
-              <dd className="tabular shrink-0">{l.sign && `${l.sign} `}{formatRupees(l.value)}</dd>
+      {p && (
+        <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <dl className="divide-y divide-line">
+            {lines.map((l) => (
+              <div key={l.label} className={cn('flex items-baseline justify-between gap-4 px-5 py-3', l.strong && 'bg-surface-muted font-semibold')}>
+                <dt>{l.label}{l.note && <span className="block text-xs font-normal text-ink-secondary">{l.note}</span>}</dt>
+                <dd className="tabular shrink-0">{l.sign && `${l.sign} `}{formatRupees(l.value)}</dd>
+              </div>
+            ))}
+            <div className="flex items-baseline justify-between gap-4 bg-primary-subtle px-5 py-4">
+              <dt className="font-semibold text-primary">{t('reports.profit.result')}</dt>
+              <dd className={cn('tabular text-kpi font-semibold', p.profit.isNegative() ? 'text-danger' : 'text-primary')}>{formatRupees(p.profit)}</dd>
             </div>
-          ))}
-          <div className="flex items-baseline justify-between gap-4 bg-primary-subtle px-5 py-4">
-            <dt className="font-semibold text-primary">{t('reports.profit.result')}</dt>
-            <dd className={cn('tabular text-kpi font-semibold', p.profit.isNegative() ? 'text-danger' : 'text-primary')}>{formatRupees(p.profit)}</dd>
+          </dl>
+          <div className="space-y-4 border-t border-line p-5 lg:border-l lg:border-t-0">
+            <div>
+              <p className="mb-2 text-sm font-semibold text-ink">{t('reports.profit.byCategory')}</p>
+              <ul className="space-y-1.5 text-sm">
+                {p.expensesByCategory.map((c) => (
+                  <li key={c.key} className="flex justify-between gap-3"><span>{categoryName(t, i18n.language, c.category)}</span><span className="tabular">{formatRupees(c.amount)}</span></li>
+                ))}
+              </ul>
+            </div>
+            <p className="flex items-start gap-2 text-xs text-ink-secondary"><Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('reports.profit.ownerNote')}</p>
+            {estimated.length > 0 && (
+              <p className="flex items-start gap-2 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-ink">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                {t('reports.profit.estimatedStock', { items: estimated.map((o) => `${pickName(crops.find((c) => c.id === o.cropId)!, i18n.language)} · ${godowns.find((g) => g.id === o.godownId)!.name_en}`).join(', ') })}
+              </p>
+            )}
           </div>
-        </dl>
-        <div className="space-y-4 border-t border-line p-5 lg:border-l lg:border-t-0">
-          <div>
-            <p className="mb-2 text-sm font-semibold text-ink">{t('reports.profit.byCategory')}</p>
-            <ul className="space-y-1.5 text-sm">
-              {p.expensesByCategory.map((c) => (
-                <li key={c.category} className="flex justify-between gap-3"><span>{t(`expenseCategory.${c.category}`)}</span><span className="tabular">{formatRupees(c.amount)}</span></li>
-              ))}
-            </ul>
-          </div>
-          <p className="flex items-start gap-2 text-xs text-ink-secondary"><Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('reports.profit.ownerNote')}</p>
-          {estimated.length > 0 && (
-            <p className="flex items-start gap-2 rounded-md bg-warning-subtle px-3 py-2 text-xs text-warning-ink">
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-              {t('reports.profit.estimatedStock', { items: estimated.map((o) => `${pickName(crops.find((c) => c.id === o.cropId)!, i18n.language)} · ${godowns.find((g) => g.id === o.godownId)!.name_en}`).join(', ') })}
-            </p>
-          )}
         </div>
-      </div>
+      )}
     </ReportShell>
   )
 }
@@ -103,49 +113,53 @@ function ProfitReport() {
 // ------------------------------------------------------------------ margin per sale (PRD 19.4)
 function SaleMarginReport() {
   const { t, i18n } = useTranslation()
+  const { firm } = useFirm()
   const { from, to } = useReportRange()
-  const clients = useClients()
-  const rows = sales.filter((s) => s.status === 'confirmed' && s.date >= from && s.date <= to)
-  const name = (id: string) => clients.find((c) => c.id === id)?.name ?? ''
-  const total = { net: sum(rows.map((s) => s.netReceivable)), cogs: sum(rows.map((s) => s.costOfGoods)), firm: sum(rows.map((s) => s.preview.firmChargesTotal)), margin: sum(rows.map((s) => s.margin)) }
+  const q = useSaleMargins(firm.id, from, to)
+  const m = q.data
+  const rows = m?.rows ?? []
+  const crop = (c: { name_en: string; name_hi: string | null } | null) => (c ? pickName(c, i18n.language) : '')
   return (
     <ReportShell
       title={t('reports.items.saleMargins.title')} purpose={t('reports.items.saleMargins.desc')} empty={rows.length === 0}
+      loading={q.isPending} error={q.error}
       csv={{ name: `sale-margins_${from}_${to}`, header: ['Date', 'Bill', 'Client', 'Crop', 'Quantity kg', 'Net receivable', 'Cost of goods', 'Firm-paid charges', 'Margin'],
-        rows: rows.map((s) => [s.date, s.saleNo!, name(s.clientId), crops.find((c) => c.id === s.cropId)!.name_en, s.quantity.toFixed(3), money(s.netReceivable), money(s.costOfGoods), money(s.preview.firmChargesTotal), money(s.margin)]) }}
-      summary={
+        rows: rows.map((s) => [s.date, s.saleNo, s.client, s.crop?.name_en ?? '', s.quantityKg.toFixed(3), money(s.netReceivable), money(s.costOfGoods), money(s.firmCharges), money(s.margin)]) }}
+      summary={m && (
         <>
-          <SummaryCard label={t('reports.margin.total')} value={formatRupees(total.margin)} note={t('reports.saleCount', { count: rows.length })} />
-          <SummaryCard label={t('reports.columns.netReceivable')} value={formatRupees(total.net)} />
-          <SummaryCard label={t('reports.columns.cogs')} value={formatRupees(total.cogs)} />
-          <SummaryCard label={t('reports.columns.firmCharges')} value={formatRupees(total.firm)} />
+          <SummaryCard label={t('reports.margin.total')} value={formatRupees(m.margin)} note={t('reports.saleCount', { count: rows.length })} />
+          <SummaryCard label={t('reports.columns.netReceivable')} value={formatRupees(m.netReceivable)} />
+          <SummaryCard label={t('reports.columns.cogs')} value={formatRupees(m.costOfGoods)} />
+          <SummaryCard label={t('reports.columns.firmCharges')} value={formatRupees(m.firmCharges)} />
         </>
-      }
+      )}
     >
-      <Table>
-        <THead><Tr>
-          <Th>{t('reports.columns.date')}</Th><Th>{t('reports.columns.bill')}</Th><Th>{t('reports.columns.client')}</Th><Th>{t('reports.columns.crop')}</Th>
-          <Th numeric>{t('reports.columns.quantity')}</Th><Th numeric>{t('reports.columns.netReceivable')}</Th><Th numeric>{t('reports.columns.cogs')}</Th>
-          <Th numeric>{t('reports.columns.firmCharges')}</Th><Th numeric>{t('reports.columns.margin')}</Th><Th numeric>{t('reports.columns.marginPerQtl')}</Th>
-        </Tr></THead>
-        <TBody>
-          {rows.map((s) => (
-            <Tr key={s.id}>
-              <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
-              <Td primary className="whitespace-nowrap"><Link to={`/sales/${s.id}`} className="font-medium text-primary hover:underline">{s.saleNo}</Link></Td>
-              <Td primary>{name(s.clientId)}</Td>
-              <Td>{pickName(crops.find((c) => c.id === s.cropId)!, i18n.language)}</Td>
-              <Td numeric>{formatQtl(s.quantity, t('common.qtl'))}</Td>
-              <Td numeric>{formatRupees(s.netReceivable)}</Td>
-              <Td numeric>{formatRupees(s.costOfGoods)}</Td>
-              <Td numeric>{formatRupees(s.preview.firmChargesTotal)}</Td>
-              <Td numeric className={cn('font-semibold', s.margin.isNegative() && 'text-danger')}>{formatRupees(s.margin)}</Td>
-              <Td numeric>{formatRupees(s.margin.div(s.quantity.div(100)))}</Td>
-            </Tr>
-          ))}
-          <TotalRow cells={[formatRupees(total.net), formatRupees(total.cogs), formatRupees(total.firm), formatRupees(total.margin), '']} span={5} />
-        </TBody>
-      </Table>
+      {m && (
+        <Table>
+          <THead><Tr>
+            <Th>{t('reports.columns.date')}</Th><Th>{t('reports.columns.bill')}</Th><Th>{t('reports.columns.client')}</Th><Th>{t('reports.columns.crop')}</Th>
+            <Th numeric>{t('reports.columns.quantity')}</Th><Th numeric>{t('reports.columns.netReceivable')}</Th><Th numeric>{t('reports.columns.cogs')}</Th>
+            <Th numeric>{t('reports.columns.firmCharges')}</Th><Th numeric>{t('reports.columns.margin')}</Th><Th numeric>{t('reports.columns.marginPerQtl')}</Th>
+          </Tr></THead>
+          <TBody>
+            {rows.map((s) => (
+              <Tr key={s.id}>
+                <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
+                <Td primary className="whitespace-nowrap"><Link to={`/sales/${s.id}`} className="font-medium text-primary hover:underline">{s.saleNo}</Link></Td>
+                <Td primary>{s.client}</Td>
+                <Td>{crop(s.crop)}</Td>
+                <Td numeric>{formatQtl(s.quantityKg, t('common.qtl'))}</Td>
+                <Td numeric>{formatRupees(s.netReceivable)}</Td>
+                <Td numeric>{formatRupees(s.costOfGoods)}</Td>
+                <Td numeric>{formatRupees(s.firmCharges)}</Td>
+                <Td numeric className={cn('font-semibold', s.margin.isNegative() && 'text-danger')}>{formatRupees(s.margin)}</Td>
+                <Td numeric>{s.quantityKg.isZero() ? '' : formatRupees(s.margin.div(s.quantityKg.div(100)))}</Td>
+              </Tr>
+            ))}
+            <TotalRow cells={[formatRupees(m.netReceivable), formatRupees(m.costOfGoods), formatRupees(m.firmCharges), formatRupees(m.margin), '']} span={5} />
+          </TBody>
+        </Table>
+      )}
     </ReportShell>
   )
 }
@@ -153,24 +167,18 @@ function SaleMarginReport() {
 // ------------------------------------------------------------------ charges by type and treatment (PRD 19.2, 19.4)
 function ChargesReport() {
   const { t, i18n } = useTranslation()
+  const { firm } = useFirm()
   const { from, to, set, params } = useReportRange()
   const side = params.get('side') === 'sale' ? 'sale' : 'purchase'
-  const lines = side === 'purchase'
-    ? purchases.filter((p) => p.status === 'confirmed' && p.date >= from && p.date <= to).flatMap((p) => [...p.preview.farmerLines, ...p.preview.firmLines])
-    : sales.filter((s) => s.status === 'confirmed' && s.date >= from && s.date <= to).flatMap((s) => [...s.preview.invoiceLines, ...s.preview.firmLines, ...s.preview.otherLines])
-  const used = lines.filter((l) => !l.removed)
-  const ids = [...new Set(used.map((l) => l.rule.id))]
-  const rows = ids.map((id) => {
-    const ls = used.filter((l) => l.rule.id === id)
-    return { rule: ls[0].rule, count: ls.length, total: sum(ls.map((l) => l.final)) }
-  })
-  const byTreatment = (tr: string) => sum(rows.filter((r) => r.rule.treatment === tr).map((r) => r.total))
-  const treatments = side === 'purchase' ? ['deduct_from_farmer', 'firm_pays'] : ['deduct_from_invoice', 'firm_pays', 'other_party']
+  const q = useCharges(firm.id, from, to, side)
+  const rows = q.data ?? []
+  const byTreatment = (tr: ChargeTreatment) => sum(rows.filter((r) => r.treatment === tr).map((r) => r.amount))
+  const treatments: ChargeTreatment[] = side === 'purchase' ? ['deduct_from_farmer', 'firm_pays'] : ['deduct_from_invoice', 'firm_pays', 'other_party']
   return (
     <ReportShell
       title={t(side === 'purchase' ? 'reports.items.charges.title' : 'reports.items.saleCharges.title')}
       purpose={t(side === 'purchase' ? 'reports.items.charges.desc' : 'reports.items.saleCharges.desc')}
-      empty={rows.length === 0}
+      empty={rows.length === 0} loading={q.isPending} error={q.error}
       filters={
         <Field label={t('reports.charges.side')} className="w-44">
           <Select value={side} onChange={(e) => set('side', e.target.value === 'sale' ? 'sale' : '')} className="h-9">
@@ -179,7 +187,7 @@ function ChargesReport() {
           </Select>
         </Field>
       }
-      csv={{ name: `${side}-charges_${from}_${to}`, header: ['Charge', 'Treatment', 'Times', 'Total'], rows: rows.map((r) => [r.rule.nameEn, r.rule.treatment, r.count, money(r.total)]) }}
+      csv={{ name: `${side}-charges_${from}_${to}`, header: ['Charge', 'Treatment', 'Times', 'Total'], rows: rows.map((r) => [r.nameEn, r.treatment, r.count, money(r.amount)]) }}
       summary={treatments.map((tr) => <SummaryCard key={tr} label={t(`reports.treatments.${tr}`)} value={formatRupees(byTreatment(tr))} />)}
     >
       <Table>
@@ -187,12 +195,12 @@ function ChargesReport() {
           <Th>{t('reports.columns.charge')}</Th><Th>{t('reports.columns.treatment')}</Th><Th numeric>{t('reports.columns.times')}</Th><Th numeric>{t('reports.columns.amount')}</Th>
         </Tr></THead>
         <TBody>
-          {rows.map((r) => (
-            <Tr key={r.rule.id}>
-              <Td primary className="font-medium">{pickName({ name_en: r.rule.nameEn, name_hi: r.rule.nameHi }, i18n.language)}{r.rule.oneOff && <Badge tone="neutral" className="ml-2">{t('oneOff.badge')}</Badge>}</Td>
-              <Td>{t(`reports.treatments.${r.rule.treatment}`)}</Td>
+          {rows.map((r, i) => (
+            <Tr key={`${r.nameEn}-${r.treatment}-${i}`}>
+              <Td primary className="font-medium">{pickName({ name_en: r.nameEn, name_hi: r.nameHi }, i18n.language)}{r.oneOff && <Badge tone="neutral" className="ml-2">{t('oneOff.badge')}</Badge>}</Td>
+              <Td>{t(`reports.treatments.${r.treatment}`)}</Td>
               <Td numeric>{r.count}</Td>
-              <Td numeric className="font-semibold">{formatRupees(r.total)}</Td>
+              <Td numeric className="font-semibold">{formatRupees(r.amount)}</Td>
             </Tr>
           ))}
         </TBody>
@@ -205,10 +213,12 @@ function ChargesReport() {
 // ------------------------------------------------------------------ party balances (PRD 19.5)
 function PartyBalancesReport({ kind }: { kind: 'farmer' | 'client' }) {
   const { t } = useTranslation()
-  const farmers = useFarmers()
-  const clients = useClients()
+  const { firm } = useFirm()
+  const farmers = useFarmers(kind === 'farmer' ? firm.id : undefined)
+  const clients = useClients(kind === 'client' ? firm.id : undefined)
+  const q = kind === 'farmer' ? farmers : clients
   const [showSettled, setShowSettled] = useState(false)
-  const all = kind === 'farmer' ? farmers : clients
+  const all = q.data ?? []
   const rows = all.filter((p) => showSettled || !p.balance.isZero()).sort((a, b) => b.balance.comparedTo(a.balance))
   const owed = sum(all.map((p) => p.balance).filter((b) => b.gt(0)))
   const advance = sum(all.map((p) => p.balance).filter((b) => b.lt(0)).map((b) => b.abs()))
@@ -217,6 +227,7 @@ function PartyBalancesReport({ kind }: { kind: 'farmer' | 'client' }) {
   return (
     <ReportShell
       title={t(`reports.items.${item}.title`)} purpose={t(`reports.items.${item}.desc`)} range={false} empty={rows.length === 0}
+      loading={q.isPending} error={q.error}
       filters={
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={showSettled} onChange={(e) => setShowSettled(e.target.checked)} />
@@ -245,7 +256,7 @@ function PartyBalancesReport({ kind }: { kind: 'farmer' | 'client' }) {
               <Td className="tabular whitespace-nowrap">{p.mobile}</Td>
               <Td numeric className="font-semibold">{p.balance.gt(0) ? formatRupees(p.balance) : ''}</Td>
               <Td numeric className="font-semibold text-info">{p.balance.lt(0) ? formatRupees(p.balance.abs()) : ''}</Td>
-              <Td className="whitespace-nowrap">{formatDate(p.lastActivity)}</Td>
+              <Td className="whitespace-nowrap">{p.lastActivity ? formatDate(p.lastActivity) : '–'}</Td>
             </Tr>
           ))}
           <TotalRow cells={[formatRupees(owed), formatRupees(advance), '']} span={3} />
@@ -257,19 +268,19 @@ function PartyBalancesReport({ kind }: { kind: 'farmer' | 'client' }) {
 
 // ------------------------------------------------------------------ expenses by category (PRD 19.5)
 function ExpensesByCategoryReport() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { firm } = useFirm()
   const { from, to } = useReportRange()
-  const inRange = expenses.filter((e) => e.date >= from && e.date <= to)
-  const rows = EXPENSE_CATEGORIES.map((c) => {
-    const es = inRange.filter((e) => e.category === c)
-    return { c, count: es.length, paid: sum(es.filter((e) => e.payment).map((e) => e.amount)), unpaid: sum(es.filter((e) => !e.payment).map((e) => e.amount)), auto: sum(es.filter((e) => e.source).map((e) => e.amount)) }
-  }).filter((r) => r.count > 0)
-  const tot = { paid: sum(rows.map((r) => r.paid)), unpaid: sum(rows.map((r) => r.unpaid)), auto: sum(rows.map((r) => r.auto)) }
+  const q = useExpensesByCategory(firm.id, from, to)
+  const rows = q.data ?? []
+  const name = (r: (typeof rows)[number]) => categoryName(t, i18n.language, r.category)
+  const tot = { paid: sum(rows.map((r) => r.paid)), unpaid: sum(rows.map((r) => r.unpaid)), auto: sum(rows.map((r) => r.fromBills)) }
   return (
     <ReportShell
       title={t('reports.items.expensesByCategory.title')} purpose={t('reports.items.expensesByCategory.desc')} empty={rows.length === 0}
+      loading={q.isPending} error={q.error}
       csv={{ name: `expenses-by-category_${from}_${to}`, header: ['Category', 'Entries', 'Paid', 'Unpaid', 'Total', 'From charge lines'],
-        rows: rows.map((r) => [t(`expenseCategory.${r.c}`), r.count, money(r.paid), money(r.unpaid), money(r.paid.plus(r.unpaid)), money(r.auto)]) }}
+        rows: rows.map((r) => [name(r), r.count, money(r.paid), money(r.unpaid), money(r.paid.plus(r.unpaid)), money(r.fromBills)]) }}
       summary={
         <>
           <SummaryCard label={t('reports.columns.total')} value={formatRupees(tot.paid.plus(tot.unpaid))} />
@@ -286,13 +297,13 @@ function ExpensesByCategoryReport() {
         </Tr></THead>
         <TBody>
           {rows.map((r) => (
-            <Tr key={r.c}>
-              <Td primary className="font-medium"><Link to={`/expenses?category=${r.c}&from=${from}&to=${to}`} className="text-primary hover:underline">{t(`expenseCategory.${r.c}`)}</Link></Td>
+            <Tr key={r.key}>
+              <Td primary className="font-medium"><Link to={`/expenses?category=${encodeURIComponent(r.key)}&from=${from}&to=${to}`} className="text-primary hover:underline">{name(r)}</Link></Td>
               <Td numeric>{r.count}</Td>
               <Td numeric>{formatRupees(r.paid)}</Td>
               <Td numeric className={cn(r.unpaid.gt(0) && 'text-warning-ink')}>{formatRupees(r.unpaid)}</Td>
               <Td numeric className="font-semibold">{formatRupees(r.paid.plus(r.unpaid))}</Td>
-              <Td numeric className="text-ink-secondary">{formatRupees(r.auto)}</Td>
+              <Td numeric className="text-ink-secondary">{formatRupees(r.fromBills)}</Td>
             </Tr>
           ))}
           <TotalRow cells={[formatRupees(tot.paid), formatRupees(tot.unpaid), formatRupees(tot.paid.plus(tot.unpaid)), formatRupees(tot.auto)]} span={2} />
@@ -303,27 +314,33 @@ function ExpensesByCategoryReport() {
 }
 
 // ------------------------------------------------------------------ additional deduction register (PRD 19.5)
+/** The most requests one report reads; a longer period says so and points to the register. */
+const DEDUCTION_REPORT_LIMIT = 200
+
 function DeductionsReport() {
   const { t } = useTranslation()
+  const { firm } = useFirm()
   const { from, to, set, params } = useReportRange()
-  const farmers = useFarmers()
   const status = params.get('status') ?? ''
-  const rows = deductionRequests.filter((d) => d.date >= from && d.date <= to && (!status || d.status === status)).sort((a, b) => b.date.localeCompare(a.date))
-  const by = (s: string) => sum(deductionRequests.filter((d) => d.status === s && d.date >= from && d.date <= to).map((d) => d.amount))
-  const billNo = (id?: string) => purchases.find((p) => p.id === id)?.billNo
+  const q = useDeductions(firm.id, { ...NO_DEDUCTION_FILTERS, from, to }, 1, DEDUCTION_REPORT_LIMIT)
+  const all = q.data?.items ?? []
+  const rows = all.filter((d) => !status || d.status === status)
+  const by = (s: string) => sum(all.filter((d) => d.status === s).map((d) => d.amount))
+  const more = (q.data?.total ?? 0) > all.length
   return (
     <ReportShell
       title={t('reports.items.deductions.title')} purpose={t('reports.items.deductions.desc')} empty={rows.length === 0}
+      loading={q.isPending} error={q.error}
       filters={
         <Field label={t('farmerDetail.deductionColumns.status')} className="w-44">
           <Select value={status} onChange={(e) => set('status', e.target.value)} className="h-9">
             <option value="">{t('common.all')}</option>
-            {(['pending', 'approved', 'rejected'] as const).map((s) => <option key={s} value={s}>{t(`farmerDetail.deductionStatus.${s}`)}</option>)}
+            {DEDUCTION_STATUSES.map((s) => <option key={s} value={s}>{t(`farmerDetail.deductionStatus.${s}`)}</option>)}
           </Select>
         </Field>
       }
       csv={{ name: `deductions_${from}_${to}`, header: ['Date', 'Farmer', 'Purchase', 'Reason', 'Requested by', 'Decided by', 'Amount', 'Status'],
-        rows: rows.map((d) => [d.date, farmers.find((f) => f.id === d.farmerId)?.name ?? '', billNo(d.purchaseId) ?? '', d.reason, d.requestedBy, d.decidedBy ?? '', money(d.amount), d.status]) }}
+        rows: rows.map((d) => [d.date, d.farmer?.name ?? '', d.purchase?.number ?? '', d.reason, d.requestedBy, d.decidedBy, money(d.amount), d.status]) }}
       summary={(['pending', 'approved', 'rejected'] as const).map((s) => <SummaryCard key={s} label={t(`farmerDetail.deductionStatus.${s}`)} value={formatRupees(by(s))} />)}
     >
       <Table>
@@ -336,17 +353,23 @@ function DeductionsReport() {
           {rows.map((d) => (
             <Tr key={d.id}>
               <Td className="whitespace-nowrap">{formatDate(d.date)}</Td>
-              <Td><Link to={`/farmers/${d.farmerId}?tab=deductions`} className="text-primary hover:underline">{farmers.find((f) => f.id === d.farmerId)?.name}</Link></Td>
-              <Td className="whitespace-nowrap">{d.purchaseId ? <Link to={`/purchases/${d.purchaseId}`} className="text-primary hover:underline">{billNo(d.purchaseId)}</Link> : '–'}</Td>
+              <Td>{d.farmer ? <Link to={`/farmers/${d.farmer.id}?tab=deductions`} className="text-primary hover:underline">{d.farmer.name}</Link> : '–'}</Td>
+              <Td className="whitespace-nowrap">{d.purchase ? <Link to={`/purchases/${d.purchase.id}`} className="text-primary hover:underline">{d.purchase.number}</Link> : '–'}</Td>
               <Td>{d.reason}</Td>
               <Td>{d.requestedBy}</Td>
-              <Td>{d.decidedBy ?? '–'}</Td>
+              <Td>{d.decidedBy || '–'}</Td>
               <Td numeric className="font-semibold">{formatRupees(d.amount)}</Td>
-              <Td><Badge tone={d.status === 'pending' ? 'warning' : d.status === 'approved' ? 'success' : 'neutral'}>{t(`farmerDetail.deductionStatus.${d.status}`)}</Badge></Td>
+              <Td><DeductionStatusBadge status={d.status} /></Td>
             </Tr>
           ))}
         </TBody>
       </Table>
+      {more && (
+        <p className="border-t border-line px-5 py-3 text-xs text-ink-secondary">
+          {t('reports.deductions.more', { count: DEDUCTION_REPORT_LIMIT })}{' '}
+          <Link to={`/farmer-deductions?from=${from}&to=${to}`} className="text-primary hover:underline">{t('nav.deductions')}</Link>
+        </p>
+      )}
     </ReportShell>
   )
 }

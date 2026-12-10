@@ -3112,6 +3112,142 @@ class SignInAndFirmSetupIT {
                 .isEqualTo(7);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void reportsOverviewAndDashboardAreReadFromTheBooks() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Report Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        owner.post("/api/v1/firm-users", body("name", "Staff", "mobile", staffMobile, "role", "STAFF"));
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+
+        // Purchase charges: 100 taken from the farmer, 50 weighment the firm pays (left unpaid). No sale charges.
+        String mandi = defaultMandi(owner);
+        Long firmMandiId = jdbc.queryForObject("SELECT id FROM firm_mandis WHERE firm_id = ? AND is_default", Long.class, firmId);
+        String crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+        Long cropId = jdbc.queryForObject("SELECT id FROM crops WHERE public_id = ?::uuid", Long.class, crop);
+        String godown = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+        String cash = data(owner.get("/api/v1/money-accounts"), ".accounts[0].id");
+        for (String table : List.of("charge_rules", "weight_deduction_rules", "rounding_rules", "mandi_crop_defaults")) {
+            jdbc.update("UPDATE " + table + " SET is_active = false WHERE firm_id = ?", firmId);
+        }
+        Long weighmentId = jdbc.queryForObject("SELECT id FROM expense_categories WHERE firm_id = ? AND system_key = 'weighment'", Long.class, firmId);
+        jdbc.update("""
+                INSERT INTO charge_rules (firm_id, firm_mandi_id, applies_to, name_en, basis, rate, treatment, expense_category_id,
+                                          auto_apply, sort_order, effective_from)
+                VALUES (?, ?, 'purchase', 'Dharmada', 'fixed', 100, 'deduct_from_farmer', null, true, 1, ?::date),
+                       (?, ?, 'purchase', 'Weighment', 'fixed', 50, 'firm_pays', ?, true, 2, ?::date)""",
+                firmId, firmMandiId, today, firmId, firmMandiId, weighmentId, today);
+        jdbc.update("INSERT INTO mandi_crop_defaults (firm_id, firm_mandi_id, crop_id, bag_weight_kg, effective_from) VALUES (?, ?, ?, 50, ?::date)",
+                firmId, firmMandiId, cropId, today);
+
+        // Nothing recorded yet: everything is zero and the sides agree
+        MockHttpServletResponse empty = staff.get("/api/v1/financial-overview");
+        assertThat((String) data(empty, ".assets")).isEqualTo("0.00");
+        assertThat((String) data(empty, ".ownerSide")).isEqualTo("0.00");
+        assertThat((String) data(staff.get("/api/v1/reports/profit"), ".profit")).isEqualTo("0.00");
+
+        // A day of trade
+        owner.post("/api/v1/opening-balances", body("type", "MONEY_ACCOUNT", "moneyAccountId", cash, "amount", "50000"));
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Jagtar Singh")), ".id");
+        String other = data(owner.post("/api/v1/farmers", body("name", "Gurmeet Kaur")), ".id");
+        String client = data(owner.post("/api/v1/clients", body("name", "Bharat Rice Mill")), ".id");
+        String purchase = confirmedPurchase(staff, today, mandi, farmer, crop, godown, 10, "9900");   // 500 kg, gross 10000
+        String sale = data(staff.post("/api/v1/sales", """
+                {"saleDate":"%s","clientId":"%s","cropId":"%s","godownId":"%s","mandiId":"%s","quantityKg":"300",
+                 "rate":"2500","rateUnit":"PER_QUINTAL"}""".formatted(today, client, crop, godown, mandi)), ".id");
+        assertThat(staff.post("/api/v1/sales/" + sale + "/confirm", body("expectedNetReceivable", "7500")).getStatus()).isEqualTo(200);
+        String labour = data(staff.get("/api/v1/expense-categories"), ".categories[0].id");
+        assertThat(staff.post("/api/v1/expenses", """
+                {"expenseDate":"%s","categoryId":"%s","amount":"200","paidNow":true,"moneyAccountId":"%s","mode":"CASH"}"""
+                .formatted(today, labour, cash)).getStatus()).isEqualTo(201);
+        String deduction = data(staff.post("/api/v1/farmer-deductions", """
+                {"farmerId":"%s","requestDate":"%s","amount":"300","reason":"Wet paddy","purchaseId":"%s"}"""
+                .formatted(farmer, today, purchase)), ".id");
+        owner.post("/api/v1/farmer-deductions/" + deduction + "/approve", "{}");
+        String money = """
+                {"kind":"%s","entryDate":"%s","amount":"%s","moneyAccountId":"%s","mode":"CASH"}""";
+        assertThat(owner.post("/api/v1/owner-money", money.formatted("OWNER_CAPITAL_IN", today, "1000", cash)).getStatus()).isEqualTo(201);
+        assertThat(owner.post("/api/v1/owner-money", money.formatted("OWNER_WITHDRAWAL", today, "500", cash)).getStatus()).isEqualTo(201);
+        assertThat(staff.post("/api/v1/farmer-payments", """
+                {"farmerId":"%s","paymentDate":"%s","amount":"1000","moneyAccountId":"%s","mode":"CASH"}"""
+                .formatted(other, today, cash)).getStatus()).isEqualTo(201);   // an advance: nothing to settle
+
+        // Profit = 7500 sales - 6000 cost + 100 taken from the farmer + 300 approved deduction - 250 expenses = 1650
+        MockHttpServletResponse profit = staff.get("/api/v1/reports/profit?from=" + today + "&to=" + today);
+        assertThat((String) data(profit, ".grossSales")).isEqualTo("7500.00");
+        assertThat((String) data(profit, ".netSales")).isEqualTo("7500.00");
+        assertThat((String) data(profit, ".costOfGoods")).isEqualTo("6000.00");
+        assertThat((String) data(profit, ".farmerDeductions")).isEqualTo("100.00");
+        assertThat((String) data(profit, ".approvedDeductions")).isEqualTo("300.00");
+        assertThat((String) data(profit, ".expenses")).isEqualTo("250.00");
+        assertThat((String) data(profit, ".profit")).isEqualTo("1650.00");
+        assertThat((Integer) data(profit, ".saleCount")).isEqualTo(1);
+        assertThat((List<String>) data(profit, ".expensesByCategory[*].systemKey")).containsExactly("LABOUR", "WEIGHMENT");
+        assertThat((String) data(staff.get("/api/v1/reports/profit?from=" + plusDays(today, -3) + "&to=" + plusDays(today, -1)), ".profit"))
+                .isEqualTo("0.00");
+        assertThat(code(staff.get("/api/v1/reports/profit?from=" + today + "&to=" + plusDays(today, -1)))).isEqualTo("VALIDATION_FAILED");
+
+        // Margin per sale, charges and expenses by category
+        MockHttpServletResponse margins = staff.get("/api/v1/reports/sale-margins");
+        assertThat((List<String>) data(margins, ".rows[*].id")).containsExactly(sale);
+        assertThat((String) data(margins, ".rows[0].client")).isEqualTo("Bharat Rice Mill");
+        assertThat((String) data(margins, ".rows[0].costOfGoods")).isEqualTo("6000.00");
+        assertThat((String) data(margins, ".margin")).isEqualTo("1500.00");
+        MockHttpServletResponse charges = staff.get("/api/v1/reports/charges");
+        assertThat((List<String>) data(charges, ".rows[*].nameEn")).containsExactly("Dharmada", "Weighment");
+        assertThat((List<String>) data(charges, ".rows[*].treatment")).containsExactly("DEDUCT_FROM_FARMER", "FIRM_PAYS");
+        assertThat((List<String>) data(charges, ".rows[*].amount")).containsExactly("100.00", "50.00");
+        assertThat((List<?>) data(staff.get("/api/v1/reports/charges?side=SALE"), ".rows")).isEmpty();
+        MockHttpServletResponse byCategory = staff.get("/api/v1/reports/expenses-by-category");
+        assertThat((List<String>) data(byCategory, ".rows[*].systemKey")).containsExactly("LABOUR", "WEIGHMENT");
+        assertThat((List<String>) data(byCategory, ".rows[*].paid")).containsExactly("200.00", "0.00");
+        assertThat((List<String>) data(byCategory, ".rows[*].unpaid")).containsExactly("0.00", "50.00");
+        assertThat((List<String>) data(byCategory, ".rows[*].fromBills")).containsExactly("0.00", "50.00");
+
+        // The position: cash 50000 + 1000 - 500 - 200 - 1000, stock 10000 - 6000, the mill owes 7500, a farmer holds 1000 ahead;
+        // the farmer is owed 9900 - 300, the weighment 50 is unpaid. Both sides: 52150.
+        MockHttpServletResponse overview = staff.get("/api/v1/financial-overview");
+        assertThat((String) data(overview, ".cashTotal")).isEqualTo("49300.00");
+        assertThat((String) data(overview, ".stockValue")).isEqualTo("4000.00");
+        assertThat((String) data(overview, ".clientReceivables")).isEqualTo("7500.00");
+        assertThat((String) data(overview, ".farmerAdvances")).isEqualTo("1000.00");
+        assertThat((String) data(overview, ".assets")).isEqualTo("61800.00");
+        assertThat((String) data(overview, ".farmerPayables")).isEqualTo("9600.00");
+        assertThat((String) data(overview, ".unpaidExpenses")).isEqualTo("50.00");
+        assertThat((String) data(overview, ".liabilities")).isEqualTo("9650.00");
+        assertThat((String) data(overview, ".openingNet")).isEqualTo("50000.00");
+        assertThat((String) data(overview, ".ownerAdded")).isEqualTo("1000.00");
+        assertThat((String) data(overview, ".ownerWithdrawn")).isEqualTo("500.00");
+        assertThat((String) data(overview, ".profitToDate")).isEqualTo("1650.00");
+        assertThat((String) data(overview, ".ownerSide")).isEqualTo("52150.00");
+        assertThat((String) data(staff.get("/api/v1/financial-overview?asOf=" + plusDays(today, -1)), ".assets")).isEqualTo("0.00");
+        assertThat(code(staff.get("/api/v1/financial-overview?asOf=" + plusDays(today, 1)))).isEqualTo("VALIDATION_FAILED");
+
+        // The dashboard: each figure on its own
+        MockHttpServletResponse dashboard = staff.get("/api/v1/dashboard");
+        assertThat((String) data(dashboard, ".myRole")).isEqualTo("STAFF");
+        assertThat((Integer) data(dashboard, ".purchasesToday.count")).isEqualTo(1);
+        assertThat((String) data(dashboard, ".purchasesToday.amount")).isEqualTo("9900.00");
+        assertThat((String) data(dashboard, ".salesToday.amount")).isEqualTo("7500.00");
+        assertThat((String) data(dashboard, ".farmerPayables")).isEqualTo("9600.00");
+        assertThat((String) data(dashboard, ".farmerAdvances")).isEqualTo("1000.00");
+        assertThat((String) data(dashboard, ".clientReceivables")).isEqualTo("7500.00");
+        assertThat((String) data(dashboard, ".clientAdvances")).isEqualTo("0.00");
+        assertThat((String) data(dashboard, ".stock[0].value")).isEqualTo("4000.00");
+        assertThat(new java.math.BigDecimal((String) data(dashboard, ".stock[0].quantityKg"))).isEqualByComparingTo("200");
+        assertThat((String) data(dashboard, ".totalMoney")).isEqualTo("49300.00");
+        assertThat((Integer) data(dashboard, ".unpaidExpenseCount")).isEqualTo(1);
+        assertThat((String) data(dashboard, ".unpaidExpenses")).isEqualTo("50.00");
+        assertThat((Integer) data(dashboard, ".pendingDeductionCount")).isZero();
+        assertThat((List<String>) data(dashboard, ".recent[*].kind"))
+                .containsExactlyInAnyOrder("PURCHASE", "SALE", "FARMER_PAYMENT", "EXPENSE");
+    }
+
     /** A sale of {@code kg} at 2000 a quintal, confirmed (the firm's rules have no sale charges). */
     private String confirmedSale(Browser browser, String date, String mandi, String client, String crop, String godown,
                                  String kg, String netReceivable) throws Exception {
