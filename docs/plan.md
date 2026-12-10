@@ -307,13 +307,28 @@ cancelled, with the total and the unpaid amount. The owner cancels an expense
 with a reason, and its payment with it; a bill's charges go only with the
 bill.
 
+**Built (10 Dec 2026):** owner money, transfers between cash and bank, and the
+cash/bank book, connected to the Cash & Bank page. The owner records money
+they put into the firm (an RCT voucher) or take out of it (a PAY voucher);
+it goes to Owner capital or Owner drawings, never to profit or expenses. Any
+member moves money between two books, e.g. cash drawn from the bank; the
+total does not change. Each warns before a book goes below zero. Each book
+shows the balance brought forward, every money in and out (opening balance,
+farmer payments, client receipts, expenses, owner money, transfers) with the
+running balance, and the closing balance; it is read from the books, so it
+always agrees with the balances. The owner cancels owner money and transfers
+from the book, with a reason; a cancellation shows as its own line. Add book
+on this page now saves too (owner only); its starting money is entered in
+Opening Balances.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
 Then lock date ✓ and opening balances ✓ (7 Dec 2026).
 Then purchases ✓ and farmer payments ✓ (8 Dec 2026), then sales ✓ and
 client receipts ✓ (9 Dec 2026), then stock ✓ and expenses ✓ (9 Dec 2026).
-Next: to be agreed with the owner.
+Then owner money, transfers and the cash/bank book ✓ (10 Dec 2026).
+Next (owner, 10 Dec 2026): additional farmer deduction with owner approval.
 
 **Next for this area**
 

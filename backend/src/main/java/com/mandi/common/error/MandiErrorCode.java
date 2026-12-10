@@ -174,7 +174,15 @@ public enum MandiErrorCode implements ErrorCode {
     ALLOCATION_MORE_THAN_DUE("ALLOCATION_MORE_THAN_DUE", 409, ErrorCategory.BUSINESS,
             "This is more than is still due on the bill. Someone may have just paid it: open the form again."),
     ALLOCATION_MORE_THAN_PAYMENT("ALLOCATION_MORE_THAN_PAYMENT", 422, ErrorCategory.CLIENT,
-            "The amounts applied to bills add up to more than the amount entered.");
+            "The amounts applied to bills add up to more than the amount entered."),
+
+    // ---- owner money and transfers between cash and bank (PRD 13.3) ------------------
+    OWNER_MONEY_NOT_FOUND("OWNER_MONEY_NOT_FOUND", 404, ErrorCategory.CLIENT,
+            "Owner money entry not found. It may belong to another firm."),
+    OWNER_MONEY_CANCELLED("OWNER_MONEY_CANCELLED", 409, ErrorCategory.BUSINESS, "This owner money entry is already cancelled."),
+    MONEY_TRANSFER_NOT_FOUND("MONEY_TRANSFER_NOT_FOUND", 404, ErrorCategory.CLIENT,
+            "Transfer not found. It may belong to another firm."),
+    MONEY_TRANSFER_CANCELLED("MONEY_TRANSFER_CANCELLED", 409, ErrorCategory.BUSINESS, "This transfer is already cancelled.");
 
     private final String code;
     private final int httpStatus;

@@ -36,6 +36,12 @@ public interface MoneyRepositoryPort {
 
     Optional<Expense> findExpense(long firmId, UUID publicId);
 
+    /** The firm's expenses with these ids. */
+    List<Expense> findExpensesById(long firmId, Collection<Long> ids);
+
+    /** The expenses these payments paid. */
+    List<Expense> findExpensesPaidBy(long firmId, Collection<Long> paymentIds);
+
     /** One expense, locked until the transaction ends (paying or cancelling it). */
     Optional<Expense> lockExpense(long firmId, UUID publicId);
 

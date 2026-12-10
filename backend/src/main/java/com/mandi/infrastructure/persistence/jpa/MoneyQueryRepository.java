@@ -96,6 +96,12 @@ public interface MoneyQueryRepository extends Repository<Expense, Long> {
                        @Param("status") RecordStatus status, @Param("search") String search,
                        @Param("active") RecordStatus active, @Param("onlyPayment") ExpensePaymentStatus onlyPayment);
 
+    @Query("select e from Expense e where e.firmId = :firmId and e.id in :ids")
+    List<Expense> findExpensesById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
+
+    @Query("select e from Expense e where e.firmId = :firmId and e.paymentId in :ids")
+    List<Expense> findExpensesPaidBy(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
+
     @Query("select p from Payment p where p.firmId = :firmId and p.id in :ids")
     List<Payment> findPayments(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
 

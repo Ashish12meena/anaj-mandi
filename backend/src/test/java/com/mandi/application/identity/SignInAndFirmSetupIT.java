@@ -2817,6 +2817,148 @@ class SignInAndFirmSetupIT {
         assertThat(code(owner.post(expenses + "/" + loadingId + "/cancel", body("reason", "x")))).isEqualTo("DATE_LOCKED");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void ownerMoneyAndTransfersMoveCashAndBankAndShowInTheBooks() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Money Firm", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        owner.post("/api/v1/firm-users", body("name", "Staff", "mobile", staffMobile, "role", "STAFF"));
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+
+        String cash = data(owner.get("/api/v1/money-accounts"), ".accounts[0].id");
+        String bank = data(owner.post("/api/v1/money-accounts", body("name", "SBI Current", "type", "BANK")), ".id");
+        owner.post("/api/v1/opening-balances", body("type", "MONEY_ACCOUNT", "moneyAccountId", cash, "amount", "10000"));
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Harjit Singh")), ".id");
+        staff.post("/api/v1/farmer-payments", body("farmerId", farmer, "paymentDate", today, "amount", "1000",
+                "moneyAccountId", cash, "mode", "CASH"));
+
+        // Owner money: owner only, checked first
+        String ownerMoney = "/api/v1/owner-money";
+        String add = """
+                {"kind":"%s","entryDate":"%s","amount":"%s","moneyAccountId":"%s","mode":"%s","notes":%s}""";
+        assertThat(code(staff.post(ownerMoney, add.formatted("OWNER_CAPITAL_IN", today, "500", bank, "NEFT_RTGS", "null"))))
+                .isEqualTo("OWNER_ONLY");
+        assertThat(code(owner.post(ownerMoney, add.formatted("FARMER_PAYMENT", today, "500", bank, "NEFT_RTGS", "null"))))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post(ownerMoney, add.formatted("OWNER_CAPITAL_IN", plusDays(today, 1), "500", bank, "NEFT_RTGS", "null"))))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post(ownerMoney, add.formatted("OWNER_CAPITAL_IN", today, "0", bank, "NEFT_RTGS", "null"))))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(code(owner.post(ownerMoney, add.formatted("OWNER_CAPITAL_IN", today, "500", UUID.randomUUID(), "NEFT_RTGS", "null"))))
+                .isEqualTo("MONEY_ACCOUNT_NOT_FOUND");
+
+        // The owner adds 2,00,000 to the bank (RCT voucher), a double tap records it once
+        MockHttpServletResponse capital = owner.post(ownerMoney,
+                add.formatted("OWNER_CAPITAL_IN", today, "200000", bank, "NEFT_RTGS", "\"Capital for the season\""), "capital-tap-1");
+        assertThat(capital.getStatus()).isEqualTo(201);
+        assertThat(owner.post(ownerMoney, add.formatted("OWNER_CAPITAL_IN", today, "200000", bank, "NEFT_RTGS",
+                "\"Capital for the season\""), "capital-tap-1").getHeader("Idempotent-Replayed")).isEqualTo("true");
+        String capitalId = data(capital, ".id");
+        assertThat((String) data(capital, ".voucherNo")).startsWith("RCT/");
+        assertThat((String) data(capital, ".account.id")).isEqualTo(bank);
+        assertThat((String) data(staff.get(ownerMoney + "/" + capitalId), ".notes")).isEqualTo("Capital for the season");
+        // ... and withdraws 2,500 from cash (PAY voucher)
+        MockHttpServletResponse drawing = owner.post(ownerMoney, add.formatted("OWNER_WITHDRAWAL", today, "2500", cash, "CASH",
+                "\"Household\""));
+        String drawingId = data(drawing, ".id");
+        assertThat((String) data(drawing, ".voucherNo")).startsWith("PAY/");
+        assertThat(balance(firmId, "owner_capital")).isEqualByComparingTo("-200000.00");
+        assertThat(balance(firmId, "owner_drawings")).isEqualByComparingTo("2500.00");
+
+        // Transfers: any member, two different active accounts; the total does not change
+        String transfers = "/api/v1/money-transfers";
+        String move = """
+                {"transferDate":"%s","fromAccountId":"%s","toAccountId":"%s","amount":"%s","mode":"CASH","notes":"Drawn for payments"}""";
+        assertThat(code(staff.post(transfers, move.formatted(today, bank, bank, "100")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.post(transfers, move.formatted(today, bank, UUID.randomUUID(), "100")))).isEqualTo("MONEY_ACCOUNT_NOT_FOUND");
+        MockHttpServletResponse drawn = staff.post(transfers, move.formatted(today, bank, cash, "50000"));
+        assertThat(drawn.getStatus()).isEqualTo(201);
+        String drawnId = data(drawn, ".id");
+        assertThat((String) data(drawn, ".voucherNo")).startsWith("PAY/");
+        assertThat((String) data(drawn, ".from.id")).isEqualTo(bank);
+        assertThat((String) data(drawn, ".to.id")).isEqualTo(cash);
+        MockHttpServletResponse accounts = owner.get("/api/v1/money-accounts");
+        assertThat((List<String>) data(accounts, ".accounts[*].balance")).containsExactly("56500.00", "150000.00");
+        // Going below zero is allowed (the screen warns first)
+        String overdrawn = data(staff.post(transfers, move.formatted(today, cash, bank, "60000")), ".id");
+        assertThat((String) data(owner.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("-3500.00");
+
+        // The cash book: opening, the farmer payment, the withdrawal, both transfers, oldest first with running balances
+        MockHttpServletResponse book = staff.get("/api/v1/money-accounts/" + cash + "/book");
+        assertThat((String) data(book, ".openingBalance")).isEqualTo("0.00");
+        assertThat((String) data(book, ".closingBalance")).isEqualTo("-3500.00");
+        assertThat((List<String>) data(book, ".entries[*].source"))
+                .containsExactly("OPENING_BALANCE_ENTRY", "PAYMENT", "PAYMENT", "PAYMENT", "PAYMENT");
+        assertThat((List<String>) data(book, ".entries[*].paymentKind"))
+                .containsExactly(null, "FARMER_PAYMENT", "OWNER_WITHDRAWAL", "ACCOUNT_TRANSFER", "ACCOUNT_TRANSFER");
+        assertThat((List<String>) data(book, ".entries[*].change"))
+                .containsExactly("10000.00", "-1000.00", "-2500.00", "50000.00", "-60000.00");
+        assertThat((List<String>) data(book, ".entries[*].balance"))
+                .containsExactly("10000.00", "9000.00", "6500.00", "56500.00", "-3500.00");
+        assertThat((String) data(book, ".entries[1].party.name")).isEqualTo("Harjit Singh");
+        assertThat((String) data(book, ".entries[2].detail")).isEqualTo("Household");
+        assertThat((String) data(book, ".entries[3].otherAccount.name")).isEqualTo("SBI Current");
+        assertThat((String) data(book, ".entries[3].recordId")).isEqualTo(drawnId);
+        // The bank book sees the same transfer the other way
+        MockHttpServletResponse bankBook = staff.get("/api/v1/money-accounts/" + bank + "/book");
+        assertThat((List<String>) data(bankBook, ".entries[*].change")).containsExactly("200000.00", "-50000.00", "60000.00");
+        assertThat((String) data(bankBook, ".entries[1].otherAccount.id")).isEqualTo(cash);
+        // A period: what came before is brought forward
+        assertThat((String) data(staff.get("/api/v1/money-accounts/" + cash + "/book?from=" + plusDays(today, 1)), ".openingBalance"))
+                .isEqualTo("-3500.00");
+        assertThat((List<?>) data(staff.get("/api/v1/money-accounts/" + cash + "/book?from=" + plusDays(today, 1)), ".entries")).isEmpty();
+        assertThat(code(staff.get("/api/v1/money-accounts/" + cash + "/book?from=" + plusDays(today, 1) + "&to=" + today)))
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(code(staff.get("/api/v1/money-accounts/" + UUID.randomUUID() + "/book"))).isEqualTo("MONEY_ACCOUNT_NOT_FOUND");
+
+        // Cancelling: owner only, with a reason, once; reversed on the original date, the record stays
+        assertThat(code(staff.post(transfers + "/" + overdrawn + "/cancel", body("reason", "Wrong way")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(owner.post(transfers + "/" + overdrawn + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
+        MockHttpServletResponse undone = owner.post(transfers + "/" + overdrawn + "/cancel", body("reason", "Wrong way"));
+        assertThat((String) data(undone, ".status")).isEqualTo("CANCELLED");
+        assertThat((String) data(undone, ".cancelReason")).isEqualTo("Wrong way");
+        assertThat(code(owner.post(transfers + "/" + overdrawn + "/cancel", body("reason", "Again")))).isEqualTo("MONEY_TRANSFER_CANCELLED");
+        assertThat(code(owner.post(transfers + "/" + capitalId + "/cancel", body("reason", "x")))).isEqualTo("MONEY_TRANSFER_NOT_FOUND");
+        assertThat(code(staff.post(ownerMoney + "/" + drawingId + "/cancel", body("reason", "x")))).isEqualTo("OWNER_ONLY");
+        assertThat((String) data(owner.post(ownerMoney + "/" + drawingId + "/cancel", body("reason", "Not taken")), ".status"))
+                .isEqualTo("CANCELLED");
+        assertThat(code(owner.post(ownerMoney + "/" + drawingId + "/cancel", body("reason", "Again")))).isEqualTo("OWNER_MONEY_CANCELLED");
+        assertThat(code(owner.post(ownerMoney + "/" + drawnId + "/cancel", body("reason", "x")))).isEqualTo("OWNER_MONEY_NOT_FOUND");
+        assertThat((List<String>) data(owner.get("/api/v1/money-accounts"), ".accounts[*].balance"))
+                .containsExactly("59000.00", "150000.00");
+        assertThat(balance(firmId, "owner_drawings")).isEqualByComparingTo("0");
+        book = staff.get("/api/v1/money-accounts/" + cash + "/book");
+        assertThat((List<Boolean>) data(book, ".entries[*].reversal")).containsExactly(false, false, false, false, false, true, true);
+        assertThat((List<String>) data(book, ".entries[*].recordStatus"))
+                .containsExactly("ACTIVE", "ACTIVE", "CANCELLED", "ACTIVE", "CANCELLED", "CANCELLED", "CANCELLED");
+        assertThat((String) data(book, ".closingBalance")).isEqualTo("59000.00");
+        assertThat(jdbc.queryForObject("SELECT sum(debit) - sum(credit) FROM journal_lines WHERE firm_id = ?", java.math.BigDecimal.class, firmId))
+                .isEqualByComparingTo("0");
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'owner_money'", firmId)).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'money_transfer'", firmId)).isEqualTo(3);
+
+        // A locked date: nothing recorded or cancelled on or before it
+        putJson(owner, "/api/v1/lock", body("lockDate", today));
+        assertThat(code(owner.post(ownerMoney, add.formatted("OWNER_CAPITAL_IN", today, "500", bank, "NEFT_RTGS", "null"))))
+                .isEqualTo("DATE_LOCKED");
+        assertThat(code(staff.post(transfers, move.formatted(today, bank, cash, "100")))).isEqualTo("DATE_LOCKED");
+        assertThat(code(owner.post(ownerMoney + "/" + capitalId + "/cancel", body("reason", "x")))).isEqualTo("DATE_LOCKED");
+        assertThat(code(owner.post(transfers + "/" + drawnId + "/cancel", body("reason", "x")))).isEqualTo("DATE_LOCKED");
+
+        // Another firm sees none of it
+        String otherMobile = newMobile();
+        Browser other = registered(otherMobile, "mandi@123");
+        other.post("/api/v1/firms", body("name", "Other Firm", "mobile", otherMobile));
+        assertThat(code(other.get(ownerMoney + "/" + capitalId))).isEqualTo("OWNER_MONEY_NOT_FOUND");
+        assertThat(code(other.get(transfers + "/" + drawnId))).isEqualTo("MONEY_TRANSFER_NOT_FOUND");
+        assertThat(code(other.get("/api/v1/money-accounts/" + cash + "/book"))).isEqualTo("MONEY_ACCOUNT_NOT_FOUND");
+    }
+
     /** A sale of {@code kg} at 2000 a quintal, confirmed (the firm's rules have no sale charges). */
     private String confirmedSale(Browser browser, String date, String mandi, String client, String crop, String godown,
                                  String kg, String netReceivable) throws Exception {

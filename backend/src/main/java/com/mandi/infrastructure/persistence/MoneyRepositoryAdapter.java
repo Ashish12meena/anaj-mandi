@@ -90,6 +90,16 @@ class MoneyRepositoryAdapter implements MoneyRepositoryPort {
     }
 
     @Override
+    public List<Expense> findExpensesById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.findExpensesById(firmId, ids);
+    }
+
+    @Override
+    public List<Expense> findExpensesPaidBy(long firmId, Collection<Long> paymentIds) {
+        return paymentIds.isEmpty() ? List.of() : queries.findExpensesPaidBy(firmId, paymentIds);
+    }
+
+    @Override
     public Optional<Expense> lockExpense(long firmId, UUID publicId) {
         return queries.lockExpense(firmId, publicId);
     }

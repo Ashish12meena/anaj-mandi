@@ -6,122 +6,256 @@ import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
+import { USE_BACKEND } from '@/app/config'
+import { useFirm } from '@/app/providers/FirmProvider'
+import { ApiError, newActionKey } from '@/services/api/client'
+import { errorText } from '@/services/api/errorText'
 import { formatRupees } from '@/utils/format'
-import { TODAY } from '@/mocks/data'
-import { accountsWithBalance } from '@/mocks/money'
 import { isAmount } from '@/features/payments/allocation'
 import { NegativeBalanceCheck } from '@/features/payments/NegativeBalanceCheck'
+import { businessToday } from '@/features/purchases/purchases'
+import { modeFor, PAYMENT_MODES, type PaymentMode } from '@/features/expenses/expenses'
+import { moneyAccountsApi, type MoneyAccount, type MoneyAccountType } from '../moneyAccounts'
+import { cashBankApi, transferMode } from '../cashBook'
 
-const active = () => accountsWithBalance.filter((a) => a.active)
-const balanceHelper = (t: (k: string) => string, id: string) => `${t('money.summary.balanceNow')}: ${formatRupees(accountsWithBalance.find((a) => a.id === id)!.balance)}`
+const balanceHelper = (t: (k: string) => string, account: MoneyAccount | undefined) =>
+  account ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined
 
-/** PRD 13.2: a firm can add cash and bank books; only a name is needed - no bank details. */
+/** The server's field messages, by field name, for a refused save. */
+const fieldErrors = (error: unknown): Record<string, string> =>
+  error instanceof ApiError ? Object.fromEntries(error.errors.map((e) => [e.field, e.message])) : {}
+
+function ModeField({ value, onChange }: { value: PaymentMode; onChange: (m: PaymentMode) => void }) {
+  const { t } = useTranslation()
+  return (
+    <Field label={t('money.fields.mode')} required>
+      <Select value={value} onChange={(e) => onChange(e.target.value as PaymentMode)}>
+        {PAYMENT_MODES.map((m) => <option key={m} value={m}>{t(`farmerDetail.modes.${m}`)}</option>)}
+      </Select>
+    </Field>
+  )
+}
+
+/**
+ * PRD 13.2: a firm can add cash and bank books (owner only); only a name is needed, no bank details.
+ * The money in it on the go-live date is entered in Settings → Opening Balances.
+ */
 export function AddAccountDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
-  const [v, setV] = useState({ name: '', type: 'bank', opening: '' })
+  const { firm } = useFirm()
+  const [v, setV] = useState<{ name: string; type: MoneyAccountType }>({ name: '', type: 'bank' })
   const [tried, setTried] = useState(false)
-  const close = () => { setV({ name: '', type: 'bank', opening: '' }); setTried(false); onClose() }
-  const openingError = v.opening && !/^\d+(\.\d{1,2})?$/.test(v.opening.trim()) ? t('money.amountInvalid') : undefined
+  const [saving, setSaving] = useState(false)
+  const [server, setServer] = useState<Record<string, string>>({})
+  const close = () => { setV({ name: '', type: 'bank' }); setTried(false); setServer({}); onClose() }
+
+  async function save() {
+    setTried(true)
+    if (!v.name.trim()) return
+    if (!USE_BACKEND) { toast(t('common.notSaved')); close(); return }
+    setSaving(true)
+    try {
+      const added = await moneyAccountsApi.add(firm.id, { name: v.name, type: v.type, bankName: '', accountNoLast4: '', ifsc: '' })
+      toast.success(t('cashBank.added', { name: added.name }))
+      close()
+    } catch (error) {
+      setServer(fieldErrors(error))
+      toast.error(errorText(t, error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && close()} title={t('cashBank.addTitle')}
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && close()} title={t('cashBank.addTitle')}
       footer={
         <>
-          <Button variant="secondary" onClick={close}>{t('common.cancel')}</Button>
-          <Button onClick={() => { setTried(true); if (!v.name.trim() || openingError) return; toast.success(t('cashBank.added', { name: v.name.trim() })); close() }}>{t('cashBank.save')}</Button>
+          <Button variant="secondary" onClick={close} disabled={saving}>{t('common.cancel')}</Button>
+          <Button onClick={() => void save()} disabled={saving}>{saving ? t('common.saving') : t('cashBank.save')}</Button>
         </>
       }>
       <div className="grid gap-4">
-        <Field label={t('cashBank.name')} required helper={t('cashBank.nameHelper')} error={tried && !v.name.trim() ? t('cashBank.nameRequired') : undefined}>
-          <Input value={v.name} onChange={(e) => setV((s) => ({ ...s, name: e.target.value }))} autoFocus />
+        <Field label={t('cashBank.name')} required helper={t('cashBank.nameHelper')}
+          error={tried && !v.name.trim() ? t('cashBank.nameRequired') : server.name}>
+          <Input value={v.name} maxLength={100} onChange={(e) => setV((s) => ({ ...s, name: e.target.value }))} autoFocus />
         </Field>
         <Field label={t('cashBank.type')} required>
-          <Select value={v.type} onChange={(e) => setV((s) => ({ ...s, type: e.target.value }))}>
+          <Select value={v.type} onChange={(e) => setV((s) => ({ ...s, type: e.target.value as MoneyAccountType }))}>
             <option value="cash">{t('cashBank.types.cash')}</option>
             <option value="bank">{t('cashBank.types.bank')}</option>
           </Select>
         </Field>
-        <Field label={t('cashBank.opening')} helper={t('cashBank.openingHelper')} error={tried ? openingError : undefined}>
-          <Input inputMode="decimal" unit="₹" value={v.opening} onChange={(e) => setV((s) => ({ ...s, opening: e.target.value }))} placeholder="0" />
-        </Field>
+        <p className="text-xs text-ink-secondary">{t('cashBank.openingElsewhere')}</p>
       </div>
     </Dialog>
   )
 }
 
-/** PRD 13.3: one account down, the other up by the same amount; total money unchanged. */
-export function TransferMoneyDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+type DialogProps = {
+  onClose: () => void
+  /** Active ones, with their balance. */
+  accounts: MoneyAccount[]
+  /** The account open on the page, offered first. */
+  defaultAccount?: string
+}
+
+/** PRD 13.3: one account down, the other up by the same amount; total money unchanged. Any member. */
+export function TransferMoneyDialog({ open, ...props }: DialogProps & { open: boolean }) {
+  return open ? <TransferForm {...props} /> : null
+}
+
+function TransferForm({ onClose, accounts, defaultAccount }: DialogProps) {
   const { t } = useTranslation()
-  const initial = { date: TODAY, from: 'a2', to: 'a1', amount: '', note: '' }
-  const [v, setV] = useState(initial)
+  const { firm } = useFirm()
+  const today = businessToday()
+  const [v, setV] = useState(() => {
+    const from = accounts.find((a) => a.id === defaultAccount) ?? accounts.find((a) => a.type === 'bank') ?? accounts[0]
+    const to = accounts.find((a) => a.id !== from?.id && a.type !== from?.type) ?? accounts.find((a) => a.id !== from?.id)
+    return { date: today, from: from?.id ?? '', to: to?.id ?? '', amount: '', mode: transferMode(from?.type, to?.type), reference: '', note: '' }
+  })
   const [tried, setTried] = useState(false)
   const [negativeOk, setNegativeOk] = useState(false)
-  const close = () => { setV(initial); setTried(false); setNegativeOk(false); onClose() }
-  const from = accountsWithBalance.find((a) => a.id === v.from)!
-  const after = isAmount(v.amount) ? from.balance.minus(new Decimal(v.amount)) : from.balance
+  const [saving, setSaving] = useState(false)
+  const [server, setServer] = useState<Record<string, string>>({})
+  const [key] = useState(newActionKey)
+  const from = accounts.find((a) => a.id === v.from)
+  const to = accounts.find((a) => a.id === v.to)
+  const after = from ? (isAmount(v.amount) ? from.balance.minus(new Decimal(v.amount)) : from.balance) : null
   const errors = {
-    to: v.from === v.to ? t('cashBank.sameAccount') : undefined,
-    amount: !v.amount ? t('money.required') : !isAmount(v.amount) ? t('money.amountInvalid') : undefined,
+    to: !v.to ? t('money.required') : v.from === v.to ? t('cashBank.sameAccount') : server.toAccountId,
+    amount: !v.amount ? t('money.required') : !isAmount(v.amount) ? t('money.amountInvalid') : server.amount,
+    date: !v.date ? t('money.required') : v.date > today ? t('money.dateFuture') : server.transferDate,
   }
-  const ok = !errors.to && !errors.amount && (!after.isNegative() || negativeOk)
-  const set = (k: keyof typeof initial) => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }))
+  const ok = Boolean(from && to && v.from !== v.to && isAmount(v.amount) && v.date && v.date <= today && (!after?.isNegative() || negativeOk))
+  const pick = (k: 'from' | 'to') => (e: { target: { value: string } }) => setV((s) => {
+    const next = { ...s, [k]: e.target.value }
+    return { ...next, mode: transferMode(accounts.find((a) => a.id === next.from)?.type, accounts.find((a) => a.id === next.to)?.type) }
+  })
+  const set = (k: 'date' | 'amount' | 'reference' | 'note') => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }))
+
+  async function save() {
+    setTried(true)
+    if (!ok) return
+    if (!USE_BACKEND) { toast(t('common.notSaved')); onClose(); return }
+    setSaving(true)
+    try {
+      const no = await cashBankApi.recordTransfer(firm.id, { date: v.date, fromId: v.from, toId: v.to, amount: v.amount,
+        mode: v.mode, reference: v.reference, note: v.note }, key)
+      toast.success(t('cashBank.transferSaved', { no }))
+      onClose()
+    } catch (error) {
+      setServer(fieldErrors(error))
+      toast.error(errorText(t, error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && close()} title={t('cashBank.transferTitle')} description={t('cashBank.transferHelper')}
+    <Dialog open onOpenChange={(o) => !o && !saving && onClose()} title={t('cashBank.transferTitle')} description={t('cashBank.transferHelper')}
       footer={
         <>
-          <Button variant="secondary" onClick={close}>{t('common.cancel')}</Button>
-          <Button onClick={() => { setTried(true); if (!ok) return; close(); toast(t('common.notSaved')) }}>{t('cashBank.save')}</Button>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
+          <Button onClick={() => void save()} disabled={saving || accounts.length < 2}>{saving ? t('common.saving') : t('cashBank.save')}</Button>
         </>
       }>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t('cashBank.fromAccount')} required helper={balanceHelper(t, v.from)}>
-          <Select value={v.from} onChange={set('from')}>{active().map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>
-        </Field>
-        <Field label={t('cashBank.toAccount')} required error={tried ? errors.to : undefined}>
-          <Select value={v.to} onChange={set('to')}>{active().map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>
-        </Field>
-        <Field label={t('money.fields.amount')} required error={tried ? errors.amount : undefined}>
-          <Input inputMode="decimal" unit="₹" value={v.amount} onChange={set('amount')} />
-        </Field>
-        <Field label={t('money.fields.date')} required><Input type="date" value={v.date} max={TODAY} onChange={set('date')} /></Field>
-        <Field label={t('cashBank.note')} className="sm:col-span-2"><Input value={v.note} onChange={set('note')} /></Field>
-        <NegativeBalanceCheck accountName={from.name} after={after} checked={negativeOk} onChange={setNegativeOk} className="sm:col-span-2" />
-      </div>
+      {accounts.length < 2 ? (
+        <p className="text-sm text-ink-secondary">{t('cashBank.needTwo')}</p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('cashBank.fromAccount')} required helper={balanceHelper(t, from)}>
+            <Select value={v.from} onChange={pick('from')}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>
+          </Field>
+          <Field label={t('cashBank.toAccount')} required helper={balanceHelper(t, to)} error={tried ? errors.to : undefined}>
+            <Select value={v.to} onChange={pick('to')}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>
+          </Field>
+          <Field label={t('money.fields.amount')} required error={tried ? errors.amount : undefined}>
+            <Input inputMode="decimal" unit="₹" value={v.amount} onChange={set('amount')} autoFocus />
+          </Field>
+          <Field label={t('money.fields.date')} required error={tried ? errors.date : undefined}>
+            <Input type="date" value={v.date} max={today} onChange={set('date')} />
+          </Field>
+          <ModeField value={v.mode} onChange={(mode) => setV((s) => ({ ...s, mode }))} />
+          <Field label={t('money.fields.reference')} error={server.reference}><Input value={v.reference} maxLength={100} onChange={set('reference')} /></Field>
+          <Field label={t('cashBank.note')} className="sm:col-span-2" error={server.notes}><Input value={v.note} maxLength={500} onChange={set('note')} /></Field>
+          {from && after && <NegativeBalanceCheck accountName={from.name} after={after} checked={negativeOk} onChange={setNegativeOk} className="sm:col-span-2" />}
+          <p className="text-xs text-ink-secondary sm:col-span-2">{t('money.recordOnly')}</p>
+        </div>
+      )}
     </Dialog>
   )
 }
 
-/** PRD 13.3: owner adds money to / withdraws money from the firm - kept apart from expenses. */
-export function OwnerMoneyDialog({ kind, onClose }: { kind: 'owner_add' | 'owner_withdraw' | null; onClose: () => void }) {
+/** PRD 13.3: owner adds money to / withdraws money from the firm - kept apart from expenses and profit. Owner only. */
+export function OwnerMoneyDialog({ kind, ...props }: DialogProps & { kind: 'owner_add' | 'owner_withdraw' | null }) {
+  return kind === null ? null : <OwnerMoneyForm key={kind} kind={kind} {...props} />
+}
+
+function OwnerMoneyForm({ kind, onClose, accounts, defaultAccount }: DialogProps & { kind: 'owner_add' | 'owner_withdraw' }) {
   const { t } = useTranslation()
-  const initial = { date: TODAY, accountId: 'a2', amount: '', note: '' }
-  const [v, setV] = useState(initial)
+  const { firm } = useFirm()
+  const today = businessToday()
+  const [v, setV] = useState(() => {
+    const account = accounts.find((a) => a.id === defaultAccount) ?? accounts[0]
+    return { date: today, accountId: account?.id ?? '', amount: '', mode: modeFor(account?.type), reference: '', note: '' }
+  })
   const [tried, setTried] = useState(false)
   const [negativeOk, setNegativeOk] = useState(false)
-  const close = () => { setV(initial); setTried(false); setNegativeOk(false); onClose() }
-  const account = accountsWithBalance.find((a) => a.id === v.accountId)!
+  const [saving, setSaving] = useState(false)
+  const [server, setServer] = useState<Record<string, string>>({})
+  const [key] = useState(newActionKey)
+  const account = accounts.find((a) => a.id === v.accountId)
   const amount = isAmount(v.amount) ? new Decimal(v.amount) : null
-  const after = amount ? (kind === 'owner_withdraw' ? account.balance.minus(amount) : account.balance.plus(amount)) : account.balance
-  const amountError = !v.amount ? t('money.required') : !amount ? t('money.amountInvalid') : undefined
-  const set = (k: keyof typeof initial) => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }))
+  const after = account ? (amount ? (kind === 'owner_withdraw' ? account.balance.minus(amount) : account.balance.plus(amount)) : account.balance) : null
+  const amountError = !v.amount ? t('money.required') : !amount ? t('money.amountInvalid') : server.amount
+  const dateError = !v.date ? t('money.required') : v.date > today ? t('money.dateFuture') : server.entryDate
+  const ok = Boolean(account && amount && v.date && v.date <= today && (!after?.isNegative() || negativeOk))
+  const set = (k: 'date' | 'amount' | 'reference' | 'note') => (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value }))
+
+  async function save() {
+    setTried(true)
+    if (!ok) return
+    if (!USE_BACKEND) { toast(t('common.notSaved')); onClose(); return }
+    setSaving(true)
+    try {
+      const no = await cashBankApi.recordOwnerMoney(firm.id, { kind, date: v.date, accountId: v.accountId, amount: v.amount,
+        mode: v.mode, reference: v.reference, note: v.note }, key)
+      toast.success(t(kind === 'owner_add' ? 'cashBank.ownerAddSaved' : 'cashBank.ownerWithdrawSaved', { no }))
+      onClose()
+    } catch (error) {
+      setServer(fieldErrors(error))
+      toast.error(errorText(t, error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
-    <Dialog open={kind !== null} onOpenChange={(o) => !o && close()}
+    <Dialog open onOpenChange={(o) => !o && !saving && onClose()}
       title={t(kind === 'owner_withdraw' ? 'cashBank.ownerWithdrawTitle' : 'cashBank.ownerAddTitle')} description={t('cashBank.ownerHelper')}
       footer={
         <>
-          <Button variant="secondary" onClick={close}>{t('common.cancel')}</Button>
-          <Button onClick={() => { setTried(true); if (amountError || (after.isNegative() && !negativeOk)) return; close(); toast(t('common.notSaved')) }}>{t('cashBank.save')}</Button>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
+          <Button onClick={() => void save()} disabled={saving}>{saving ? t('common.saving') : t('cashBank.save')}</Button>
         </>
       }>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t('money.fields.account')} required helper={balanceHelper(t, v.accountId)}>
-          <Select value={v.accountId} onChange={set('accountId')}>{active().map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select>
+        <Field label={t('money.fields.account')} required helper={balanceHelper(t, account)}>
+          <Select value={v.accountId} onChange={(e) => { const id = e.target.value; setV((s) => ({ ...s, accountId: id, mode: modeFor(accounts.find((a) => a.id === id)?.type) })) }}>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </Select>
         </Field>
         <Field label={t('money.fields.amount')} required error={tried ? amountError : undefined}>
-          <Input inputMode="decimal" unit="₹" value={v.amount} onChange={set('amount')} />
+          <Input inputMode="decimal" unit="₹" value={v.amount} onChange={set('amount')} autoFocus />
         </Field>
-        <Field label={t('money.fields.date')} required><Input type="date" value={v.date} max={TODAY} onChange={set('date')} /></Field>
-        <Field label={t('cashBank.note')}><Input value={v.note} onChange={set('note')} /></Field>
-        <NegativeBalanceCheck accountName={account.name} after={after} checked={negativeOk} onChange={setNegativeOk} className="sm:col-span-2" />
+        <Field label={t('money.fields.date')} required error={tried ? dateError : undefined}>
+          <Input type="date" value={v.date} max={today} onChange={set('date')} />
+        </Field>
+        <ModeField value={v.mode} onChange={(mode) => setV((s) => ({ ...s, mode }))} />
+        <Field label={t('money.fields.reference')} error={server.reference}><Input value={v.reference} maxLength={100} onChange={set('reference')} /></Field>
+        <Field label={t('cashBank.note')} error={server.notes}><Input value={v.note} maxLength={500} onChange={set('note')} /></Field>
+        {account && after && <NegativeBalanceCheck accountName={account.name} after={after} checked={negativeOk} onChange={setNegativeOk} className="sm:col-span-2" />}
+        <p className="text-xs text-ink-secondary sm:col-span-2">{t('money.recordOnly')}</p>
       </div>
     </Dialog>
   )

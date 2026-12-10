@@ -1379,7 +1379,8 @@
       "owner_add": "Owner added money",
       "owner_withdraw": "Owner withdrew money",
       "transfer_in": "Transfer in",
-      "transfer_out": "Transfer out"
+      "transfer_out": "Transfer out",
+      "other": "Other entry"
     },
     "closing": "Closing balance",
     "periodOpening": "Balance brought forward",
@@ -1389,10 +1390,8 @@
     "name": "Book name",
     "nameHelper": "The name you use for this book, e.g. “SBI Current”. Record only: nothing is linked to the bank, no bank login or details needed.",
     "type": "Type",
-    "opening": "Opening balance",
-    "openingHelper": "Money in this book on the go-live date.",
     "nameRequired": "Enter a name.",
-    "added": "{{name}} added. Design preview: not stored.",
+    "added": "{{name}} added.",
     "transferTitle": "Transfer between books",
     "transferHelper": "For example, cash drawn from the bank. Total money does not change.",
     "fromAccount": "From",
@@ -1402,7 +1401,20 @@
     "ownerWithdrawTitle": "Owner withdraws money from the firm",
     "ownerHelper": "Owner only. Kept apart from business expenses.",
     "note": "Note",
-    "save": "Save"
+    "save": "Save",
+    "reversal": "Cancellation",
+    "cancelledBadge": "Cancelled",
+    "cancelAction": "Cancel entry",
+    "cancelled": "{{no}} cancelled.",
+    "cancelOwnerTitle": "Cancel owner entry {{no}}?",
+    "cancelOwnerBody": "{{amount}} goes back the other way in this book, on the entry's own date. The entry stays in the book, marked cancelled.",
+    "cancelTransferTitle": "Cancel transfer {{no}}?",
+    "cancelTransferBody": "{{amount}} goes back to where it came from, in both books, on the transfer's own date. The transfer stays in the books, marked cancelled.",
+    "transferSaved": "Transfer {{no}} saved.",
+    "ownerAddSaved": "Owner money {{no}} saved.",
+    "ownerWithdrawSaved": "Withdrawal {{no}} saved.",
+    "needTwo": "You need two active books to move money between them. Add a book first.",
+    "openingElsewhere": "Money already in this book on the go-live date is entered in Settings → Opening Balances."
   },
   "reports": {
     "title": "Reports",
@@ -2856,7 +2868,11 @@
     "EXPENSE_CANCELLED": "This expense is cancelled.",
     "EXPENSE_ALREADY_PAID": "This expense is already paid.",
     "EXPENSE_FROM_BILL": "This expense came from a charge on a purchase or sale. Cancel the purchase or sale instead.",
-    "EXPENSE_ALREADY_ON_BILL": "This purchase or sale already carries this cost as a charge paid by the firm. It was recorded with the bill: do not enter it again."
+    "EXPENSE_ALREADY_ON_BILL": "This purchase or sale already carries this cost as a charge paid by the firm. It was recorded with the bill: do not enter it again.",
+    "OWNER_MONEY_NOT_FOUND": "Owner money entry not found. It may belong to another firm.",
+    "OWNER_MONEY_CANCELLED": "This owner money entry is already cancelled.",
+    "MONEY_TRANSFER_NOT_FOUND": "Transfer not found. It may belong to another firm.",
+    "MONEY_TRANSFER_CANCELLED": "This transfer is already cancelled."
   },
   "parties": {
     "form": {

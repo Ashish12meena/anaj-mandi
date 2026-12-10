@@ -383,6 +383,26 @@ date. Purchase and sale cancellation lock their charge expenses (after the bill'
 stay when it is cancelled: the money was still spent. Lock order: the expense row, then the sequences
 (`PAY` before `EXP`, as a bill's charges take them).
 
+**Owner money, transfers and the cash/bank book** (10 Dec 2026, PRD 13.3, 17.1-17.3, 20.3). Both are rows in
+`payments` (journal source `PAYMENT`) with no party and no allocations. `OwnerMoneyService` and
+`MoneyTransferService` record, cancel and read them; `MoneyMovementViews` builds their results;
+`MoneyAccountBookService` reads a book.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v1/owner-money` `{kind, entryDate, amount, moneyAccountId, mode, reference, notes}` | Owner only. `kind` is `OWNER_CAPITAL_IN` (numbered `RCT`) or `OWNER_WITHDRAWAL` (numbered `PAY`); date not after today and not locked; an active account |
+| `POST /api/v1/owner-money/{id}/cancel` `{reason}`, `GET /{id}` | Owner only, reason required, not locked, once (`OWNER_MONEY_CANCELLED`). Reverses the entry on its own date |
+| `POST /api/v1/money-transfers` `{transferDate, fromAccountId, toAccountId, amount, mode, reference, notes}` | Any member. Two different active accounts; numbered `PAY` (the generated `doc_series` of `account_transfer`) |
+| `POST /api/v1/money-transfers/{id}/cancel` `{reason}`, `GET /{id}` | Owner only, reason required, not locked, once (`MONEY_TRANSFER_CANCELLED`) |
+| `GET /api/v1/money-accounts/{id}/book?from&to` | Any member. The balance before `from`, every journal line on the account's ledger account in the period, oldest first, each with its running balance, kind (source and payment kind), voucher, detail (party, the other account of a transfer, the expense's payee or the note), the record's id and status; a cancellation is its own line with `reversal: true`; then the closing balance and the account with today's balance |
+
+Posting: money added is Dr the account / Cr Owner capital; withdrawn, Dr Owner drawings / Cr the
+account; a transfer Dr the "to" account / Cr the "from" account. None touches profit. An account may go
+below zero: the screen warns and asks first (PRD 13.4), the server allows it. The book is read from the
+journal, not from `payments`, so it agrees with the balances by construction and shows everything that
+moved money: opening balances, payments, receipts, expenses paid with the entry (source `EXPENSE`) or
+later, owner money and transfers. Record and cancel take `X-Idempotency-Key`.
+
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
 of this firm, and are they the owner"; every firm-scoped use case calls it first.
 
