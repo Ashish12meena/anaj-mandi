@@ -3438,4 +3438,73 @@ class SignInAndFirmSetupIT {
         Integer n = jdbc.queryForObject(sql, Integer.class, args);
         return n == null ? 0 : n;
     }
+
+    // ------------------------------------------------------------------ audit log
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ownerReadsTheFirmsAuditLogWithNamesNotIds() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Audit Firm", "mobile", ownerMobile)), ".id");
+        String godown = data(owner.post("/api/v1/godowns", body("name", "Back godown")), ".id");
+        assertThat(putJson(owner, "/api/v1/godowns/" + godown, body("name", "Highway godown")).getStatus()).isEqualTo(200);
+        String farmer = data(owner.post("/api/v1/farmers", body("name", "Gurpreet Singh")), ".id");
+
+        MockHttpServletResponse log = owner.get("/api/v1/audit-log");
+        assertThat(log.getStatus()).isEqualTo(200);
+        // Newest first: the farmer, the rename, the new godown, then the firm being created
+        assertThat((List<String>) data(log, ".items[*].entity")).containsSubsequence("party", "godown", "godown", "firm");
+        assertThat((String) data(log, ".items[0].type")).isEqualTo("PARTY");
+        assertThat((String) data(log, ".items[0].action")).isEqualTo("CREATE");
+        assertThat((String) data(log, ".items[0].ref")).isEqualTo("Gurpreet Singh");
+        assertThat((String) data(log, ".items[0].user")).isEqualTo("Ramesh Kumar");
+        assertThat((String) data(log, ".items[0].link.page")).isEqualTo("farmer");
+        assertThat((String) data(log, ".items[0].link.id")).isEqualTo(farmer);
+
+        Map<String, Object> rename = JsonPath.<List<Map<String, Object>>>read(log.getContentAsString(),
+                "$.data.items[?(@.entity == 'godown' && @.action == 'UPDATE')]").getFirst();
+        assertThat(rename.get("ref")).isEqualTo("Highway godown");
+        assertThat(rename.get("type")).isEqualTo("SETTINGS");
+        assertThat((Map<String, Object>) rename.get("link")).containsEntry("page", "godowns");
+        assertThat((List<Map<String, Object>>) rename.get("changes"))
+                .contains(Map.of("field", "name", "before", "Back godown", "after", "Highway godown"));
+        // No internal id leaves the backend
+        assertThat((List<String>) data(log, ".items[*].changes[*].field")).noneMatch(f -> f.endsWith("Id") || f.equals("id"));
+
+        // Filters: record type + action, the person, dates (business dates, India time)
+        MockHttpServletResponse updates = owner.get("/api/v1/audit-log?type=SETTINGS&action=UPDATE");
+        assertThat((List<String>) data(updates, ".items[*].action")).isNotEmpty().allMatch("UPDATE"::equals);
+        assertThat((List<String>) data(updates, ".items[*].type")).allMatch("SETTINGS"::equals);
+        int total = data(log, ".total");
+        String me = data(log, ".members[0].id");
+        assertThat((Integer) data(owner.get("/api/v1/audit-log?memberId=" + me), ".total")).isEqualTo(total);
+        assertThat((Integer) data(owner.get("/api/v1/audit-log?memberId=" + UUID.randomUUID()), ".total")).isZero();
+        java.time.LocalDate today = java.time.LocalDate.now(ZoneId.of("Asia/Kolkata"));
+        assertThat((Integer) data(owner.get("/api/v1/audit-log?from=" + today.plusDays(2)), ".total")).isZero();
+        assertThat((Integer) data(owner.get("/api/v1/audit-log?to=" + today.minusDays(2)), ".total")).isZero();
+        assertThat((Integer) data(owner.get("/api/v1/audit-log?from=" + today.minusDays(1) + "&to=" + today.plusDays(1)), ".total"))
+                .isEqualTo(total);
+        // Paging keeps the order and the total
+        MockHttpServletResponse second = owner.get("/api/v1/audit-log?page=2&size=1");
+        assertThat((Integer) data(second, ".total")).isEqualTo(total);
+        assertThat((String) data(second, ".items[0].entity")).isEqualTo(data(log, ".items[1].entity"));
+
+        // Staff can't read it; another firm sees only its own
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        jdbc.update("""
+                INSERT INTO firm_memberships (firm_id, user_id, role, status)
+                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
+        MockHttpServletResponse refused = staff.get("/api/v1/audit-log");
+        assertThat(refused.getStatus()).isEqualTo(403);
+        assertThat(code(refused)).isEqualTo("OWNER_ONLY");
+
+        String otherMobile = newMobile();
+        Browser other = registered(otherMobile, "mandi@123");
+        other.post("/api/v1/firms", body("name", "Other Firm", "mobile", otherMobile));
+        MockHttpServletResponse theirs = other.get("/api/v1/audit-log");
+        assertThat((List<String>) data(theirs, ".items[*].ref")).doesNotContain("Gurpreet Singh", "Highway godown");
+    }
 }

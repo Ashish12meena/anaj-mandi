@@ -373,6 +373,18 @@ version (nothing to publish is refused) and firms using the mandi see
 "Updated standard charges available", showing only what changed. Every edit
 and publish is in the platform audit log.
 
+**Built (11 Dec 2026):** the audit log, connected to Settings → Audit Log
+(owner only, read-only). The firm's entries are listed newest first,
+filtered by date (India time), person, record type and action, 25 to a page.
+Each entry names its record as it is now (bill or voucher number, farmer,
+client, godown, charge, mandi) and opens it: the purchase, sale, farmer or
+client by id, a register searched for the voucher number, or the settings
+screen. The details show the stored old and new values; internal ids in them
+are replaced by names (crop, godown, account, farmer...) and any other id is
+left out, so none reaches the browser. A deleted draft shows as "Draft".
+Platform-level entries (admin changes, login blocks, a user's own account
+changes) are not part of any firm's log.
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
@@ -383,6 +395,7 @@ Then owner money, transfers and the cash/bank book ✓ (10 Dec 2026).
 Then additional farmer deduction with owner approval ✓ (10 Dec 2026).
 Then reports, financial overview and dashboard ✓ (10 Dec 2026).
 Then My account and admin standard settings with publishing ✓ (10 Dec 2026).
+Then the audit log ✓ (11 Dec 2026).
 
 **Next for this area**
 
