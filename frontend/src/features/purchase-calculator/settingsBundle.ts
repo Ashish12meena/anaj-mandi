@@ -112,10 +112,12 @@ export function useSettingsBundle(firmId: string | undefined) {
     refetchOnReconnect: true,
     retry: false,
   })
-  if (!USE_BACKEND) return { bundle: demoBundle, downloading: false, failed: false }
+  if (!USE_BACKEND) return { bundle: demoBundle, downloading: false, failed: false, error: null, retry: () => {} }
   return {
     bundle: query.data ?? storedBundle(firmId),
     downloading: query.isFetching,
     failed: query.isError,
+    error: query.error,
+    retry: () => void query.refetch(),
   }
 }

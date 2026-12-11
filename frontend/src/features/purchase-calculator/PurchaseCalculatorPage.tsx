@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Calculator, CloudOff, Info, RotateCcw, Wifi } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Link } from 'react-router'
+import { Calculator, CloudOff, Info, Loader2, RotateCcw, Wifi } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { errorText } from '@/services/api/errorText'
 import { Input, Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
@@ -32,9 +34,9 @@ const NO_RULES: PurchaseSettings = { bagWeightDefault: null, weightDeductions: [
  * (settingsBundle.ts), which are downloaded again whenever the app is online.
  */
 export function PurchaseCalculatorPage() {
-  const { firm } = useFirm()
-  const { bundle } = useSettingsBundle(firm.id)
-  return <CalculatorScreen bundle={bundle} />
+  const { firm, role } = useFirm()
+  const { bundle, downloading, failed, error, retry } = useSettingsBundle(firm.id)
+  return <CalculatorScreen bundle={bundle} download={{ downloading, failed, error, retry, isOwner: role === 'owner' }} />
 }
 
 /**
@@ -45,17 +47,54 @@ export function OfflineCalculatorPage() {
   return <CalculatorScreen bundle={storedBundle()} />
 }
 
-function CalculatorScreen({ bundle }: { bundle: SettingsBundle | undefined }) {
+type Download = { downloading: boolean; failed: boolean; error: unknown; retry: () => void; isOwner: boolean }
+
+function CalculatorScreen({ bundle, download }: { bundle: SettingsBundle | undefined; download?: Download }) {
   const { t } = useTranslation()
-  if (!bundle || bundle.mandis.length === 0 || bundle.crops.length === 0) {
+  if (bundle && bundle.mandis.length > 0 && bundle.crops.length > 0) {
+    return <CalculatorForm key={bundle.firmId} bundle={bundle} />
+  }
+  return (
+    <div className="space-y-6">
+      <PageHeader title={t('calculator.title')} description={t('calculator.description')} />
+      <Panel><NotReady bundle={bundle} download={download} /></Panel>
+    </div>
+  )
+}
+
+/**
+ * Why the calculator cannot open yet, and what to do: settings still downloading, the download
+ * failed, never downloaded to this device, or downloaded but the firm has no active mandi or crop.
+ */
+function NotReady({ bundle, download }: { bundle: SettingsBundle | undefined; download?: Download }) {
+  const { t } = useTranslation()
+  if (bundle) {
+    const noMandis = bundle.mandis.length === 0
+    const noCrops = bundle.crops.length === 0
+    const message = t(noMandis && noCrops ? 'calculator.noMandisNoCrops' : noMandis ? 'calculator.noMandis' : 'calculator.noCrops')
+    const action = download?.isOwner
+      ? <Link to={noMandis ? '/settings/mandis' : '/settings/crops'} className={buttonVariants({ variant: 'secondary' })}>
+          {t(noMandis ? 'calculator.openMandis' : 'calculator.openCrops')}
+        </Link>
+      : download && <p className="text-sm text-ink-secondary">{t('calculator.askOwner')}</p>
+    return <EmptyState icon={Calculator} message={message} action={action} />
+  }
+  if (download?.downloading) {
     return (
-      <div className="space-y-6">
-        <PageHeader title={t('calculator.title')} description={t('calculator.description')} />
-        <Panel><EmptyState icon={Calculator} message={t('calculator.noSettings')} /></Panel>
+      <div className="flex flex-col items-center gap-3 px-6 py-12" role="status">
+        <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
+        <p className="text-sm text-ink-secondary">{t('calculator.downloading')}</p>
       </div>
     )
   }
-  return <CalculatorForm key={bundle.firmId} bundle={bundle} />
+  if (download?.failed) {
+    return (
+      <EmptyState icon={CloudOff}
+        message={<span role="alert">{t('calculator.downloadFailed', { reason: errorText(t, download.error) })}</span>}
+        action={<Button variant="secondary" onClick={download.retry}><RotateCcw aria-hidden="true" />{t('calculator.retry')}</Button>} />
+    )
+  }
+  return <EmptyState icon={Calculator} message={t('calculator.noSettings')} />
 }
 
 function CalculatorForm({ bundle }: { bundle: SettingsBundle }) {
