@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Wheat } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { BrandMark } from '@/components/ui/brand-mark'
 import { Badge } from '@/components/ui/badge'
 import { LanguageMenu } from '@/components/navigation/LanguageMenu'
 import { AppLayout } from '@/app/layouts/AppLayout'
@@ -20,9 +21,7 @@ export function AuthLayout() {
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 lg:px-6">
         {/* Back to the home page (the landing page for visitors). */}
         <Link to="/" className="flex min-w-0 items-center gap-3 rounded-md">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-white">
-            <Wheat className="size-5" aria-hidden="true" />
-          </span>
+          <BrandMark />
           <span className="min-w-0">
             <span className="block text-base font-semibold leading-tight text-ink">{t('app.name')}</span>
             <span className="hidden text-xs text-ink-secondary sm:block">{t('app.product')}</span>
@@ -116,9 +115,7 @@ function OfflineCalculator() {
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 lg:px-6">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-white">
-          <Wheat className="size-5" aria-hidden="true" />
-        </span>
+        <BrandMark />
         <span className="text-base font-semibold text-ink">{t('app.name')}</span>
         <div className="ml-auto flex items-center gap-2">
           <Link to="/login" className="text-sm font-medium text-primary hover:underline">{t('calculator.backToLogin')}</Link>

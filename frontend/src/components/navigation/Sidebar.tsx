@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { PanelLeftClose, PanelLeftOpen, Wheat } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { BrandMark } from '@/components/ui/brand-mark'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/utils/cn'
 import { currentUser } from '@/mocks/data'
@@ -23,9 +24,7 @@ export function Sidebar({ collapsed = false, onToggle, inDrawer = false, onNavig
   return (
     <nav aria-label="Main" className={cn('flex h-full flex-col bg-surface', !inDrawer && 'border-r border-line')}>
       <div className={cn('flex h-16 shrink-0 items-center gap-2 border-b border-line', narrow ? 'justify-center px-2' : 'px-5')}>
-        <span className="flex size-8 items-center justify-center rounded-md bg-primary text-white">
-          <Wheat className="size-5" aria-hidden="true" />
-        </span>
+        <BrandMark />
         {!narrow && <span className="text-base font-semibold text-ink">{t('app.name')}</span>}
       </div>
 

@@ -1,6 +1,7 @@
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Loader2, LogOut, MapPinned, ShieldCheck, Sprout, Wheat } from 'lucide-react'
+import { Loader2, LogOut, MapPinned, ShieldCheck, Sprout } from 'lucide-react'
+import { BrandMark } from '@/components/ui/brand-mark'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -33,9 +34,7 @@ export function AdminLayout() {
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <div className="flex h-16 items-center gap-3 px-4 lg:px-6">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-white">
-            <Wheat className="size-5" aria-hidden="true" />
-          </span>
+          <BrandMark />
           <span className="min-w-0">
             <span className="block text-base font-semibold leading-tight text-ink">{t('app.name')}</span>
             <span className="flex items-center gap-1 text-xs font-medium text-primary"><ShieldCheck className="size-3" aria-hidden="true" />{t('admin.area')}</span>

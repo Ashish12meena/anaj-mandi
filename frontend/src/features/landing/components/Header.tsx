@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Menu, Wheat, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
+import { BrandMark } from '@/components/ui/brand-mark'
 import { buttonVariants } from '@/components/ui/button'
 import { LanguageMenu } from '@/components/navigation/LanguageMenu'
 import { cn } from '@/utils/cn'
@@ -19,9 +20,7 @@ export function Brand({ className }: { className?: string }) {
   const { t } = useTranslation()
   return (
     <Link to="/" className={cn('flex items-center gap-2.5 rounded-md', className)} aria-label={t('landing.nav.home')}>
-      <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-white">
-        <Wheat className="size-5" aria-hidden="true" />
-      </span>
+      <BrandMark className="size-9" />
       <span className="text-lg font-semibold text-ink">{t('app.name')}</span>
     </Link>
   )
