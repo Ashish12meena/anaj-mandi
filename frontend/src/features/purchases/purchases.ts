@@ -242,6 +242,7 @@ function fromWire(w: PurchaseWire): PurchaseRecord {
   const preview: PurchasePreview = {
     missing: [],
     bagWeight: w.bagWeightKg && w.bagWeightSource ? { value: new Decimal(w.bagWeightKg), source: lower(w.bagWeightSource) } : null,
+    bagCount: w.bagCount === null ? null : new Decimal(w.bagCount),
     extraWeight: dec(w.extraWeightKg),
     partBagCounted: w.partBagCounted,
     chargeBagCount: dec(w.chargeBagCount),
@@ -266,7 +267,7 @@ function fromWire(w: PurchaseWire): PurchaseRecord {
     paymentStatus: lower(w.paymentStatus), mandi: ref(w.mandi), crop: ref(w.crop),
     farmer: w.farmer ? { id: w.farmer.id, name: w.farmer.name, village: blank(w.farmer.villageCity), mobile: blank(w.farmer.mobile) } : null,
     godown: w.godown, weightMode: lower(w.weightMode), bagCount: w.bagCount === null ? '' : String(w.bagCount),
-    bagWeightKg: typedBagWeight ? blank(w.bagWeightKg) : '', extraWeightKg: blank(w.extraWeightKg),
+    bagWeightKg: typedBagWeight ? blank(w.bagWeightKg) : '', extraWeightKg: w.weightMode === 'BAGS' ? blank(w.extraWeightKg) : '',
     actualWeightKg: blank(w.actualWeightKg), rate: blank(w.rate), rateUnit: w.rateUnit === 'PER_KG' ? 'per_kg' : 'per_quintal',
     vehicleCount: String(w.vehicleCount),
     details: { variety: blank(w.variety), moisture: blank(w.moisturePercent), quality: blank(w.qualityNote), lotRef: blank(w.lotRef),

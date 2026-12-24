@@ -216,6 +216,12 @@ class PurchaseCalculations {
             p.setBagWeightKg(scale(bw.value(), 3));
             p.setBagWeightSource(bw.source());
         }
+        // Bags worked out from an actual weight: a draft keeps them empty (they follow the weight),
+        // a confirmed purchase writes down the full bags.
+        Integer typedBags = p.getBagCount();
+        if (confirming && typedBags == null && calc.bagCount() != null) {
+            p.setBagCount(calc.bagCount().intValueExact());
+        }
 
         PurchaseCalculation.Rounded gross = calc.grossWeight();
         p.setGrossWeightKgUnrounded(gross == null ? null : scale(gross.unrounded(), 6));
@@ -242,7 +248,7 @@ class PurchaseCalculations {
                 p.addChargeLine(chargeLine(p.getFirmId(), l, rules, order++, actor));
             }
         }
-        p.setCalcSnapshot(snapshot(p, used, calc, choices));
+        p.setCalcSnapshot(snapshot(p, typedBags, used, calc, choices));
         p.setUpdatedBy(actor);
     }
 
@@ -288,10 +294,10 @@ class PurchaseCalculations {
         return line;
     }
 
-    private String snapshot(Purchase p, PurchaseSettings used, PurchaseCalculation calc, Choices choices) {
+    private String snapshot(Purchase p, Integer typedBags, PurchaseSettings used, PurchaseCalculation calc, Choices choices) {
         Map<String, Object> inputs = new LinkedHashMap<>();
         inputs.put("weightMode", p.getWeightInputMode());
-        inputs.put("bagCount", p.getBagCount());
+        inputs.put("bagCount", typedBags);
         inputs.put("bagWeightKg", p.getBagWeightSource() == BagWeightSource.TRANSACTION
                 || p.getBagWeightSource() == BagWeightSource.MANUAL ? p.getBagWeightKg() : null);
         inputs.put("extraWeightKg", p.getExtraWeightKg());
@@ -310,14 +316,37 @@ class PurchaseCalculations {
         return json.writeValueAsString(snap);
     }
 
+    /** The part-filled bag of an actual weight: {@code extra_weight_kg} is for bags mode only. */
+    record PartBag(BigDecimal extraWeightKg, boolean counted, BigDecimal chargeBagCount) {
+        static final PartBag NONE = new PartBag(null, false, null);
+    }
+
+    /** The part-filled bag as the saved calculation worked it out. */
+    PartBag partBag(Purchase p) {
+        JsonNode result = p.getCalcSnapshot() == null ? null : snapshotNode(p).get("result");
+        if (result == null || result.isNull()) {
+            return PartBag.NONE;
+        }
+        JsonNode counted = result.get("partBagCounted");
+        return new PartBag(decimal(result.get("extraWeight")), counted != null && counted.asBoolean(),
+                decimal(result.get("chargeBagCount")));
+    }
+
+    private static BigDecimal decimal(JsonNode n) {
+        return n == null || n.isNull() ? null : n.decimalValue();
+    }
+
+    /** Decimals as written (299.60 stays 299.60), never through a double. */
+    private JsonNode snapshotNode(Purchase p) {
+        return json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).readTree(p.getCalcSnapshot());
+    }
+
     /** The user's charge choices saved with the purchase; none when it has no snapshot. */
     Choices choices(Purchase p) {
         if (p.getCalcSnapshot() == null) {
             return NO_CHOICES;
         }
-        // Decimals as written (299.60 stays 299.60), never through a double.
-        JsonNode node = json.reader().with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                .readTree(p.getCalcSnapshot()).get("choices");
+        JsonNode node = snapshotNode(p).get("choices");
         return node == null || node.isNull() ? NO_CHOICES : json.treeToValue(node, Choices.class);
     }
 }

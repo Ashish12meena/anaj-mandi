@@ -26,6 +26,7 @@ import { useCrops } from '@/features/settings/crops'
 import { useGodowns } from '@/features/stock/godowns'
 import { useMoneyAccounts } from '@/features/cash-bank/moneyAccounts'
 import { previewPurchase, type ChargeLineResult, type PurchaseSettings } from './calculation/purchaseCalculation'
+import { actualWeightInKg, type WeightUnit } from './calculation/actualWeight'
 import { useChargeLines } from './calculation/useChargeLines'
 import { CalculationPanel } from './components/CalculationPanel'
 import { partBagHelperText } from './components/chargeText'
@@ -36,6 +37,16 @@ import { businessToday, purchasesApi, usePurchase, usePurchaseSettings, type Pur
 
 const DECIMAL = /^\d+(\.\d+)?$/
 const NO_RULES: PurchaseSettings = { bagWeightDefault: null, weightDeductions: [], amountWeightBasis: 'net_weight', charges: [], rounding: {} }
+
+/** The crop of the last purchase saved in this browser, per firm. */
+const lastCropKey = (firmId: string) => `mandi.lastPurchaseCrop.${firmId}`
+function readLastCrop(firmId: string): string | null {
+  try { return localStorage.getItem(lastCropKey(firmId)) } catch { return null }
+}
+function rememberCrop(firmId: string, cropId: string) {
+  if (!cropId) return
+  try { localStorage.setItem(lastCropKey(firmId), cropId) } catch { /* private mode */ }
+}
 
 /**
  * New purchase, or a saved draft opened again (/purchases/:id/edit). Guideline 8.3 + 7: details ->
@@ -95,6 +106,11 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
   useEffect(() => { if (!getValues('mandiId') && defaultMandi) setValue('mandiId', defaultMandi) }, [defaultMandi, getValues, setValue])
   useEffect(() => { if (!getValues('godownId') && defaultGodown) setValue('godownId', defaultGodown) }, [defaultGodown, getValues, setValue])
 
+  // A new purchase starts with the crop of the last one saved here, or the firm's only crop.
+  const lastCrop = readLastCrop(firm.id)
+  const defaultCrop = draft ? undefined : cropList.find((c) => c.id === lastCrop)?.id ?? (cropList.length === 1 ? cropList[0].id : undefined)
+  useEffect(() => { if (!getValues('cropId') && defaultCrop) setValue('cropId', defaultCrop) }, [defaultCrop, getValues, setValue])
+
   const rules = usePurchaseSettings(firm.id, v.mandiId, v.cropId, v.date)
   const categories = (useMandiRules(firm.id, v.mandiId || undefined).data?.expenseCategories ?? [])
     .filter((c) => c.isActive).map((c) => ({ id: c.id, systemKey: c.systemKey, name: c.name_en }))
@@ -112,10 +128,19 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
   const [confirmKey] = useState(newActionKey)
   const [busy, setBusy] = useState(false)
 
+  // The actual weight may be typed in quintals. A bag weight typed in bags mode does not apply to it.
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>('kg')
+  const defaultBagKg = charges.settings.bagWeightDefault?.value
+  const actualWeightKg = actualWeightInKg(v.actualWeightKg, weightUnit)
+  const bagWeightKg = v.weightMode === 'bags' ? v.bagWeightKg : ''
+
   const preview = useMemo(() => previewPurchase({
-    weightMode: v.weightMode, bagCount: v.bagCount, bagWeightKg: v.bagWeightKg, extraWeightKg: v.extraWeightKg, actualWeightKg: v.actualWeightKg,
+    weightMode: v.weightMode, bagCount: v.bagCount, bagWeightKg, extraWeightKg: v.extraWeightKg, actualWeightKg,
     rate: v.rate, rateUnit: v.rateUnit, vehicleCount: v.vehicleCount, addedRuleIds: charges.addedRuleIds, lines: charges.lines,
-  }, charges.settings), [v.weightMode, v.bagCount, v.bagWeightKg, v.extraWeightKg, v.actualWeightKg, v.rate, v.rateUnit, v.vehicleCount, charges.addedRuleIds, charges.lines, charges.settings])
+  }, charges.settings), [v.weightMode, v.bagCount, bagWeightKg, v.extraWeightKg, actualWeightKg, v.rate, v.rateUnit, v.vehicleCount, charges.addedRuleIds, charges.lines, charges.settings])
+
+  /** Actual weight with no bags typed: the full bags the calculation uses. */
+  const workedOutBags = v.weightMode === 'actual' && !v.bagCount.trim() ? preview.bagCount?.toFixed() : undefined
 
   const dirty = isDirty || charges.changed
   const { leave, dialog: unsavedDialog } = useUnsavedGuard(dirty)
@@ -152,8 +177,9 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
 
   /** Save the draft (create or change); keeps its id so a retry changes the same draft. */
   const saveDraft = async () => {
-    const saved = await purchasesApi.save(firm.id, draftId, getValues(), choices(), createKey)
+    const saved = await purchasesApi.save(firm.id, draftId, { ...getValues(), bagWeightKg, actualWeightKg }, choices(), createKey)
     setDraftId(saved.id)
+    rememberCrop(firm.id, getValues('cropId'))
     return saved
   }
 
@@ -253,18 +279,29 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
                 </div>
               </fieldset>
 
-              <div className={cn('grid gap-4', v.weightMode === 'bags' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3')}>
-                <Field label={t('newPurchase.fields.bagCount')} required={v.weightMode === 'bags'} error={show('bagCount')}>
-                  <Input inputMode="numeric" unit={t('common.bags')} {...register('bagCount')} />
+              <div className={cn('grid gap-4', v.weightMode === 'bags' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2')}>
+                {v.weightMode === 'actual' && (
+                  <>
+                    <Field label={t('newPurchase.fields.actualWeight')} required error={show('actualWeightKg')}
+                      helper={weightUnit === 'quintal' && preview.grossWeight ? t('newPurchase.fields.actualWeightInKg', { weight: formatKg(actualWeightKg, t('common.kg')) }) : undefined}>
+                      <Input inputMode="decimal" unit={t(weightUnit === 'kg' ? 'common.kg' : 'common.qtl')} {...register('actualWeightKg')} />
+                    </Field>
+                    <Field label={t('newPurchase.fields.actualWeightUnit')}>
+                      <Select value={weightUnit} onChange={(e) => setWeightUnit(e.target.value as WeightUnit)}>
+                        <option value="kg">{t('common.kg')}</option>
+                        <option value="quintal">{t('common.qtl')}</option>
+                      </Select>
+                    </Field>
+                  </>
+                )}
+                <Field label={t('newPurchase.fields.bagCount')} required={v.weightMode === 'bags'} error={show('bagCount')}
+                  helper={workedOutBags ? t('newPurchase.fields.bagCountSuggested', { bagWeight: formatKg(preview.bagWeight!.value, t('common.kg')) }) : undefined}>
+                  <Input inputMode="numeric" unit={t('common.bags')} placeholder={workedOutBags} {...register('bagCount')} />
                 </Field>
-                {v.weightMode === 'bags' ? (
+                {v.weightMode === 'bags' && (
                   <Field label={t('newPurchase.fields.bagWeight')} required error={show('bagWeightKg')}
                     helper={preview.bagWeight ? t(`newPurchase.fields.bagWeightSource.${preview.bagWeight.source}`) : undefined}>
-                    <Input inputMode="decimal" unit={t('common.kg')} placeholder={charges.settings.bagWeightDefault?.value} {...register('bagWeightKg')} />
-                  </Field>
-                ) : (
-                  <Field label={t('newPurchase.fields.actualWeight')} required error={show('actualWeightKg')}>
-                    <Input inputMode="decimal" unit={t('common.kg')} {...register('actualWeightKg')} />
+                    <Input inputMode="decimal" unit={t('common.kg')} placeholder={defaultBagKg} {...register('bagWeightKg')} />
                   </Field>
                 )}
                 {v.weightMode === 'bags' && (
@@ -321,7 +358,7 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
           settings={charges.settings}
           rate={v.rate && DECIMAL.test(v.rate) ? v.rate : undefined}
           rateUnit={v.rateUnit}
-          bagCount={v.bagCount && DECIMAL.test(v.bagCount) ? v.bagCount : undefined}
+          bagCount={preview.bagCount?.toFixed()}
           optionalRules={charges.optionalRules}
           onOverride={setOverriding}
           onToggleRemove={charges.toggleRemove}

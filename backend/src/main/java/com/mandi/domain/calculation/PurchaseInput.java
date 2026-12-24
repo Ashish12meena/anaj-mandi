@@ -12,6 +12,7 @@ import com.mandi.domain.enums.WeightInputMode;
  * TypeScript engine. A null number has not been typed yet; numbers are zero or more (the use case
  * checks the format before calculating).
  *
+ * @param bagCount      full bags; null with an actual weight = worked out from the bag weight
  * @param bagWeightKg   typed on this purchase; replaces the default (PRD 5.7 step 1)
  * @param extraWeightKg bags mode: loose weight of a part-filled bag, added to bags x bag weight
  * @param vehicleCount  null = 1

@@ -62,6 +62,7 @@ export type ChargeLineInput = { ruleId: string; removed?: boolean; overrideAmoun
 
 export type PurchaseInput = {
   weightMode: 'bags' | 'actual'
+  /** Full bags. Empty with an actual weight: worked out from the bag weight. */
   bagCount?: string
   /** Typed on this purchase; overrides the default (PRD 5.7 step 1). */
   bagWeightKg?: string
@@ -94,6 +95,8 @@ export type ChargeLineResult = {
 export type PurchasePreview = {
   missing: string[]
   bagWeight: { value: Decimal; source: 'transaction' | 'mandi_crop' | 'crop' | 'manual' } | null
+  /** Full bags: as typed, or worked out from the actual weight; null when unknown. */
+  bagCount: Decimal | null
   /** Extra (part-bag) weight included in the gross weight; null when none. */
   extraWeight: Decimal | null
   /** True when the part-filled bag counts as one more bag for per-bag charges (mandi rule). */
@@ -147,7 +150,7 @@ function num(text: string | undefined): Decimal | null {
 
 export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings): PurchasePreview {
   const missing: string[] = []
-  const bags = num(input.bagCount)
+  let bags = num(input.bagCount)
   const vehicles = num(input.vehicleCount) ?? new Decimal(1)
   const rate = num(input.rate)
 
@@ -162,11 +165,17 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
   // 2. Gross weight (bags mode: bags x bag weight + extra weight of a part-filled bag)
   let grossWeight: RoundedValue | null = null
   const extra = input.weightMode === 'bags' ? num(input.extraWeightKg) : null
-  const extraWeight = extra && extra.gt(0) ? extra : null
+  let extraWeight = extra && extra.gt(0) ? extra : null
   if (input.weightMode === 'actual') {
     const actual = num(input.actualWeightKg)
     if (actual) grossWeight = round(actual, 'gross_weight', settings)
     else missing.push('actualWeight')
+    // No bags typed: full bags at the bag weight, and what is left over is a part-filled bag.
+    if (!bags && actual && bagWeight && bagWeight.value.gt(0)) {
+      bags = actual.divToInt(bagWeight.value)
+      const left = actual.minus(bags.times(bagWeight.value))
+      extraWeight = left.gt(0) ? left : null
+    }
   } else {
     if (!bags) missing.push('bagCount')
     if (!bagWeight) missing.push('bagWeight')
@@ -186,7 +195,7 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
 
   if (!rate) missing.push('rate')
   if (!grossWeight) {
-    return { missing, bagWeight, extraWeight, partBagCounted, chargeBagCount, grossWeight: null, weightDeduction: null, netWeight: null, amountWeight: null,
+    return { missing, bagWeight, bagCount: bags, extraWeight, partBagCounted, chargeBagCount, grossWeight: null, weightDeduction: null, netWeight: null, amountWeight: null,
       grossAmount: null, farmerLines: [], firmLines: [], farmerDeductionsTotal: new Decimal(0),
       firmChargesTotal: new Decimal(0), netPayable: null }
   }
@@ -239,6 +248,6 @@ export function previewPurchase(input: PurchaseInput, settings: PurchaseSettings
   // 8. Net farmer payable (firm-paid lines do not reduce it, PRD 9.7)
   const netPayable = grossAmount ? round(grossAmount.value.minus(farmerDeductionsTotal), 'net_payable', settings) : null
 
-  return { missing, bagWeight, extraWeight, partBagCounted, chargeBagCount, grossWeight, weightDeduction, netWeight, amountWeight, grossAmount,
+  return { missing, bagWeight, bagCount: bags, extraWeight, partBagCounted, chargeBagCount, grossWeight, weightDeduction, netWeight, amountWeight, grossAmount,
     farmerLines, firmLines, farmerDeductionsTotal, firmChargesTotal, netPayable }
 }

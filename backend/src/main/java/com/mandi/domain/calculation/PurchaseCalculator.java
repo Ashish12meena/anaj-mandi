@@ -59,6 +59,12 @@ public final class PurchaseCalculator {
             } else {
                 missing.add("actualWeight");
             }
+            // No bags typed: full bags at the bag weight, and what is left over is a part-filled bag.
+            if (bags == null && input.actualWeightKg() != null && bagWeight != null && bagWeight.value().signum() > 0) {
+                BigDecimal[] split = input.actualWeightKg().divideAndRemainder(bagWeight.value());
+                bags = split[0].setScale(0);
+                extraWeight = split[1].signum() > 0 ? split[1] : null;
+            }
         } else {
             if (bags == null) {
                 missing.add("bagCount");
@@ -93,7 +99,7 @@ public final class PurchaseCalculator {
             missing.add("rate");
         }
         if (grossWeight == null) {
-            return new PurchaseCalculation(List.copyOf(missing), bagWeight, extraWeight, partBagCounted, chargeBagCount,
+            return new PurchaseCalculation(List.copyOf(missing), bagWeight, bags, extraWeight, partBagCounted, chargeBagCount,
                     null, null, null, null, null, List.of(), List.of(), BigDecimal.ZERO, BigDecimal.ZERO, null);
         }
 
@@ -156,7 +162,7 @@ public final class PurchaseCalculator {
         PurchaseCalculation.Rounded netPayable = grossAmount == null ? null
                 : round(grossAmount.value().subtract(farmerDeductionsTotal), RoundingTarget.NET_PAYABLE, settings);
 
-        return new PurchaseCalculation(List.copyOf(missing), bagWeight, extraWeight, partBagCounted, chargeBagCount,
+        return new PurchaseCalculation(List.copyOf(missing), bagWeight, bags, extraWeight, partBagCounted, chargeBagCount,
                 grossWeight, weightDeduction, netWeight, amountWeight, grossAmount, List.copyOf(farmerLines),
                 List.copyOf(firmLines), farmerDeductionsTotal, firmChargesTotal, netPayable);
     }

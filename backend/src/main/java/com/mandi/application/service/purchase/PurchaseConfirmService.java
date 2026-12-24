@@ -61,7 +61,6 @@ import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.PaymentMode;
 import com.mandi.domain.enums.StockReceiptMode;
 import com.mandi.domain.enums.StockSourceType;
-import com.mandi.domain.enums.WeightInputMode;
 
 /**
  * Confirming a purchase (PRD 9.8, Data Model 12.1), all or nothing in one transaction:
@@ -289,18 +288,20 @@ class PurchaseConfirmService implements ConfirmPurchaseUseCase {
                 "Purchase " + p.getPurchaseNo(), actor, lines);
     }
 
-    /** On-confirm mode: the whole net weight goes into the purchase's godown on its date (PRD 11.2). */
+    /**
+     * On-confirm mode: the whole net weight goes into the purchase's godown on its date (PRD 11.2).
+     * Only full bags are counted there: a part-filled bag may count for per-bag charges, but in the
+     * godown it is only weight, and its kg stay on the purchase (owner, 25 Dec 2026).
+     */
     private void receiveAll(Purchase p, Long actor) {
         long firmId = p.getFirmId();
-        Integer bags = p.getBagCount() == null ? null
-                : p.getBagCount() + (p.getWeightInputMode() == WeightInputMode.BAGS && p.getExtraWeightKg() != null ? 1 : 0);
         StockReceipt receipt = new StockReceipt();
         receipt.setFirmId(firmId);
         receipt.setPurchaseId(p.getId());
         receipt.setGodownId(p.getGodownId());
         receipt.setReceiptDate(p.getPurchaseDate());
         receipt.setQuantityKg(p.getNetWeightKg());
-        receipt.setBagCount(bags);
+        receipt.setBagCount(p.getBagCount());
         receipt.setCreatedBy(actor);
         receipt.setUpdatedBy(actor);
         receipt = purchases.saveReceipt(receipt);
@@ -311,7 +312,7 @@ class PurchaseConfirmService implements ConfirmPurchaseUseCase {
                         JournalPoster.Line.debit(system(firmId, "stock").getId(), null, value),
                         JournalPoster.Line.credit(system(firmId, "stock_in_transit").getId(), null, value)));
         stock.stockIn(firmId, p.getGodownId(), p.getCropId(), p.getPurchaseDate(), MovementType.PURCHASE_RECEIPT,
-                p.getNetWeightKg(), bags, p.getCostPerKg(), value, StockSourceType.STOCK_RECEIPT, receipt.getId(), actor);
+                p.getNetWeightKg(), p.getBagCount(), p.getCostPerKg(), value, StockSourceType.STOCK_RECEIPT, receipt.getId(), actor);
         p.received(p.getNetWeightKg());
     }
 

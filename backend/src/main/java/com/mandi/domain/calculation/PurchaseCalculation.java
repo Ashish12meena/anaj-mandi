@@ -12,10 +12,11 @@ import com.mandi.domain.enums.BagWeightSource;
  *
  * @param missing        what still has to be typed: actualWeight, bagCount, bagWeight,
  *                       bagCountForRules, rate
+ * @param bagCount       full bags: as typed, or worked out from the actual weight; null when unknown
  * @param extraWeight    part-bag weight included in the gross weight; null when none
  * @param chargeBagCount bags used for per-bag charges: full bags, +1 when the part bag counts
  */
-public record PurchaseCalculation(List<String> missing, BagWeight bagWeight, BigDecimal extraWeight,
+public record PurchaseCalculation(List<String> missing, BagWeight bagWeight, BigDecimal bagCount, BigDecimal extraWeight,
                                   boolean partBagCounted, BigDecimal chargeBagCount, Rounded grossWeight,
                                   Rounded weightDeduction, Rounded netWeight, BigDecimal amountWeight,
                                   Rounded grossAmount, List<Line> farmerLines, List<Line> firmLines,

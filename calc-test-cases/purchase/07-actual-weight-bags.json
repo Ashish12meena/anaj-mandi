@@ -1,0 +1,577 @@
+[
+  {
+    "name": "Actual weight, no bags typed: 6,020 kg at 60 kg is 100 full bags + 20 kg; from 10 kg the part bag counts for labour, not for the weight deduction",
+    "settings": {
+      "bagWeightDefault": {
+        "value": "60",
+        "source": "mandi_crop"
+      },
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {},
+      "partBag": {
+        "mode": "from_kg",
+        "minKg": "10"
+      }
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "6020",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [],
+      "bagCount": "100",
+      "extraWeight": "20",
+      "partBagCounted": true,
+      "chargeBagCount": "101",
+      "grossWeight": {
+        "value": "6020"
+      },
+      "weightDeduction": {
+        "value": "50"
+      },
+      "netWeight": {
+        "value": "5970"
+      },
+      "grossAmount": {
+        "value": "119400.00"
+      },
+      "farmerLines": [
+        {
+          "id": "labour",
+          "base": "101",
+          "final": "606.00",
+          "includesPartBag": true
+        }
+      ],
+      "netPayable": {
+        "value": "118794.00"
+      }
+    }
+  },
+  {
+    "name": "Exactly the minimum left over counts",
+    "settings": {
+      "bagWeightDefault": {
+        "value": "60",
+        "source": "mandi_crop"
+      },
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {},
+      "partBag": {
+        "mode": "from_kg",
+        "minKg": "10"
+      }
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "6010",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [],
+      "bagCount": "100",
+      "extraWeight": "10",
+      "partBagCounted": true,
+      "chargeBagCount": "101",
+      "grossWeight": {
+        "value": "6010"
+      },
+      "weightDeduction": {
+        "value": "50"
+      },
+      "netWeight": {
+        "value": "5960"
+      },
+      "grossAmount": {
+        "value": "119200.00"
+      },
+      "farmerLines": [
+        {
+          "id": "labour",
+          "base": "101",
+          "final": "606.00",
+          "includesPartBag": true
+        }
+      ],
+      "netPayable": {
+        "value": "118594.00"
+      }
+    }
+  },
+  {
+    "name": "Less than the minimum left over does not count",
+    "settings": {
+      "bagWeightDefault": {
+        "value": "60",
+        "source": "mandi_crop"
+      },
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {},
+      "partBag": {
+        "mode": "from_kg",
+        "minKg": "10"
+      }
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "6009.999",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [],
+      "bagCount": "100",
+      "extraWeight": "9.999",
+      "partBagCounted": false,
+      "chargeBagCount": "100",
+      "grossWeight": {
+        "value": "6009.999"
+      },
+      "weightDeduction": {
+        "value": "50"
+      },
+      "netWeight": {
+        "value": "5959.999"
+      },
+      "grossAmount": {
+        "value": "119199.98"
+      },
+      "farmerLines": [
+        {
+          "id": "labour",
+          "base": "100",
+          "final": "600.00",
+          "includesPartBag": false
+        }
+      ],
+      "netPayable": {
+        "value": "118599.98"
+      }
+    }
+  },
+  {
+    "name": "A mandi that never counts a part bag: full bags only, however much is left over",
+    "settings": {
+      "bagWeightDefault": {
+        "value": "60",
+        "source": "mandi_crop"
+      },
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {}
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "6040",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [],
+      "bagCount": "100",
+      "extraWeight": "40",
+      "partBagCounted": false,
+      "chargeBagCount": "100",
+      "grossWeight": {
+        "value": "6040"
+      },
+      "weightDeduction": {
+        "value": "50"
+      },
+      "netWeight": {
+        "value": "5990"
+      },
+      "grossAmount": {
+        "value": "119800.00"
+      },
+      "farmerLines": [
+        {
+          "id": "labour",
+          "base": "100",
+          "final": "600.00",
+          "includesPartBag": false
+        }
+      ],
+      "netPayable": {
+        "value": "119200.00"
+      }
+    }
+  },
+  {
+    "name": "Nothing left over: no part bag",
+    "settings": {
+      "bagWeightDefault": {
+        "value": "60",
+        "source": "mandi_crop"
+      },
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {},
+      "partBag": {
+        "mode": "any_weight"
+      }
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "6000",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [],
+      "bagCount": "100",
+      "extraWeight": null,
+      "partBagCounted": false,
+      "chargeBagCount": "100",
+      "grossWeight": {
+        "value": "6000"
+      },
+      "weightDeduction": {
+        "value": "50"
+      },
+      "netWeight": {
+        "value": "5950"
+      },
+      "grossAmount": {
+        "value": "119000.00"
+      },
+      "farmerLines": [
+        {
+          "id": "labour",
+          "base": "100",
+          "final": "600.00",
+          "includesPartBag": false
+        }
+      ],
+      "netPayable": {
+        "value": "118400.00"
+      }
+    }
+  },
+  {
+    "name": "Bags typed: that count is used and no part bag is added",
+    "settings": {
+      "bagWeightDefault": {
+        "value": "60",
+        "source": "mandi_crop"
+      },
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {},
+      "partBag": {
+        "mode": "from_kg",
+        "minKg": "10"
+      }
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "6020",
+      "bagCount": "100",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [],
+      "bagCount": "100",
+      "extraWeight": null,
+      "partBagCounted": false,
+      "chargeBagCount": "100",
+      "grossWeight": {
+        "value": "6020"
+      },
+      "weightDeduction": {
+        "value": "50"
+      },
+      "netWeight": {
+        "value": "5970"
+      },
+      "grossAmount": {
+        "value": "119400.00"
+      },
+      "farmerLines": [
+        {
+          "id": "labour",
+          "base": "100",
+          "final": "600.00",
+          "includesPartBag": false
+        }
+      ],
+      "netPayable": {
+        "value": "118800.00"
+      }
+    }
+  },
+  {
+    "name": "Zero bags typed: loose grain, no per-bag charge",
+    "settings": {
+      "bagWeightDefault": {
+        "value": "60",
+        "source": "mandi_crop"
+      },
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {},
+      "partBag": {
+        "mode": "from_kg",
+        "minKg": "10"
+      }
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "6020",
+      "bagCount": "0",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [],
+      "bagCount": "0",
+      "extraWeight": null,
+      "partBagCounted": false,
+      "chargeBagCount": "0",
+      "grossWeight": {
+        "value": "6020"
+      },
+      "weightDeduction": {
+        "value": "0"
+      },
+      "netWeight": {
+        "value": "6020"
+      },
+      "grossAmount": {
+        "value": "120400.00"
+      },
+      "farmerLines": [
+        {
+          "id": "labour",
+          "base": "0",
+          "final": "0.00",
+          "includesPartBag": false
+        }
+      ],
+      "netPayable": {
+        "value": "120400.00"
+      }
+    }
+  },
+  {
+    "name": "Less than one bag: no full bag, one part bag",
+    "settings": {
+      "bagWeightDefault": {
+        "value": "60",
+        "source": "mandi_crop"
+      },
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {},
+      "partBag": {
+        "mode": "from_kg",
+        "minKg": "10"
+      }
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "40",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [],
+      "bagCount": "0",
+      "extraWeight": "40",
+      "partBagCounted": true,
+      "chargeBagCount": "1",
+      "grossWeight": {
+        "value": "40"
+      },
+      "weightDeduction": {
+        "value": "0"
+      },
+      "netWeight": {
+        "value": "40"
+      },
+      "grossAmount": {
+        "value": "800.00"
+      },
+      "farmerLines": [
+        {
+          "id": "labour",
+          "base": "1",
+          "final": "6.00",
+          "includesPartBag": true
+        }
+      ],
+      "netPayable": {
+        "value": "794.00"
+      }
+    }
+  },
+  {
+    "name": "No bag weight known: the bags cannot be worked out and must be typed",
+    "settings": {
+      "bagWeightDefault": null,
+      "weightDeductions": [
+        {
+          "basis": "per_bag_kg",
+          "value": "0.5"
+        }
+      ],
+      "amountWeightBasis": "net_weight",
+      "charges": [
+        {
+          "id": "labour",
+          "nameEn": "Labour",
+          "basis": "per_bag",
+          "rate": "6",
+          "treatment": "deduct_from_farmer",
+          "autoApply": true
+        }
+      ],
+      "rounding": {},
+      "partBag": {
+        "mode": "from_kg",
+        "minKg": "10"
+      }
+    },
+    "input": {
+      "weightMode": "actual",
+      "actualWeightKg": "6020",
+      "rate": "2000",
+      "rateUnit": "per_quintal"
+    },
+    "expected": {
+      "missing": [
+        "bagCountForRules"
+      ],
+      "bagCount": null,
+      "extraWeight": null,
+      "chargeBagCount": null
+    }
+  }
+]

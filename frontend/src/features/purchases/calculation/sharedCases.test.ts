@@ -22,6 +22,7 @@ type Case = {
   expected: {
     missing?: string[]
     bagWeight?: { value: string; source: string } | null
+    bagCount?: string | null
     extraWeight?: string | null
     partBagCounted?: boolean
     chargeBagCount?: string | null
@@ -94,6 +95,7 @@ describe('shared calculation cases (calc-test-cases/purchase)', () => {
               expect(p.bagWeight?.source).toBe(x.bagWeight.source)
             }
           }
+          if (x.bagCount !== undefined) decimal(p.bagCount, x.bagCount, 'bagCount')
           if (x.extraWeight !== undefined) decimal(p.extraWeight, x.extraWeight, 'extraWeight')
           if (x.partBagCounted !== undefined) expect(p.partBagCounted).toBe(x.partBagCounted)
           if (x.chargeBagCount !== undefined) decimal(p.chargeBagCount, x.chargeBagCount, 'chargeBagCount')

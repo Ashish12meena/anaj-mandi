@@ -40,6 +40,7 @@ import com.mandi.domain.entity.settings.ChargeRule;
 import com.mandi.domain.entity.settings.FirmMandi;
 import com.mandi.domain.enums.ChargeBasis;
 import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.WeightInputMode;
 
 /**
  * Purchases as the screens show them: the register's rows and one purchase in full, with the
@@ -102,6 +103,7 @@ class PurchaseViews {
         long firmId = p.getFirmId();
         Names n = names(firmId, List.of(p));
         PurchaseCalculations.Choices choices = calculations.choices(p);
+        PurchaseCalculations.PartBag partBag = partBag(p);
 
         BigDecimal paid = p.isConfirmed()
                 ? purchases.paidAmounts(firmId, List.of(p.getId())).getOrDefault(p.getId(), BigDecimal.ZERO)
@@ -125,7 +127,7 @@ class PurchaseViews {
                 n.mandi(p.getFirmMandiId()), n.farmer(p.getFarmerId()), n.crop(p.getCropId()), n.godown(p.getGodownId()),
                 p.getVariety(), p.getMoisturePercent(), p.getQualityNote(), p.getLotRef(), p.getVehicleNo(),
                 p.getVehicleCount() == null ? 1 : p.getVehicleCount(), p.getWeighmentRef(), p.getNotes(),
-                p.getWeightInputMode(), p.getBagCount(), p.getBagWeightKg(), p.getBagWeightSource(), p.getExtraWeightKg(),
+                p.getWeightInputMode(), p.getBagCount(), p.getBagWeightKg(), p.getBagWeightSource(), partBag.extraWeightKg(),
                 p.getActualWeightKg(),
                 rounded(p.getGrossWeightKgUnrounded(), p.getGrossWeightKg()),
                 rounded(p.getWeightDeductionKgUnrounded(), p.getWeightDeductionKg()),
@@ -134,8 +136,8 @@ class PurchaseViews {
                 rounded(p.getGrossAmountUnrounded(), p.getGrossAmount()),
                 p.getFarmerDeductionsTotal(), p.getFirmChargesTotal(),
                 rounded(p.getNetPayableUnrounded(), p.getNetPayable()),
-                p.getCostPerKg(), partBagCounted(p), chargeBagCount(p),
-                lines(p, choices, n), choices.toResult(),
+                p.getCostPerKg(), partBag.counted(), partBag.chargeBagCount(),
+                lines(p, choices, n, partBag.counted()), choices.toResult(),
                 paid, deducted, p.isConfirmed() ? p.getNetPayable().subtract(paid).subtract(deducted) : null,
                 receipts, allocations, expenses,
                 n.user(p.getCreatedBy()), p.getCreatedAt(), n.user(p.getConfirmedBy()), p.getConfirmedAt(),
@@ -145,6 +147,12 @@ class PurchaseViews {
 
     private static PurchaseResult.Rounded rounded(BigDecimal unrounded, BigDecimal value) {
         return value == null ? null : new PurchaseResult.Rounded(unrounded == null ? value : unrounded, value);
+    }
+
+    /** Bags mode: from the stored columns. An actual weight: as its saved calculation worked it out. */
+    private PurchaseCalculations.PartBag partBag(Purchase p) {
+        return p.getWeightInputMode() == WeightInputMode.ACTUAL ? calculations.partBag(p)
+                : new PurchaseCalculations.PartBag(p.getExtraWeightKg(), partBagCounted(p), chargeBagCount(p));
     }
 
     private static boolean partBagCounted(Purchase p) {
@@ -160,9 +168,9 @@ class PurchaseViews {
     }
 
     /** The stored lines; a one-off line gets back the key the user's choices know it by. */
-    private List<PurchaseResult.Line> lines(Purchase p, PurchaseCalculations.Choices choices, Names n) {
+    private List<PurchaseResult.Line> lines(Purchase p, PurchaseCalculations.Choices choices, Names n,
+                                            boolean partBag) {
         List<SavePurchaseCommand.OneOff> unmatched = new ArrayList<>(choices.oneOffs());
-        boolean partBag = partBagCounted(p);
         List<PurchaseResult.Line> out = new ArrayList<>();
         for (PurchaseChargeLine l : p.getChargeLines()) {
             ChargeRule rule = l.getChargeRuleId() == null ? null : n.rules().get(l.getChargeRuleId());

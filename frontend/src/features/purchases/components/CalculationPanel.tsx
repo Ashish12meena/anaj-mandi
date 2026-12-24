@@ -57,7 +57,7 @@ export function CalculationPanel({ id, preview, settings, rate, rateUnit, bagCou
                 note={t(`newPurchase.fields.bagWeightSource.${preview.bagWeight.source}`)} />
             )}
             <Row label={t('newPurchase.calc.grossWeight')} value={formatKg(preview.grossWeight.value, kg)}
-              note={bagCount && preview.bagWeight ? `${formatNumber(bagCount, 0)} × ${formatKg(preview.bagWeight.value, kg)}${preview.extraWeight ? ` + ${formatKg(preview.extraWeight, kg)}` : ''}` : unrounded(preview.grossWeight, (d) => formatKg(d, kg))} />
+              note={bagCount && preview.bagWeight && preview.bagWeight.value.times(bagCount).plus(preview.extraWeight ?? 0).equals(preview.grossWeight.unrounded) ? `${formatNumber(bagCount, 0)} × ${formatKg(preview.bagWeight.value, kg)}${preview.extraWeight ? ` + ${formatKg(preview.extraWeight, kg)}` : ''}` : unrounded(preview.grossWeight, (d) => formatKg(d, kg))} />
             {preview.extraWeight && (
               <Row label={t('newPurchase.partBag.row')} value={preview.partBagCounted ? t('newPurchase.partBag.countsAsBag') : t('newPurchase.partBag.notCounted')}
                 note={preview.partBagCounted

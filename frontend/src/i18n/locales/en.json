@@ -357,6 +357,9 @@
         "manual": "No default: entered manually"
       },
       "actualWeight": "Actual weight",
+      "actualWeightUnit": "Weight unit",
+      "actualWeightInKg": "= {{weight}}",
+      "bagCountSuggested": "Full bags at {{bagWeight}} each, used if left empty; weight left over is a part bag. Type the real count if it differs, or 0 for loose grain.",
       "extraWeight": "Extra weight",
       "extraWeightHelper": "Part-filled bag: added to the total, not counted as a bag.",
       "bagCountForRules": "Bag count is needed for per-bag charges",

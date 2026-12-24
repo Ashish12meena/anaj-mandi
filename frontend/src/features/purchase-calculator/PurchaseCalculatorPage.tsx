@@ -11,12 +11,13 @@ import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { pickName } from '@/i18n'
-import { formatDateTime } from '@/utils/format'
+import { formatDateTime, formatKg } from '@/utils/format'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { partBagHelperText } from '@/features/purchases/components/chargeText'
 import { cn } from '@/utils/cn'
 import { previewPurchase, type ChargeLineResult, type PurchaseSettings } from '@/features/purchases/calculation/purchaseCalculation'
+import { actualWeightInKg, type WeightUnit } from '@/features/purchases/calculation/actualWeight'
 import { bundleKey, storedBundle, useSettingsBundle, type SettingsBundle } from './settingsBundle'
 import { useChargeLines } from '@/features/purchases/calculation/useChargeLines'
 import { CalculationPanel } from '@/features/purchases/components/CalculationPanel'
@@ -110,8 +111,15 @@ function CalculatorForm({ bundle }: { bundle: SettingsBundle }) {
   const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setV((s) => ({ ...s, [key]: e.target.value }))
   // Another mandi or crop has other rules: changes to the old lines no longer apply.
   const choose = (key: 'mandiId' | 'cropId') => (e: { target: { value: string } }) => { charges.reset(); set(key)(e) }
-  const preview = useMemo(() => previewPurchase({ ...v, addedRuleIds: charges.addedRuleIds, lines: charges.lines }, charges.settings),
-    [v, charges.addedRuleIds, charges.lines, charges.settings])
+  // The actual weight may be typed in quintals. A bag weight typed in bags mode does not apply to it.
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>('kg')
+  const defaultBagKg = rules.bagWeightDefault?.value
+  const actualWeightKg = actualWeightInKg(v.actualWeightKg, weightUnit)
+  const bagWeightKg = v.weightMode === 'bags' ? v.bagWeightKg : ''
+  const preview = useMemo(() => previewPurchase({ ...v, bagWeightKg, actualWeightKg, addedRuleIds: charges.addedRuleIds, lines: charges.lines }, charges.settings),
+    [v, bagWeightKg, actualWeightKg, charges.addedRuleIds, charges.lines, charges.settings])
+  /** Actual weight with no bags typed: the full bags the calculation uses. */
+  const workedOutBags = v.weightMode === 'actual' && !v.bagCount.trim() ? preview.bagCount?.toFixed() : undefined
   const asOf = formatDateTime(bundle.downloadedAt)
 
   return (
@@ -169,18 +177,29 @@ function CalculatorForm({ bundle }: { bundle: SettingsBundle }) {
               </div>
             </fieldset>
 
-            <div className={cn('grid gap-4', v.weightMode === 'bags' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3')}>
-              <Field label={t('newPurchase.fields.bagCount')}>
-                <Input inputMode="numeric" unit={t('common.bags')} value={v.bagCount} onChange={set('bagCount')} autoFocus />
+            <div className={cn('grid gap-4', v.weightMode === 'bags' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2')}>
+              {v.weightMode === 'actual' && (
+                <>
+                  <Field label={t('newPurchase.fields.actualWeight')}
+                    helper={weightUnit === 'quintal' && preview.grossWeight ? t('newPurchase.fields.actualWeightInKg', { weight: formatKg(actualWeightKg, t('common.kg')) }) : undefined}>
+                    <Input inputMode="decimal" unit={t(weightUnit === 'kg' ? 'common.kg' : 'common.qtl')} value={v.actualWeightKg} onChange={set('actualWeightKg')} />
+                  </Field>
+                  <Field label={t('newPurchase.fields.actualWeightUnit')}>
+                    <Select value={weightUnit} onChange={(e) => setWeightUnit(e.target.value as WeightUnit)}>
+                      <option value="kg">{t('common.kg')}</option>
+                      <option value="quintal">{t('common.qtl')}</option>
+                    </Select>
+                  </Field>
+                </>
+              )}
+              <Field label={t('newPurchase.fields.bagCount')}
+                helper={workedOutBags ? t('newPurchase.fields.bagCountSuggested', { bagWeight: formatKg(preview.bagWeight!.value, t('common.kg')) }) : undefined}>
+                <Input inputMode="numeric" unit={t('common.bags')} placeholder={workedOutBags} value={v.bagCount} onChange={set('bagCount')} autoFocus />
               </Field>
-              {v.weightMode === 'bags' ? (
+              {v.weightMode === 'bags' && (
                 <Field label={t('newPurchase.fields.bagWeight')}
                   helper={preview.bagWeight ? t(`newPurchase.fields.bagWeightSource.${preview.bagWeight.source}`) : undefined}>
-                  <Input inputMode="decimal" unit={t('common.kg')} placeholder={rules.bagWeightDefault?.value} value={v.bagWeightKg} onChange={set('bagWeightKg')} />
-                </Field>
-              ) : (
-                <Field label={t('newPurchase.fields.actualWeight')}>
-                  <Input inputMode="decimal" unit={t('common.kg')} value={v.actualWeightKg} onChange={set('actualWeightKg')} />
+                  <Input inputMode="decimal" unit={t('common.kg')} placeholder={defaultBagKg} value={v.bagWeightKg} onChange={set('bagWeightKg')} />
                 </Field>
               )}
               {v.weightMode === 'bags' && (
@@ -212,7 +231,7 @@ function CalculatorForm({ bundle }: { bundle: SettingsBundle }) {
           settings={charges.settings}
           rate={v.rate && DECIMAL.test(v.rate) ? v.rate : undefined}
           rateUnit={v.rateUnit}
-          bagCount={v.bagCount && DECIMAL.test(v.bagCount) ? v.bagCount : undefined}
+          bagCount={preview.bagCount?.toFixed()}
           optionalRules={charges.optionalRules}
           onOverride={setOverriding}
           onToggleRemove={charges.toggleRemove}
@@ -220,7 +239,7 @@ function CalculatorForm({ bundle }: { bundle: SettingsBundle }) {
           onAddOneOff={() => setAddingOneOff(true)}
           note={t('calculator.panelNote')}
           actions={
-            <Button variant="secondary" onClick={() => { setV(start()); charges.reset() }}>
+            <Button variant="secondary" onClick={() => { setV(start()); setWeightUnit('kg'); charges.reset() }}>
               <RotateCcw aria-hidden="true" />{t('calculator.clear')}
             </Button>
           }

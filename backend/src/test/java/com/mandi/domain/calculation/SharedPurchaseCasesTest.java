@@ -92,6 +92,9 @@ class SharedPurchaseCasesTest {
                 assertThat(p.bagWeight().source()).as("bagWeight.source").isEqualTo(enumOf(BagWeightSource.class, bw.get("source")));
             }
         }
+        if (x.has("bagCount")) {
+            decimal(p.bagCount(), x.get("bagCount"), "bagCount");
+        }
         if (x.has("extraWeight")) {
             decimal(p.extraWeight(), x.get("extraWeight"), "extraWeight");
         }

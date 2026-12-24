@@ -33,6 +33,9 @@ to the paisa, so a change to either engine starts with a case here.
 - `farmerLines` / `firmLines` list every line in order; within a line only the keys given are
   checked (`id`, `base`, `calculated`, `removed`, `overridden`, `final`, `includesPartBag`).
 
+With an actual weight and no `bagCount`, the full bags and the part-filled bag (`extraWeight`) are
+worked out from the bag weight (`07-actual-weight-bags.json`).
+
 `sale/*.json` has the same shape. `settings` is `{ "charges": [...] }`; `input` is `quantityKg`,
 `rate`, `rateUnit`, `bagCount`, `addedRuleIds`, `lines` and `stock` (`{ availableKg, avgCostPerKg,
 valueRs }`, or `null` before a godown and crop are chosen). `expected` may give `missing`,
