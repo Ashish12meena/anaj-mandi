@@ -37,12 +37,13 @@ import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.PaymentKind;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
  * Money the owner adds to the firm or takes out of it (PRD 13.3, 17.1, 17.3), each in one transaction.
- * It is neither income nor an expense, so it never touches profit. Owner only, both ways.
+ * It is neither income nor an expense, so it never touches profit. Recording and cancelling each need their permission.
  *
  * <p><b>Recording</b>: the date is not after today and not locked, the cash or bank account is active.
  * Money added gets the next RCT voucher and posts Dr the account / Cr Owner capital; money withdrawn
@@ -93,7 +94,7 @@ class OwnerMoneyService implements RecordOwnerMoneyUseCase, CancelOwnerMoneyUseC
     public OwnerMoneyResult record(RecordOwnerMoneyCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.MONEY_OWNER_MONEY);
 
         List<FieldViolation> problems = new ArrayList<>();
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
@@ -166,7 +167,7 @@ class OwnerMoneyService implements RecordOwnerMoneyUseCase, CancelOwnerMoneyUseC
     public OwnerMoneyResult cancel(CancelOwnerMoneyCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.MONEY_CANCEL_OWNER_MONEY);
         String reason = reason(c.reason());
 
         Payment p = lock(firmId, c.entryId());
@@ -187,7 +188,7 @@ class OwnerMoneyService implements RecordOwnerMoneyUseCase, CancelOwnerMoneyUseC
     @Override
     @Transactional(readOnly = true)
     public OwnerMoneyResult get(OwnerMoneyQuery q) {
-        access.roleOf(q.firmId(), q.actorUserId());
+        access.require(q.firmId(), q.actorUserId(), Permission.MONEY_VIEW);
         Payment p = money.findPayment(q.firmId(), PaymentKind.OWNER_CAPITAL_IN, q.entryId())
                 .or(() -> money.findPayment(q.firmId(), PaymentKind.OWNER_WITHDRAWAL, q.entryId()))
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.OWNER_MONEY_NOT_FOUND));

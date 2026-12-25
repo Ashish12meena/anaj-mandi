@@ -7,7 +7,7 @@ import java.util.UUID;
 import com.mandi.domain.entity.masters.Mandi;
 
 /**
- * Supported mandis as the platform administrator keeps them (sql/v1/03_masters.sql; PRD 4.8, 5.1).
+ * Supported mandis as the platform administrator keeps them (db/migration/V1_03__masters.sql; PRD 4.8, 5.1).
  * Firms read mandis through {@link MandiRepositoryPort}; only administrators write them.
  */
 public interface AdminMandiRepositoryPort {

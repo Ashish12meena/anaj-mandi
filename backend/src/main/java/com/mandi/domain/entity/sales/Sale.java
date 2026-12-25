@@ -31,7 +31,7 @@ import com.mandi.domain.enums.RateUnit;
 /**
  * A sale to a client: draft, then confirmed or cancelled (PRD 14).
  *
- * <p>Table {@code sales} - sql/v1/08_sales.sql. The database enforces that file's
+ * <p>Table {@code sales} - db/migration/V1_08__sales.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * The number, the statuses and who confirmed or cancelled it change only through
  * {@link #confirm}, {@link #cancel} and {@link #paid}; a confirmed sale's charge lines never change.

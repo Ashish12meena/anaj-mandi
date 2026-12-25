@@ -59,7 +59,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * The mandis of the active firm and their settings (PRD 5). A firm mandi is addressed by the
- * mandi's public id. Any member reads; only an owner changes (OWNER_ONLY). Rules are
+ * mandi's public id. Any member reads; each change needs its permission. Rules are
  * effective-dated: a change ends the current rule the day before the new date (PRD 5.4).
  */
 @RestController
@@ -114,7 +114,7 @@ public class FirmMandiController {
     }
 
     @PostMapping
-    @Operation(summary = "Add a supported mandi with a copy of its standard settings from today (owner only)")
+    @Operation(summary = "Add a supported mandi with a copy of its standard settings from today")
     public ResponseEntity<ApiEnvelope<FirmMandiResponse>> add(@Valid @RequestBody AddFirmMandiRequest request,
                                                              HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -123,14 +123,14 @@ public class FirmMandiController {
     }
 
     @PutMapping("/{mandiId}/default")
-    @Operation(summary = "Make this mandi the firm's default (owner only)")
+    @Operation(summary = "Make this mandi the firm's default")
     public ResponseEntity<ApiEnvelope<FirmMandiResponse>> makeDefault(@PathVariable UUID mandiId, HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(setDefault.setDefault(new FirmMandiCommand(userId, session.activeFirmId(http), mandiId))));
     }
 
     @PutMapping("/{mandiId}/options")
-    @Operation(summary = "Weight used for the amount and the part-filled bag rule (owner only)")
+    @Operation(summary = "Weight used for the amount and the part-filled bag rule")
     public ResponseEntity<ApiEnvelope<FirmMandiResponse>> options(@PathVariable UUID mandiId,
                                                                  @Valid @RequestBody FirmMandiOptionsRequest request,
                                                                  HttpServletRequest http) {
@@ -148,7 +148,7 @@ public class FirmMandiController {
     }
 
     @PostMapping("/{mandiId}/charges")
-    @Operation(summary = "Add a charge from a date (owner only)")
+    @Operation(summary = "Add a charge from a date")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> addCharge(@PathVariable UUID mandiId,
                                                                     @Valid @RequestBody ChargeRuleRequest request,
                                                                     HttpServletRequest http) {
@@ -157,7 +157,7 @@ public class FirmMandiController {
     }
 
     @PutMapping("/{mandiId}/charges/{ruleId}")
-    @Operation(summary = "Change a charge from a date: it ends the day before and the new terms start (owner only)")
+    @Operation(summary = "Change a charge from a date: it ends the day before and the new terms start")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> changeCharge(@PathVariable UUID mandiId, @PathVariable UUID ruleId,
                                                                        @Valid @RequestBody ChargeRuleRequest request,
                                                                        HttpServletRequest http) {
@@ -166,7 +166,7 @@ public class FirmMandiController {
     }
 
     @PostMapping("/{mandiId}/charges/{ruleId}/end")
-    @Operation(summary = "Stop a charge from a date (owner only)")
+    @Operation(summary = "Stop a charge from a date")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> endCharge(@PathVariable UUID mandiId, @PathVariable UUID ruleId,
                                                                     @Valid @RequestBody EndRuleRequest request,
                                                                     HttpServletRequest http) {
@@ -174,7 +174,7 @@ public class FirmMandiController {
     }
 
     @PostMapping("/{mandiId}/weight-rules")
-    @Operation(summary = "Add a weight deduction from a date (owner only)")
+    @Operation(summary = "Add a weight deduction from a date")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> addWeightRule(@PathVariable UUID mandiId,
                                                                         @Valid @RequestBody WeightRuleRequest request,
                                                                         HttpServletRequest http) {
@@ -183,7 +183,7 @@ public class FirmMandiController {
     }
 
     @PutMapping("/{mandiId}/weight-rules/{ruleId}")
-    @Operation(summary = "Change a weight deduction from a date (owner only)")
+    @Operation(summary = "Change a weight deduction from a date")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> changeWeightRule(@PathVariable UUID mandiId, @PathVariable UUID ruleId,
                                                                            @Valid @RequestBody WeightRuleRequest request,
                                                                            HttpServletRequest http) {
@@ -192,7 +192,7 @@ public class FirmMandiController {
     }
 
     @PostMapping("/{mandiId}/weight-rules/{ruleId}/end")
-    @Operation(summary = "Stop a weight deduction from a date (owner only)")
+    @Operation(summary = "Stop a weight deduction from a date")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> endWeightRule(@PathVariable UUID mandiId, @PathVariable UUID ruleId,
                                                                         @Valid @RequestBody EndRuleRequest request,
                                                                         HttpServletRequest http) {
@@ -200,7 +200,7 @@ public class FirmMandiController {
     }
 
     @PostMapping("/{mandiId}/rounding-rules")
-    @Operation(summary = "Add a rounding rule from a date; one per target (owner only)")
+    @Operation(summary = "Add a rounding rule from a date; one per target")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> addRoundingRule(@PathVariable UUID mandiId,
                                                                           @Valid @RequestBody RoundingRuleRequest request,
                                                                           HttpServletRequest http) {
@@ -209,7 +209,7 @@ public class FirmMandiController {
     }
 
     @PutMapping("/{mandiId}/rounding-rules/{ruleId}")
-    @Operation(summary = "Change a rounding rule from a date (owner only)")
+    @Operation(summary = "Change a rounding rule from a date")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> changeRoundingRule(@PathVariable UUID mandiId, @PathVariable UUID ruleId,
                                                                              @Valid @RequestBody RoundingRuleRequest request,
                                                                              HttpServletRequest http) {
@@ -218,7 +218,7 @@ public class FirmMandiController {
     }
 
     @PostMapping("/{mandiId}/rounding-rules/{ruleId}/end")
-    @Operation(summary = "Stop a rounding rule from a date (owner only)")
+    @Operation(summary = "Stop a rounding rule from a date")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> endRoundingRule(@PathVariable UUID mandiId, @PathVariable UUID ruleId,
                                                                           @Valid @RequestBody EndRuleRequest request,
                                                                           HttpServletRequest http) {
@@ -226,7 +226,7 @@ public class FirmMandiController {
     }
 
     @PutMapping("/{mandiId}/bag-weights/{cropId}")
-    @Operation(summary = "Set a crop's bag weight in this mandi from a date; null ends it (owner only)")
+    @Operation(summary = "Set a crop's bag weight in this mandi from a date; null ends it")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> bagWeight(@PathVariable UUID mandiId, @PathVariable UUID cropId,
                                                                     @Valid @RequestBody MandiBagWeightRequest request,
                                                                     HttpServletRequest http) {
@@ -238,14 +238,14 @@ public class FirmMandiController {
     // ------------------------------------------------------------------ standard update
 
     @GetMapping("/{mandiId}/standard-update")
-    @Operation(summary = "What the mandi's updated standard settings would change (owner only)")
+    @Operation(summary = "What the mandi's updated standard settings would change")
     public ResponseEntity<ApiEnvelope<StandardUpdateResponse>> standardUpdate(@PathVariable UUID mandiId, HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(standardUpdate.get(new StandardUpdateQuery(userId, session.activeFirmId(http), mandiId))));
     }
 
     @PostMapping("/{mandiId}/standard-update")
-    @Operation(summary = "Apply the updated standard settings from a date after the lock date (owner only)")
+    @Operation(summary = "Apply the updated standard settings from a date after the lock date")
     public ResponseEntity<ApiEnvelope<MandiRulesResponse>> applyStandardUpdate(@PathVariable UUID mandiId,
                                                                               @Valid @RequestBody ApplyStandardUpdateRequest request,
                                                                               HttpServletRequest http) {

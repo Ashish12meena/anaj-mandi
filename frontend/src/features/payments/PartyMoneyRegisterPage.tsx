@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { HandCoins, MoreHorizontal, Plus, Search, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
@@ -20,8 +21,10 @@ import { newActionKey } from '@/services/api/client'
 import { formatDate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { useMoneyAccounts } from '@/features/cash-bank/moneyAccounts'
+import { ExportMenu } from '@/features/export/ExportMenu'
+import { partyMoneyGrid } from '@/features/export/registers'
 import { OPENING_REF, partyMoney, type PartyKind } from './partyMoney'
-import { usePartyMoneyRecords, type MoneyRow } from './partyMoneyData'
+import { loadAllMoneyRows, usePartyMoneyRecords, type MoneyRow } from './partyMoneyData'
 import { farmerPaymentsApi } from './farmerPayments'
 import { clientReceiptsApi } from './clientReceipts'
 import { BillsAwaitingPayment } from './BillsAwaitingPayment'
@@ -33,11 +36,11 @@ const PAGE_SIZE = 50
 /**
  * Farmer payments (guideline 8.12) and client receipts (8.13) registers: every voucher with the
  * bills it settled; a payment not applied to a bill is shown as an advance. Both are filtered and
- * paged on the server; an owner cancels one with a reason (PRD 20.3).
+ * paged on the server; cancelling one needs its own permission and a reason (PRD 20.3).
  */
 export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
   const { t } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm, can } = useFirm()
   const cfg = partyMoney[kind]
   const accounts = useMoneyAccounts(firm.id).data ?? []
   const [params, setParams] = useSearchParams()
@@ -58,7 +61,7 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
   const pages = Math.max(1, Math.ceil(list.total / PAGE_SIZE))
   const anyFilter = FILTER_KEYS.some((k) => f[k])
   const ns = cfg.ns
-  const canCancel = role === 'owner'
+  const canCancel = can(kind === 'farmer' ? 'farmer_payment.cancel' : 'client_receipt.cancel')
   const [cancelling, setCancelling] = useState<MoneyRow | null>(null)
   const [cancelKey, setCancelKey] = useState(newActionKey)
   const billLabel = (ref: string) => (ref === OPENING_REF ? t('openingBalances.item') : ref)
@@ -74,7 +77,18 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
       <PageHeader
         title={t(`${ns}.title`)}
         description={t(`${ns}.description`)}
-        actions={<Link to={`${cfg.basePath}/new`} className={buttonVariants()}><Plus aria-hidden="true" />{t(`${ns}.new`)}</Link>}
+        actions={
+          <>
+            <ExportMenu report={kind === 'farmer' ? 'FARMER_PAYMENTS' : 'CLIENT_RECEIPTS'} title={t(`${ns}.title`)} from={f.from} to={f.to} disabled={list.total === 0}
+              filters={[
+                [t(`${ns}.filters.party`), f.q.trim()],
+                [t(`${ns}.filters.account`), accounts.find((a) => a.id === f.account)?.name],
+                [t(`${ns}.filters.mode`), f.mode && t(`farmerDetail.modes.${f.mode}`)],
+              ]}
+              load={async () => partyMoneyGrid(t, ns, await loadAllMoneyRows(kind, f))} />
+            <ActionLink to={`${cfg.basePath}/new`} className={buttonVariants()}><Plus aria-hidden="true" />{t(`${ns}.new`)}</ActionLink>
+          </>
+        }
       />
 
       <BillsAwaitingPayment kind={kind} id="waiting" />
@@ -114,7 +128,7 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
           <EmptyState icon={HandCoins} message={anyFilter ? t(`${ns}.noResults`) : t(`${ns}.empty`)}
             action={anyFilter
               ? <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button>
-              : <Link to={`${cfg.basePath}/new`} className={buttonVariants()}>{t(`${ns}.new`)}</Link>} />
+              : <ActionLink to={`${cfg.basePath}/new`} className={buttonVariants()}>{t(`${ns}.new`)}</ActionLink>} />
         ) : (
           <Table>
             <THead>
@@ -138,14 +152,14 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
                     {r.cancelled && <Badge tone="danger-outline" className="ml-2">{t('status.document.cancelled')}</Badge>}
                     {r.cancelled && r.cancelReason && <span className="block text-xs font-normal">{r.cancelReason}</span>}
                   </Td>
-                  <Td primary><Link to={cfg.partyPath(r.party.id)} className="text-primary hover:underline">{r.party.name}</Link></Td>
+                  <Td primary><RecordLink to={cfg.partyPath(r.party.id)} className="text-primary hover:underline">{r.party.name}</RecordLink></Td>
                   <Td>{t(`farmerDetail.modes.${r.mode}`)}{r.reference && <span className="block text-xs text-ink-secondary">{r.reference}</span>}</Td>
                   <Td>{r.account?.name ?? '–'}</Td>
                   <Td>
                     {r.allocations.map((a) => (
-                      <Link key={a.billId} to={a.to} className="block whitespace-nowrap text-primary hover:underline">
+                      <RecordLink key={a.billId} to={a.to} className="block whitespace-nowrap text-primary hover:underline">
                         {billLabel(a.ref)} · {formatRupees(a.amount)}
-                      </Link>
+                      </RecordLink>
                     ))}
                     {!r.cancelled && r.advance.gt(0) && <Badge tone="info">{t('money.advanceNote')}</Badge>}
                   </Td>

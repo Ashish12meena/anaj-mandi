@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AUDIT_PAGE_SIZE, fetchAuditLog, linkPath } from './auditLog'
 
-const none = { from: '', to: '', user: '', type: '', action: '' }
+const none = { from: '', to: '', user: '', type: '', action: '', activity: '' }
 
 describe('audit log links', () => {
   it('opens a record by id, a register by voucher number, or a settings screen', () => {

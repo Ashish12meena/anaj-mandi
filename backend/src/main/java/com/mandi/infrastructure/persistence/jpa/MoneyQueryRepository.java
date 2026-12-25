@@ -133,8 +133,8 @@ public interface MoneyQueryRepository extends Repository<Expense, Long> {
     @Query(value = """
             select p from Payment p left join Party f on f.id = p.partyId and f.firmId = p.firmId
             where p.firmId = :firmId and p.kind = :kind
-              and (:from is null or p.paymentDate >= :from)
-              and (:to is null or p.paymentDate <= :to)
+              and (cast(:from as LocalDate) is null or p.paymentDate >= :from)
+              and (cast(:to as LocalDate) is null or p.paymentDate <= :to)
               and (:partyId is null or p.partyId = :partyId)
               and (:accountId is null or p.moneyAccountId = :accountId)
               and (:mode is null or p.mode = :mode)
@@ -144,8 +144,8 @@ public interface MoneyQueryRepository extends Repository<Expense, Long> {
             countQuery = """
             select count(p) from Payment p left join Party f on f.id = p.partyId and f.firmId = p.firmId
             where p.firmId = :firmId and p.kind = :kind
-              and (:from is null or p.paymentDate >= :from)
-              and (:to is null or p.paymentDate <= :to)
+              and (cast(:from as LocalDate) is null or p.paymentDate >= :from)
+              and (cast(:to as LocalDate) is null or p.paymentDate <= :to)
               and (:partyId is null or p.partyId = :partyId)
               and (:accountId is null or p.moneyAccountId = :accountId)
               and (:mode is null or p.mode = :mode)
@@ -160,8 +160,8 @@ public interface MoneyQueryRepository extends Repository<Expense, Long> {
     @Query("""
             select sum(p.amount) from Payment p left join Party f on f.id = p.partyId and f.firmId = p.firmId
             where p.firmId = :firmId and p.kind = :kind
-              and (:from is null or p.paymentDate >= :from)
-              and (:to is null or p.paymentDate <= :to)
+              and (cast(:from as LocalDate) is null or p.paymentDate >= :from)
+              and (cast(:to as LocalDate) is null or p.paymentDate <= :to)
               and (:partyId is null or p.partyId = :partyId)
               and (:accountId is null or p.moneyAccountId = :accountId)
               and (:mode is null or p.mode = :mode)

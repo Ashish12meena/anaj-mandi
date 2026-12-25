@@ -49,6 +49,7 @@ import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.PartyType;
 import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.PaymentTargetType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
@@ -57,7 +58,7 @@ import com.mandi.infrastructure.config.properties.AppProperties;
  *
  * <p><b>Recording</b> (owner or staff): the date is not after today and not locked; the farmer is
  * active; the cash or bank account is active. The farmer row is locked first, so two payments to
- * one farmer take turns, then the farmer's open bills (sql/v1/11_money.sql: the target, then the
+ * one farmer take turns, then the farmer's open bills (db/migration/V1_11__money.sql: the target, then the
  * payment). The payment gets the next PAY voucher number and posts Dr Farmer payable (the farmer) /
  * Cr the account. It is applied to the bills the user chose, or, when none were chosen, to the
  * oldest dues first (an opening balance, then purchases by date); never more than a bill's
@@ -65,7 +66,7 @@ import com.mandi.infrastructure.config.properties.AppProperties;
  * goes below zero and the next purchase confirmed for them takes it. An account may go below zero:
  * the screen warns first (PRD 13.4).
  *
- * <p><b>Cancelling</b> (owner only, with a reason, while its date is open): the payment row is
+ * <p><b>Cancelling</b> (with a reason, while its date is open): the payment row is
  * locked, then the bills it settled; the entry is reversed on the payment's date, its allocations
  * are released so those bills are owed again, and the payment stays, marked cancelled.
  */
@@ -121,7 +122,7 @@ class FarmerPaymentService implements RecordFarmerPaymentUseCase, CancelFarmerPa
     public FarmerPaymentResult record(RecordFarmerPaymentCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.FARMER_PAYMENT_RECORD);
 
         List<FieldViolation> problems = new ArrayList<>();
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
@@ -276,7 +277,7 @@ class FarmerPaymentService implements RecordFarmerPaymentUseCase, CancelFarmerPa
     public FarmerPaymentResult cancel(CancelFarmerPaymentCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.FARMER_PAYMENT_CANCEL);
         List<FieldViolation> problems = new ArrayList<>();
         String reason = text(problems, "reason", c.reason(), MAX_REASON, false);
         if (reason == null && problems.isEmpty()) {

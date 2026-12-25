@@ -13,9 +13,10 @@ import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.common.error.ApiException;
 import com.mandi.common.error.FieldErrorCode;
 import com.mandi.common.error.FieldViolation;
+import com.mandi.domain.enums.Permission;
 
 /**
- * The firm's position on a date (PRD 19.6), from the balances of the books up to it. Any member reads it.
+ * The firm's position on a date (PRD 19.6), from the balances of the books up to it. Each action needs its permission.
  * Accounts without a balance on the date are left out of the cash list.
  */
 @Service
@@ -33,7 +34,7 @@ class FinancialOverviewService implements GetFinancialOverviewUseCase {
     @Transactional(readOnly = true)
     public FinancialOverviewResult get(FinancialOverviewQuery q) {
         long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.require(firmId, q.actorUserId(), Permission.REPORT_FINANCIAL_OVERVIEW);
         LocalDate today = books.today();
         LocalDate asOf = q.asOf() == null ? today : q.asOf();
         if (asOf.isAfter(today)) {

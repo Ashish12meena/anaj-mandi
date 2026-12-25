@@ -21,7 +21,7 @@ import com.mandi.domain.enums.RecordStatus;
 /**
  * Stock moved between two godowns of the firm (PRD 11.4).
  *
- * <p>Table {@code stock_transfers} - sql/v1/09_stock.sql. The database enforces that file's
+ * <p>Table {@code stock_transfers} - db/migration/V1_09__stock.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * The status and cancellation fields change only through {@link #cancel}
  * (docs/architecture.md section 4.4).

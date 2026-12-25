@@ -18,7 +18,7 @@ import com.mandi.domain.enums.MoneyAccountType;
 /**
  * A cash or bank account of the firm, each with its own ledger account (PRD 13.2).
  *
- * <p>Table {@code money_accounts} - sql/v1/05_ledger.sql. The database enforces that file's
+ * <p>Table {@code money_accounts} - db/migration/V1_05__ledger.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

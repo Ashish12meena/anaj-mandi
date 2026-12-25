@@ -8,7 +8,7 @@ import java.util.UUID;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.enums.PartyType;
 
-/** A firm's farmers and clients (sql/v1/04_parties.sql) and their journal balances (sql/v1/05_ledger.sql). */
+/** A firm's farmers and clients (db/migration/V1_04__parties.sql) and their journal balances (db/migration/V1_05__ledger.sql). */
 public interface PartyRepositoryPort {
 
     Party save(Party party);

@@ -59,7 +59,7 @@ public class FirmMandiApiMapper {
     // ------------------------------------------------------------------ responses
 
     public FirmMandiListResponse toResponse(FirmMandiListResult r) {
-        return new FirmMandiListResponse(r.myRole(), r.mandis().stream().map(this::toResponse).toList(),
+        return new FirmMandiListResponse(r.mandis().stream().map(this::toResponse).toList(),
                 r.available().stream().map(masters::toResponse).toList());
     }
 
@@ -70,7 +70,7 @@ public class FirmMandiApiMapper {
     }
 
     public MandiRulesResponse toResponse(MandiRulesResult r) {
-        return new MandiRulesResponse(r.myRole(), r.mandiId(), r.today(), r.lockDate(),
+        return new MandiRulesResponse(r.mandiId(), r.today(), r.lockDate(),
                 r.charges().stream().map(FirmMandiApiMapper::charge).toList(),
                 r.weightRules().stream().map(FirmMandiApiMapper::weight).toList(),
                 r.roundingRules().stream().map(FirmMandiApiMapper::rounding).toList(),

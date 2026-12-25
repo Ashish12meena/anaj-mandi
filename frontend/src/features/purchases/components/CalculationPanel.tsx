@@ -17,7 +17,7 @@ import { chargeBasisText, kgText } from './chargeText'
  * rate and gross amount -> itemised farmer deductions -> firm-paid charges (separate) ->
  * NET FARMER PAYABLE. Nothing is hidden behind one total.
  */
-export function CalculationPanel({ id, preview, settings, rate, rateUnit, bagCount, optionalRules, actions, onOverride, onToggleRemove, onAdd, onAddOneOff, note }: {
+export function CalculationPanel({ id, preview, settings, rate, rateUnit, bagCount, optionalRules, actions, onOverride, onToggleRemove, canOverride = true, onAdd, onAddOneOff, note }: {
   id?: string
   preview: PurchasePreview
   settings: PurchaseSettings
@@ -28,6 +28,8 @@ export function CalculationPanel({ id, preview, settings, rate, rateUnit, bagCou
   actions: ReactNode
   onOverride: (line: ChargeLineResult) => void
   onToggleRemove: (line: ChargeLineResult) => void
+  /** The person may change or remove a calculated charge. The offline calculator saves nothing: always. */
+  canOverride?: boolean
   onAdd: (ruleId: string) => void
   onAddOneOff: () => void
   /** Shown under the title; defaults to the purchase-screen preview note. */
@@ -82,7 +84,7 @@ export function CalculationPanel({ id, preview, settings, rate, rateUnit, bagCou
           <Group title={t('newPurchase.charges.farmer')}>
             {preview.farmerLines.map((line) => (
               <ChargeRow key={line.rule.id} line={line} name={pickName({ name_en: line.rule.nameEn, name_hi: line.rule.nameHi }, i18n.language)}
-                basis={basisText(line)} onOverride={() => onOverride(line)} onToggleRemove={() => onToggleRemove(line)} />
+                basis={basisText(line)} canOverride={canOverride} onOverride={() => onOverride(line)} onToggleRemove={() => onToggleRemove(line)} />
             ))}
             <Row label={t('newPurchase.calc.farmerDeductions')} value={`− ${formatRupees(preview.farmerDeductionsTotal)}`} strong />
             <div>
@@ -106,7 +108,7 @@ export function CalculationPanel({ id, preview, settings, rate, rateUnit, bagCou
             <Group title={t('newPurchase.charges.firm')} note={t('newPurchase.charges.firmNote')}>
               {preview.firmLines.map((line) => (
                 <ChargeRow key={line.rule.id} line={line} name={pickName({ name_en: line.rule.nameEn, name_hi: line.rule.nameHi }, i18n.language)}
-                  basis={basisText(line)} onOverride={() => onOverride(line)} onToggleRemove={() => onToggleRemove(line)} />
+                  basis={basisText(line)} canOverride={canOverride} onOverride={() => onOverride(line)} onToggleRemove={() => onToggleRemove(line)} />
               ))}
               <Row label={t('newPurchase.calc.firmCharges')} value={formatRupees(preview.firmChargesTotal)} />
             </Group>
@@ -155,14 +157,18 @@ export function Row({ label, value, note, strong }: { label: ReactNode; value: R
   )
 }
 
-export function ChargeRow({ line, name, basis, onOverride, onToggleRemove }: {
+export function ChargeRow({ line, name, basis, canOverride = true, onOverride, onToggleRemove }: {
   line: ChargeLineResult
   name: string
   basis: string
+  canOverride?: boolean
   onOverride: () => void
   onToggleRemove: () => void
 }) {
   const { t } = useTranslation()
+  const typed = Boolean(line.rule.oneOff)
+  // Taking off a line the person added, or going back to the calculated charge, is not an override.
+  const canRemove = canOverride || typed || !line.rule.autoApply || line.removed
   return (
     <div className="rounded-md border border-line px-3 py-2">
       <div className="flex items-baseline justify-between gap-3">
@@ -177,14 +183,14 @@ export function ChargeRow({ line, name, basis, onOverride, onToggleRemove }: {
           {line.overridden && <> · <span className="line-through">{t('newPurchase.charges.calculated', { amount: formatRupees(line.calculated.value) })}</span></>}
         </span>
         <span className="ml-auto flex gap-1">
-          {!line.removed && (
+          {!line.removed && (canOverride || typed) && (
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onOverride}>
               <SquarePen aria-hidden="true" />{t('newPurchase.charges.override')}
             </Button>
           )}
-          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onToggleRemove}>
+          {canRemove && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onToggleRemove}>
             {line.removed ? <><RotateCcw aria-hidden="true" />{t('newPurchase.charges.restore')}</> : <><X aria-hidden="true" />{t('newPurchase.charges.remove')}</>}
-          </Button>
+          </Button>}
         </span>
       </div>
       {(line.removed || line.overridden) && (

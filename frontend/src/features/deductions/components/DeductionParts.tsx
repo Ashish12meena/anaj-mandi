@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Check, MoreHorizontal, X, XCircle } from 'lucide-react'
 import Decimal from 'decimal.js'
 import { toast } from 'sonner'
+import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -30,13 +30,12 @@ export function DeductionStatusBadge({ status }: { status: DeductionStatus }) {
 }
 
 /**
- * Deductions with their decisions; the owner approves or rejects a pending one and cancels an approved
- * one (PRD 12.6). `showFarmer` for the register, `showPurchase` everywhere but a purchase's own page.
+ * Deductions with their decisions; approving or rejecting a pending one, and cancelling an approved
+ * one, each need their own permission (PRD 12.6). `showFarmer` for the register, `showPurchase` everywhere but a purchase's own page.
  */
 export function DeductionsTable({ rows, showFarmer, showPurchase = true }: { rows: Deduction[]; showFarmer?: boolean; showPurchase?: boolean }) {
   const { t } = useTranslation()
-  const { firm, role } = useFirm()
-  const isOwner = role === 'owner'
+  const { firm, can } = useFirm()
   const [deciding, setDeciding] = useState<{ d: Deduction; approve: boolean } | null>(null)
   const [cancelling, setCancelling] = useState<Deduction | null>(null)
   const [cancelKey, setCancelKey] = useState(newActionKey)
@@ -69,13 +68,13 @@ export function DeductionsTable({ rows, showFarmer, showPurchase = true }: { row
                 <Td className="whitespace-nowrap">{formatDate(d.date)}</Td>
                 {showFarmer && (
                   <Td primary className="whitespace-nowrap">
-                    {d.farmer ? <Link to={`/farmers/${d.farmer.id}?tab=deductions`} className="font-medium text-primary hover:underline">{d.farmer.name}</Link> : '–'}
+                    {d.farmer ? <RecordLink to={`/farmers/${d.farmer.id}?tab=deductions`} className="font-medium text-primary hover:underline">{d.farmer.name}</RecordLink> : '–'}
                     {d.farmer?.village && <span className="block text-xs text-ink-secondary">{d.farmer.village}</span>}
                   </Td>
                 )}
                 {showPurchase && (
                   <Td className="whitespace-nowrap">
-                    {d.purchase ? <Link to={`/purchases/${d.purchase.id}`} className="text-primary hover:underline">{d.purchase.number}</Link> : '–'}
+                    {d.purchase ? <RecordLink to={`/purchases/${d.purchase.id}`} className="text-primary hover:underline">{d.purchase.number}</RecordLink> : '–'}
                   </Td>
                 )}
                 <Td primary={!showFarmer}>
@@ -95,7 +94,7 @@ export function DeductionsTable({ rows, showFarmer, showPurchase = true }: { row
                 </Td>
                 <Td numeric className={cn('font-semibold', off && 'line-through')}>{formatRupees(d.amount)}</Td>
                 <Td className="whitespace-nowrap text-right">
-                  {isOwner && d.status === 'pending' && (
+                  {can('deduction.approve') && d.status === 'pending' && (
                     <span className="inline-flex gap-1">
                       <Button size="sm" variant="secondary" onClick={() => setDeciding({ d, approve: true })}>
                         <Check aria-hidden="true" />{t('farmerDetail.approve')}
@@ -105,7 +104,7 @@ export function DeductionsTable({ rows, showFarmer, showPurchase = true }: { row
                       </Button>
                     </span>
                   )}
-                  {isOwner && d.status === 'approved' && (
+                  {can('deduction.cancel') && d.status === 'approved' && (
                     <DropdownMenu>
                       <DropdownMenuTrigger className="flex size-9 items-center justify-center rounded-md hover:bg-surface-muted" aria-label={`${t('common.actions')} ${d.reason}`}>
                         <MoreHorizontal className="size-4" aria-hidden="true" />

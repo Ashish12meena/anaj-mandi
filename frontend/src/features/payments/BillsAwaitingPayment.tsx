@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import Decimal from 'decimal.js'
 import { HandCoins } from 'lucide-react'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
+import { ParchiNote } from '@/components/data-display/ParchiNote'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Panel, PanelHeader } from '@/components/ui/panel'
@@ -43,7 +45,7 @@ export function BillsAwaitingPayment({ kind, limit, id }: { kind: PartyKind; lim
         title={t(`${ns}.title`)}
         description={t('waiting.summary', { count: bills.length, amount: formatRupees(total) })}
         actions={limit && bills.length > limit
-          ? <Link to={`${cfg.basePath}#waiting`} className="text-sm font-medium text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('waiting.seeAll', { count: bills.length })}</Link>
+          ? <ActionLink to={`${cfg.basePath}#waiting`} className="text-sm font-medium text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('waiting.seeAll', { count: bills.length })}</ActionLink>
           : undefined}
       />
       <Table>
@@ -63,9 +65,10 @@ export function BillsAwaitingPayment({ kind, limit, id }: { kind: PartyKind; lim
             return (
               <Tr key={b.id}>
                 <Td primary className="whitespace-nowrap">
-                  <Link to={b.to} className="font-medium text-primary hover:underline">{b.ref === OPENING_REF ? t('openingBalances.item') : b.ref}</Link>
+                  <RecordLink to={b.to} className="font-medium text-primary hover:underline">{b.ref === OPENING_REF ? t('openingBalances.item') : b.ref}</RecordLink>
+                  <ParchiNote number={b.parchi} />
                 </Td>
-                <Td primary><Link to={cfg.partyPath(b.party.id)} className="hover:underline">{b.party.name}</Link></Td>
+                <Td primary><RecordLink to={cfg.partyPath(b.party.id)} className="hover:underline">{b.party.name}</RecordLink></Td>
                 <Td className="whitespace-nowrap">{formatDate(b.date)}</Td>
                 <Td className="whitespace-nowrap">
                   {days > LONG_WAIT_DAYS
@@ -74,9 +77,9 @@ export function BillsAwaitingPayment({ kind, limit, id }: { kind: PartyKind; lim
                 </Td>
                 <Td numeric className="font-semibold">{formatRupees(b.outstanding)}</Td>
                 <Td actions className="w-px whitespace-nowrap text-right">
-                  <Link to={payBillPath(kind, b.party.id, b.id, b.outstanding)} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                  <ActionLink to={payBillPath(kind, b.party.id, b.id, b.outstanding)} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
                     <HandCoins aria-hidden="true" />{t(`${ns}.pay`)}
-                  </Link>
+                  </ActionLink>
                 </Td>
               </Tr>
             )

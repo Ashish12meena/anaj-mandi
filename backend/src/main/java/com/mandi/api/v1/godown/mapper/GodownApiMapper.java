@@ -24,13 +24,13 @@ public class GodownApiMapper {
     }
 
     public GodownListResponse toResponse(GodownListResult result) {
-        return new GodownListResponse(result.myRole(), result.godowns().stream().map(this::toResponse).toList());
+        return new GodownListResponse(result.godowns().stream().map(this::toResponse).toList());
     }
 
     public GodownResponse toResponse(GodownResult g) {
         return new GodownResponse(g.id(), g.name(), g.address(), g.isDefault(), g.isActive(),
                 g.stock().stream().map(s -> new GodownResponse.Stock(s.cropId(), s.cropNameEn(), s.cropNameHi(),
                         s.quantityKg().toPlainString(), s.bagCount(), s.value().toPlainString())).toList(),
-                g.stockValue().toPlainString());
+                g.stockValue() == null ? null : g.stockValue().toPlainString());
     }
 }

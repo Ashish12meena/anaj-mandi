@@ -11,8 +11,7 @@ import { allClients } from '@/mocks/clientStore'
 /**
  * Farmers and clients of the active firm (PRD 7), for both modes (app/config.ts). The two are the
  * same kind of record; `features/farmers/farmers.ts` and `features/clients/clients.ts` each make
- * one module with {@link partyModule}. Owner and staff alike list, add, edit, deactivate and
- * reactivate.
+ * one module with {@link partyModule}.
  *
  * - Backend: /api/v1/farmers or /api/v1/clients, and /api/v1/parties/same-mobile for the
  *   duplicate-number warning (both kinds; a warning, never a block, PRD 7.3). The balance comes
@@ -43,8 +42,9 @@ export type Party = PartyDetails & {
   /**
    * Farmer: positive = the firm owes the farmer, negative = the farmer holds an advance (PRD 12.1).
    * Client: positive = the client owes the firm, negative = an advance from the client (PRD 14.6).
+   * Null: this person may choose the party but not see what is owed.
    */
-  balance: Decimal
+  balance: Decimal | null
   /** "YYYY-MM-DD" of the latest purchase or sale, payment or opening balance; null when none. */
   lastActivity: string | null
 }
@@ -129,13 +129,13 @@ export function partyModule(kind: PartyKind, demoStore: DemoPartyStore) {
 
 type PartyWire = {
   id: string; name: string; mobile: string | null; email: string | null; villageCity: string | null; address: string | null
-  district: string | null; state: string | null; notes: string | null; isActive: boolean; balance: string; lastActivityOn: string | null
+  district: string | null; state: string | null; notes: string | null; isActive: boolean; balance: string | null; lastActivityOn: string | null
 }
 
 const fromWire = (p: PartyWire): Party => ({
   id: p.id, name: p.name, mobile: p.mobile ? normaliseMobile(p.mobile) : '', email: p.email ?? '', village: p.villageCity ?? '',
   address: p.address ?? '', district: p.district ?? '', state: p.state ?? '', notes: p.notes ?? '',
-  isActive: p.isActive, balance: new Decimal(p.balance), lastActivity: p.lastActivityOn,
+  isActive: p.isActive, balance: p.balance === null ? null : new Decimal(p.balance), lastActivity: p.lastActivityOn,
 })
 
 const toWire = (d: PartyDetails) => ({

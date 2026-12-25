@@ -20,14 +20,15 @@ import com.mandi.application.port.out.ExpensePage;
 import com.mandi.application.port.out.ExpenseSearchCriteria;
 import com.mandi.application.port.out.LedgerRepositoryPort;
 import com.mandi.application.port.out.MoneyRepositoryPort;
+import com.mandi.application.service.export.ExportRows;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.domain.entity.ledger.ExpenseCategory;
 import com.mandi.domain.entity.ledger.MoneyAccount;
 import com.mandi.domain.enums.ExpensePaymentStatus;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.RecordStatus;
 
-/** Reading expenses (PRD 15, 19.5) and the firm's expense categories (PRD 15.2). Any member reads them. */
+/** Reading expenses (PRD 15, 19.5) and the firm's expense categories (PRD 15.2). Each action needs its permission. */
 @Service
 class ExpenseQueryService implements ListExpensesUseCase, ListExpenseCategoriesUseCase {
 
@@ -55,9 +56,13 @@ class ExpenseQueryService implements ListExpensesUseCase, ListExpenseCategoriesU
     @Transactional(readOnly = true)
     public ExpenseListResult list(ExpensesQuery q) {
         Long firmId = q.firmId();
-        MembershipRole role = access.roleOf(firmId, q.actorUserId());
-        int page = q.page() == null || q.page() < 1 ? 1 : q.page();
-        int size = q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
+        access.require(firmId, q.actorUserId(), Permission.EXPENSE_VIEW);
+        if (q.export()) {
+            access.require(firmId, q.actorUserId(), Permission.REPORT_EXPORT);
+        }
+        int page = q.export() || q.page() == null || q.page() < 1 ? 1 : q.page();
+        int size = q.export() ? ExportRows.MAX
+                : q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
         BigDecimal none = BigDecimal.ZERO.setScale(2);
 
         // A filter on something the firm does not have matches nothing.
@@ -66,7 +71,7 @@ class ExpenseQueryService implements ListExpensesUseCase, ListExpenseCategoriesU
         Optional<Long> accountId = q.moneyAccountId() == null ? Optional.empty()
                 : ledger.findMoneyAccount(firmId, q.moneyAccountId()).map(MoneyAccount::getId);
         if ((q.categoryId() != null && categoryId.isEmpty()) || (q.moneyAccountId() != null && accountId.isEmpty())) {
-            return new ExpenseListResult(role, List.of(), 0, page, size, none, none, 0);
+            return new ExpenseListResult(List.of(), 0, page, size, none, none, 0);
         }
         ExpensePaymentStatus paymentStatus = null;
         RecordStatus status = null;
@@ -86,7 +91,10 @@ class ExpenseQueryService implements ListExpensesUseCase, ListExpenseCategoriesU
         String search = q.search() == null || q.search().isBlank() ? null : q.search().strip();
         ExpensePage found = money.searchExpenses(firmId, new ExpenseSearchCriteria(q.from(), q.to(), categoryId.orElse(null),
                 search, accountId.orElse(null), paymentStatus, status, page - 1, size));
-        return new ExpenseListResult(role, views.all(firmId, found.items()), found.total(), page, size,
+        if (q.export()) {
+            ExportRows.check(found.total());
+        }
+        return new ExpenseListResult(views.all(firmId, found.items()), found.total(), page, size,
                 found.activeAmount(), found.unpaidAmount(), found.unpaidCount());
     }
 

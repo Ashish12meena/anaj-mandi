@@ -2,7 +2,7 @@
 
 | File | For whom |
 |---|---|
-| [Mandi_Tester_Guide.pdf](Mandi_Tester_Guide.pdf) | People trying out or testing the demo (traders, staff, reviewers). How to open it, log in, the main jobs, a phone section, a tick-box checklist and how to report a problem. 17 A4 pages. |
+| [Mandi_Tester_Guide.pdf](Mandi_Tester_Guide.pdf) | People trying out or testing the demo (traders, staff, reviewers). How to open it, log in, the main jobs, a phone section, a tick-box checklist and how to report a problem. 18 A4 pages. |
 
 **Before sending the PDF:** write the demo link in the box on the front page (or ask for it to be
 printed in; see below).

@@ -21,7 +21,7 @@ export const ClientPicker = forwardRef<HTMLButtonElement, {
   'aria-describedby'?: string
 }>(function ClientPicker({ dueFirst, ...props }, ref) {
   const { t } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const sample = useSampleClients()
   const server = useClients(USE_BACKEND ? firm.id : undefined)
   const parties = USE_BACKEND ? (server.data ?? []) : sample
@@ -51,7 +51,7 @@ export const ClientPicker = forwardRef<HTMLButtonElement, {
       placeholder={t('newSale.fields.clientSearch')}
       noneLabel={t('newSale.fields.noClient')}
       addLabel={t('newSale.fields.addClient')}
-      renderAdd={(p) => <AddPartyDialog {...p} title={t('clients.newTitle')} addLabel={t('clients.add')} create={create} />}
+      renderAdd={can('client.edit') ? (p) => <AddPartyDialog {...p} title={t('clients.newTitle')} addLabel={t('clients.add')} create={create} /> : undefined}
     />
   )
 })

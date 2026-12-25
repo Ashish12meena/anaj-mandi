@@ -112,6 +112,15 @@ async function csrfToken(fresh: boolean): Promise<string | undefined> {
   return readCookie(CSRF_COOKIE)
 }
 
+/** Refusals that mean the person's role or ticks changed since this device last asked. */
+const ACCESS_CODES = ['PERMISSION_REQUIRED', 'OWNER_ONLY']
+let accessRefused: () => void = () => {}
+
+/** Sets what happens when the server refuses an action for lack of permission (features/auth/session.ts). */
+export function onAccessRefused(listener: () => void) {
+  accessRefused = listener
+}
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -130,6 +139,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   }
 
   if (!response.ok || !envelope?.success) {
+    if (envelope && ACCESS_CODES.includes(envelope.code)) accessRefused()
     throw new ApiError(
       response.status,
       // No envelope with a 5xx: the backend itself did not answer (e.g. not started; the dev

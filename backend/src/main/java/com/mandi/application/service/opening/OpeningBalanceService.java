@@ -49,16 +49,15 @@ import com.mandi.domain.entity.opening.OpeningBalanceEntry;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.JournalSourceType;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MovementType;
 import com.mandi.domain.enums.OpeningEntryType;
 import com.mandi.domain.enums.PartyType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.RecordStatus;
 import com.mandi.domain.enums.StockSourceType;
 
 /**
- * Opening balances (PRD 16, Data Model 7.11 and 8.3). Any member sees them; only an owner adds or
- * cancels, and only while the go-live date is not locked (DATE_LOCKED).
+ * Opening balances (PRD 16, Data Model 7.11 and 8.3). Any member reads; each change needs its permission.
  *
  * <ul>
  *   <li>Every entry is dated on the go-live date, even when added later (a forgotten farmer).</li>
@@ -116,7 +115,7 @@ class OpeningBalanceService implements GetOpeningBalancesUseCase, AddOpeningBala
     @Transactional(readOnly = true)
     public OpeningBalancesResult get(OpeningBalancesQuery query) {
         Long firmId = query.firmId();
-        MembershipRole role = access.roleOf(firmId, query.actorUserId());
+        access.roleOf(firmId, query.actorUserId());
         Firm firm = firms.findFirm(firmId).orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
         Names names = names(firmId, openings.findAll(firmId));
         List<OpeningBalanceResult> entries = names.entries().stream().map(e -> toResult(e, names)).toList();
@@ -124,7 +123,7 @@ class OpeningBalanceService implements GetOpeningBalancesUseCase, AddOpeningBala
                 .map(c -> new OpeningBalancesResult.Category(c.getPublicId(), c.getNameEn(), c.getNameHi(),
                         c.getSystemKey(), c.isActive()))
                 .toList();
-        return new OpeningBalancesResult(role, firm.getGoLiveDate(), firm.getLockDate(),
+        return new OpeningBalancesResult(firm.getGoLiveDate(), firm.getLockDate(),
                 !periods.isLocked(firmId, firm.getGoLiveDate()), entries, categories);
     }
 
@@ -135,7 +134,7 @@ class OpeningBalanceService implements GetOpeningBalancesUseCase, AddOpeningBala
     public OpeningBalanceResult add(AddOpeningBalanceCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.SETTINGS_OPENING_BALANCES);
         // One at a time per firm, so "one entry per account / godown + crop" holds.
         Firm firm = firms.lockFirm(firmId).orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
         periods.requireOpen(firmId, firm.getGoLiveDate());
@@ -236,7 +235,7 @@ class OpeningBalanceService implements GetOpeningBalancesUseCase, AddOpeningBala
     public OpeningBalanceResult cancel(CancelOpeningBalanceCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.SETTINGS_OPENING_BALANCES);
         OpeningBalanceEntry entry = openings.findForUpdate(firmId, c.entryId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.OPENING_NOT_FOUND));
         if (entry.getStatus() != RecordStatus.ACTIVE) {

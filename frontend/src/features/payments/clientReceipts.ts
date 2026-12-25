@@ -3,6 +3,7 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { pageOf, pageParams, type PageNo } from '@/services/api/paging'
 import { firms, moneyAccounts as sampleAccounts, openingPartyBalances } from '@/mocks/data'
 import { clientLedger, clientReceipts as sampleReceipts, sales as sampleSales } from '@/mocks/stock'
 import { allClients } from '@/mocks/clientStore'
@@ -103,6 +104,9 @@ async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
   return value
 }
 
+/** Every receipt that matches, for a file. */
+export const loadAllClientReceipts = async (filters: ClientReceiptFilters) => (await source.list(filters, 'all', 0)).items
+
 export const clientReceiptsApi = {
   /** Takes an idempotency key (`newActionKey()`), made once per user action and sent again on a retry. */
   record: (firmId: string, input: ClientReceiptInput, key: string) => changed(firmId, source.record(input, key)),
@@ -111,7 +115,7 @@ export const clientReceiptsApi = {
 }
 
 type Source = {
-  list(f: ClientReceiptFilters, page: number, size: number): Promise<ClientReceiptPage>
+  list(f: ClientReceiptFilters, page: PageNo, size: number): Promise<ClientReceiptPage>
   openBills(clientId?: string): Promise<ClientBill[]>
   statement(clientId: string): Promise<ClientStatement>
   record(input: ClientReceiptInput, key: string): Promise<ClientReceiptRecord>
@@ -153,8 +157,8 @@ const billFromWire = (w: BillWire): ClientBill => ({
 
 const SOURCES: Record<string, ClientStatementSource> = { SALE: 'sale', PAYMENT: 'receipt', OPENING_BALANCE_ENTRY: 'opening' }
 
-const listQuery = (f: ClientReceiptFilters, page: number, size: number) => {
-  const p = new URLSearchParams({ page: String(page), size: String(size) })
+const listQuery = (f: ClientReceiptFilters, page: PageNo, size: number) => {
+  const p = pageParams(page, size)
   if (f.from) p.set('from', f.from)
   if (f.to) p.set('to', f.to)
   if (f.q.trim()) p.set('q', f.q.trim())
@@ -229,7 +233,7 @@ const demo: Source = {
         && (!f.mode || r.mode === f.mode) && (!f.client || r.client.id === f.client)
         && (!q || r.client.name.toLowerCase().includes(q) || r.voucherNo.toLowerCase().includes(q)))
       .sort((a, b) => b.date.localeCompare(a.date) || b.voucherNo.localeCompare(a.voucherNo))
-    return { items: found.slice((page - 1) * size, page * size), total: found.length, page, size,
+    return { items: pageOf(found, page, size), total: found.length, page: page === 'all' ? 1 : page, size,
       totalAmount: found.reduce((s, r) => s.plus(r.amount), ZERO) }
   },
   openBills: async (clientId) => demoBills(clientId),

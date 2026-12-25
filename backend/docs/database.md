@@ -2,46 +2,42 @@
 
 ## 1. Where the tables come from
 
-The tables are **not** defined in the backend project. They live in one
-place, [`sql/v1`](../../sql/v1) at the repository root, as plain SQL with
-one file per module. During development there are no migration files,
-functions, procedures or triggers ([sql/v1/README.md](../../sql/v1/README.md)).
+Flyway creates and upgrades the tables when the backend starts, on every
+machine and on the server (owner decision, 26 Dec 2026). The files are in
+[`src/main/resources/db/migration`](../src/main/resources/db/migration):
 
 ```
-sql/v1/01_identity.sql ... 15_session.sql        (source, reviewed by the owner)
-        │  copied by Maven at build time (pom.xml, <resources>)
-        ▼
-backend/target/classes/db/schema/*.sql            (inside the app)
-        │  run in order by Spring Boot when the "db-init" profile is on
-        ▼
-PostgreSQL database: 47 tables
+V1_01__identity.sql ... V1_15__session.sql    the first version, one file per module: 51 tables
+V2__..., V3__...                              every later change, one file each
 ```
 
-The order of the files is set in `application.yaml`
-(`spring.sql.init.schema-locations`). It follows the links between tables:
-for example, `ledger` comes before `settings`, and `opening` before `money`.
-`00_create_all.sql` is a helper for `psql` only, and is not copied.
+On every start Flyway runs the files that this database has not had yet, in
+order, each in its own transaction, and writes them down in the table
+`flyway_schema_history`. Then Hibernate checks the entities against the
+tables. If a file fails, its changes are rolled back and the backend does
+not start.
 
-## 2. Create the tables
+What the tables mean and why: [sql/v1/README.md](../../sql/v1/README.md).
 
-On an empty database:
+## 2. Changing a table
 
-```powershell
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,db-init"
-```
+**Never edit a file that has run on any database you want to keep.** Flyway
+compares it with what it ran, and the backend refuses to start.
 
-Normal runs use only `dev`. The tables are left as they are.
+1. Add a file with the next number: `V2__short_description.sql` (two
+   underscores). It holds only the change (`ALTER TABLE ...`), and also fills
+   in or corrects existing rows when the change needs it.
+2. If the change adds a rule the database can't hold by itself, write it at
+   the top of the file under **"Backend must enforce"**.
+3. Update the matching entity or enum (section 5) and `sql/v1/README.md`.
+4. Start the backend: Flyway runs the file, then `validate` checks the entities.
 
-Without the backend, `psql` can do the same:
-
-```powershell
-cd D:\Project\mandi\sql\v1
-psql -U root -d mandi_dev -v ON_ERROR_STOP=1 -f 00_create_all.sql
-```
+On a push, the server does the same by itself. The old version may still be
+running for a moment, so don't remove or rename a column in the same push
+that stops using it.
 
 ## 3. Start again from scratch
 
-In development, a changed table is applied by rebuilding the database.
 **This deletes all data in `mandi_dev`.**
 
 ```sql
@@ -50,24 +46,22 @@ DROP DATABASE mandi_dev;
 CREATE DATABASE mandi_dev OWNER root;
 ```
 
-Then run the `db-init` step again.
+Then start the backend.
 
-## 4. Changing a table
+## 4. A database from before Flyway
 
-1. Edit the module's file in `sql/v1` (e.g. a new column in `07_purchase.sql`).
-2. If the change adds a rule the database can't hold by itself, add it to
-   that file's **"Backend must enforce"** header.
-3. Update `sql/v1/README.md` if the change is worth the owner's review.
-4. Reset the local database (section 3) and run `db-init`.
-5. Update the matching entity / enum (section 5), then start the backend: `validate` checks them.
+Flyway refuses a database that has tables but no history, so it can never
+change the wrong one. To take over a mandi database made before 26 Dec 2026:
 
-Before the first real data goes live, the tables will be frozen as a
-baseline and changes from then on will be versioned. That is a later
-decision, and nothing is needed for it now.
+1. Back it up.
+2. Run the scripts in `sql/upgrades` that it has not had, in date order.
+3. Start the backend once with `FLYWAY_BASELINE=true`. Flyway notes the
+   tables as version 1.15 and changes nothing.
+4. Remove `FLYWAY_BASELINE`.
 
 ## 5. The tables in Java: JPA entities
 
-Every table except the two Spring Session tables (`15_session.sql`, read and written only by
+Every table except the two Spring Session tables (`V1_15__session.sql`, read and written only by
 Spring Session) has a JPA entity in `domain.entity.<module>`: **45 entities and 41 enums**, in the
 style of the owner's template service. The conventions are in
 [architecture.md §3.1](architecture.md).
@@ -107,16 +101,16 @@ infrastructure/idempotency/IdempotencyKey   (a web concern, as in the reference)
 
 - `spring.jpa.hibernate.ddl-auto: validate`: on every start Hibernate compares every entity with
   the real tables, and the backend **refuses to start** if a column is missing or has the wrong
-  type. Hibernate never creates or changes tables; they come only from `sql/v1`.
+  type. Hibernate never creates or changes tables; they come only from Flyway.
 - `EntityMappingIT` writes and reads real rows (a firm, a purchase with charge lines, a payment,
-  a balanced journal entry), then rolls back. Run it against a database built from `sql/v1`:
+  a balanced journal entry), then rolls back. Run it against a throwaway database (an empty one is filled by Flyway):
   ```powershell
   $env:MANDI_IT_DB_URL = "jdbc:postgresql://localhost:5432/mandi_dev"
   $env:MANDI_IT_DB_USER = "root"; $env:MANDI_IT_DB_PASSWORD = "your-password"
   .\mvnw.cmd test -Dtest=EntityMappingIT
   ```
 
-**After changing a file in `sql/v1`**: change the matching entity (and enum, if a CHECK list
+**After adding a migration file**: change the matching entity (and enum, if a CHECK list
 changed) by hand, then start the backend. `validate` tells you at once if the two disagree.
 
 ## 6. Rules the backend must enforce
@@ -124,7 +118,7 @@ changed) by hand, then start the backend. `validate` tells you at once if the tw
 The database checks links, required fields, allowed values, uniqueness
 and "one rule at a time". Everything else (balanced journal entries,
 never editing confirmed records, the lock date, allocation limits, and
-so on) is the backend's job. Each SQL file lists its rules at the top;
+so on) is the backend's job. Each `db/migration` file lists its rules at the top;
 [sql/v1/README.md §3](../../sql/v1/README.md) lists them all.
 
 ## 7. Conventions for database code (JPA)

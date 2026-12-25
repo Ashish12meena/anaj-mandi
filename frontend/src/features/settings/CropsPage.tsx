@@ -25,11 +25,11 @@ const BAG = /^\d+(\.\d{1,3})?$/
  */
 export function CropsPage() {
   const { t } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const query = useCrops(firm.id)
   const [editing, setEditing] = useState<Crop | 'new' | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const isOwner = query.data?.myRole === 'owner'
+  const canChange = can('settings.crops')
 
   const toggle = async (c: Crop) => {
     setBusy(c.id)
@@ -47,7 +47,7 @@ export function CropsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t('crops.title')} description={t('crops.description')}
-        actions={isOwner && <Button onClick={() => setEditing('new')}><Plus aria-hidden="true" />{t('crops.add')}</Button>} />
+        actions={canChange && <Button onClick={() => setEditing('new')}><Plus aria-hidden="true" />{t('crops.add')}</Button>} />
 
       {query.isPending && (
         <div className="flex justify-center py-16" role="status">
@@ -70,7 +70,7 @@ export function CropsPage() {
             <THead><Tr>
               <Th>{t('crops.columns.name')}</Th><Th>{t('crops.columns.nameHi')}</Th><Th>{t('crops.columns.source')}</Th>
               <Th numeric>{t('crops.columns.bag')}</Th><Th>{t('crops.columns.status')}</Th>
-              {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+              {canChange && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
             </Tr></THead>
             <TBody>
               {query.data.crops.map((c) => (
@@ -80,7 +80,7 @@ export function CropsPage() {
                   <Td>{c.isSystem ? <Badge tone="neutral">{t('crops.system')}</Badge> : <Badge tone="info">{t('crops.firm')}</Badge>}</Td>
                   <Td numeric>{c.bagWeightKg ? `${c.bagWeightKg} ${t('common.kg')}` : '–'}</Td>
                   <Td>{c.isActive ? <Badge tone="success">{t('crops.active')}</Badge> : <Badge tone="neutral">{t('crops.inactive')}</Badge>}</Td>
-                  {isOwner && (
+                  {canChange && (
                     <Td actions className="whitespace-nowrap text-right">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(c)}>{t('crops.edit')}</Button>
                       {!c.isSystem && (

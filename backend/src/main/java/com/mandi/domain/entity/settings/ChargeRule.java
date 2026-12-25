@@ -22,7 +22,7 @@ import com.mandi.domain.enums.ChargeTreatment;
 /**
  * A firm's charge for a mandi, effective-dated. A change closes the old row and adds a new one (PRD 5.4).
  *
- * <p>Table {@code charge_rules} - sql/v1/06_settings.sql. The database enforces that file's
+ * <p>Table {@code charge_rules} - db/migration/V1_06__settings.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

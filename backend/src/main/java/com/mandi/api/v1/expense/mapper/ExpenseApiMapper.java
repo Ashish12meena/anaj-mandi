@@ -36,7 +36,7 @@ public class ExpenseApiMapper {
     }
 
     public ExpenseListResponse toResponse(ExpenseListResult r) {
-        return new ExpenseListResponse(r.role(), r.items().stream().map(this::toResponse).toList(), r.total(), r.page(),
+        return new ExpenseListResponse(r.items().stream().map(this::toResponse).toList(), r.total(), r.page(),
                 r.size(), text(r.totalAmount()), text(r.unpaidAmount()), r.unpaidCount());
     }
 

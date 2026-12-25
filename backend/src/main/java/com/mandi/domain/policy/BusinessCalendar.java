@@ -32,8 +32,15 @@ public final class BusinessCalendar {
     /** {@code 2026-11-20 -> "2026-27"}, {@code 2027-03-31 -> "2026-27"}, {@code 2027-04-01 -> "2027-28"}. */
     public static String financialYearOf(LocalDate date) {
         Objects.requireNonNull(date, "date");
-        int startYear = date.getMonthValue() >= FINANCIAL_YEAR_START.getValue() ? date.getYear() : date.getYear() - 1;
+        int startYear = financialYearStart(date).getYear();
         int endYear = (startYear + 1) % 100;
         return startYear + "-" + (endYear < 10 ? "0" + endYear : String.valueOf(endYear));
+    }
+
+    /** The 1 April that starts the financial year of {@code date}: {@code 2027-03-31 -> 2026-04-01}. */
+    public static LocalDate financialYearStart(LocalDate date) {
+        Objects.requireNonNull(date, "date");
+        int year = date.getMonthValue() >= FINANCIAL_YEAR_START.getValue() ? date.getYear() : date.getYear() - 1;
+        return LocalDate.of(year, FINANCIAL_YEAR_START, 1);
     }
 }

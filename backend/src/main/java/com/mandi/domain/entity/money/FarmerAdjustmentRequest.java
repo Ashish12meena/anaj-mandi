@@ -22,7 +22,7 @@ import com.mandi.domain.enums.AdjustmentRequestStatus;
 /**
  * An additional deduction from a farmer, approved by the owner (PRD 12.4-12.6).
  *
- * <p>Table {@code farmer_adjustment_requests} - sql/v1/11_money.sql. The database enforces that file's
+ * <p>Table {@code farmer_adjustment_requests} - db/migration/V1_11__money.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  *
  * <p>The request's own fields are set when it is made. Its status and everything about the

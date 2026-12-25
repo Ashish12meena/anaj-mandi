@@ -1,8 +1,11 @@
 package com.mandi.domain.entity.identity;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 
 import lombok.AccessLevel;
@@ -11,16 +14,22 @@ import lombok.Setter;
 import lombok.ToString;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 import com.mandi.domain.entity.base.AuditableEntity;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MembershipStatus;
+import com.mandi.domain.enums.Permission;
 
 /**
- * A user's access to a firm, with role owner/staff and invite status (PRD 4.6).
+ * A user's access to a firm, with role owner/staff and invite status (PRD 4.6), and for staff
+ * their own ticked permissions (docs/permissions-plan.md): owners have everything and no ticks.
  *
- * <p>Table {@code firm_memberships} - sql/v1/02_firm.sql. The database enforces that file's
+ * <p>Tables {@code firm_memberships} and {@code firm_membership_permissions} - db/migration/V1_02__firm.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods
@@ -62,4 +71,26 @@ public class FirmMembership extends AuditableEntity {
     @Column(name = "last_active_at")
     private Instant lastActiveAt;
 
+    /** The role whose ticks were last applied; null for owners and "No role". */
+    @Column(name = "firm_role_id")
+    private Long firmRoleId;
+
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    @ElementCollection
+    @CollectionTable(name = "firm_membership_permissions", joinColumns = @JoinColumn(name = "firm_membership_id"))
+    @Convert(converter = Permission.JpaConverter.class)
+    @Column(name = "permission_key", nullable = false)
+    private Set<Permission> permissions = new HashSet<>();
+
+    /** A copy of a staff member's ticks; empty for an owner (who has everything, see {@code FirmAccess}). */
+    public Set<Permission> getPermissions() {
+        return permissions.isEmpty() ? EnumSet.noneOf(Permission.class) : EnumSet.copyOf(permissions);
+    }
+
+    /** Replaces the ticks; the caller has checked them ({@link Permission#missingRequirements}). */
+    public void setPermissions(Collection<Permission> ticks) {
+        permissions.clear();
+        permissions.addAll(ticks);
+    }
 }

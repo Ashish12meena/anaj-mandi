@@ -35,7 +35,7 @@ import com.mandi.common.response.ApiEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Cash and bank accounts of the active firm (PRD 13.2, 17.2). Any member lists them and reads a book; owners add. */
+/** Cash and bank accounts of the active firm (PRD 13.2, 17.2). Any member lists them, without balances; the rest needs permission. */
 @RestController
 @RequestMapping(MoneyAccountController.PATH)
 @Tag(name = "Cash and bank accounts")
@@ -66,7 +66,7 @@ public class MoneyAccountController {
     }
 
     @PostMapping
-    @Operation(summary = "Add a cash or bank account (owner only); names are unique in the firm")
+    @Operation(summary = "Add a cash or bank account; names are unique in the firm")
     public ResponseEntity<ApiEnvelope<MoneyAccountResponse>> add(@Valid @RequestBody AddMoneyAccountRequest request,
                                                                  HttpServletRequest http) {
         long userId = session.requireUserId();

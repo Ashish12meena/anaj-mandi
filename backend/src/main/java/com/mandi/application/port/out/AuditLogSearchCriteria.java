@@ -3,6 +3,7 @@ package com.mandi.application.port.out;
 import java.time.Instant;
 
 import com.mandi.domain.enums.AuditAction;
+import com.mandi.domain.enums.AuditActivity;
 import com.mandi.domain.enums.AuditRecordType;
 
 /**
@@ -14,5 +15,5 @@ import com.mandi.domain.enums.AuditRecordType;
  * @param page   0-based
  */
 public record AuditLogSearchCriteria(Instant from, Instant to, Long userId, AuditRecordType type, AuditAction action,
-                                     int page, int size) {
+                                     AuditActivity activity, int page, int size) {
 }

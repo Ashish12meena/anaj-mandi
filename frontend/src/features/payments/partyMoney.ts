@@ -12,7 +12,7 @@ import type { OpenBill } from './allocation'
  */
 export type PartyKind = 'farmer' | 'client'
 
-export type Bill = OpenBill & { ref: string; amount: Decimal; to: string }
+export type Bill = OpenBill & { ref: string; parchi?: string; amount: Decimal; to: string }
 
 /**
  * "Pay this bill": the payment (or receipt) form with the party chosen, the amount still due filled in, and that

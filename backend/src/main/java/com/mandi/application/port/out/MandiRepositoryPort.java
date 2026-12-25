@@ -11,7 +11,7 @@ import com.mandi.domain.entity.masters.StandardCropDefault;
 import com.mandi.domain.entity.masters.StandardRoundingRule;
 import com.mandi.domain.entity.masters.StandardWeightDeductionRule;
 
-/** Supported mandis and their standard settings (sql/v1/03_masters.sql). Read-only for firms. */
+/** Supported mandis and their standard settings (db/migration/V1_03__masters.sql). Read-only for firms. */
 public interface MandiRepositoryPort {
 
     /** Mandis a firm may choose, by English name. */

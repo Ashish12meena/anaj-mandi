@@ -35,7 +35,7 @@ import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.masters.Crop;
 import com.mandi.domain.entity.settings.FirmCropDefault;
 import com.mandi.domain.enums.AuditAction;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 
 /**
  * Crops as a firm uses them (PRD 6, 5.7). System crops belong to the platform: a firm sees the
@@ -44,7 +44,7 @@ import com.mandi.domain.enums.MembershipRole;
  *
  * <p>English names are unique across the active system crops and the firm's own crops, ignoring
  * case, so a picker never shows two "Wheat". The firm bag weight is a calculation setting:
- * changing it bumps {@code firms.settings_changed_at} (sql/v1/06_settings.sql).
+ * changing it bumps {@code firms.settings_changed_at} (db/migration/V1_06__settings.sql).
  */
 @Service
 class CropService implements ListCropsUseCase, CreateCropUseCase, UpdateCropUseCase, SetCropBagWeightUseCase,
@@ -70,8 +70,8 @@ class CropService implements ListCropsUseCase, CreateCropUseCase, UpdateCropUseC
     @Override
     @Transactional(readOnly = true)
     public CropListResult list(CropsQuery query) {
-        MembershipRole role = access.roleOf(query.firmId(), query.actorUserId());
-        return new CropListResult(role, crops.findForFirm(query.firmId()).stream().map(CropService::toResult).toList());
+        access.roleOf(query.firmId(), query.actorUserId());
+        return new CropListResult(crops.findForFirm(query.firmId()).stream().map(CropService::toResult).toList());
     }
 
     @Override
@@ -79,7 +79,7 @@ class CropService implements ListCropsUseCase, CreateCropUseCase, UpdateCropUseC
     public CropResult create(CreateCropCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.SETTINGS_CROPS);
         String nameEn = validName(command.nameEn());
         BigDecimal bagWeight = validBagWeight(command.bagWeightKg());
         requireFreeName(firmId, nameEn, null);
@@ -113,7 +113,7 @@ class CropService implements ListCropsUseCase, CreateCropUseCase, UpdateCropUseC
     public CropResult update(UpdateCropCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.SETTINGS_CROPS);
         Crop crop = own(firmId, command.cropId());
         String nameEn = validName(command.nameEn());
         String nameHi = blankToNull(command.nameHi());
@@ -144,7 +144,7 @@ class CropService implements ListCropsUseCase, CreateCropUseCase, UpdateCropUseC
     public CropResult setBagWeight(SetCropBagWeightCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.SETTINGS_CROPS);
         CropView crop = visible(firmId, command.cropId());
         BigDecimal weight = validBagWeight(command.bagWeightKg());
         BigDecimal current = crop.bagWeightKg();
@@ -180,7 +180,7 @@ class CropService implements ListCropsUseCase, CreateCropUseCase, UpdateCropUseC
     @Transactional
     public CropResult deactivate(CropCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        access.require(firmId, command.actorUserId(), Permission.SETTINGS_CROPS);
         Crop crop = own(firmId, command.cropId());
         if (!crop.isActive()) {
             return reload(firmId, command.cropId());
@@ -195,7 +195,7 @@ class CropService implements ListCropsUseCase, CreateCropUseCase, UpdateCropUseC
     @Transactional
     public CropResult reactivate(CropCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        access.require(firmId, command.actorUserId(), Permission.SETTINGS_CROPS);
         Crop crop = own(firmId, command.cropId());
         if (crop.isActive()) {
             return reload(firmId, command.cropId());

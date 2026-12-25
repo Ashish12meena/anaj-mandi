@@ -37,7 +37,7 @@ spring:
         reWriteBatchedInserts: true                   # faster batch inserts (journal lines, stock movements)
 
   # ---------------------------------------------------------------------
-  # JPA (Hibernate). The tables come from sql/v1, never from Hibernate:
+  # JPA (Hibernate). The tables come from Flyway (below), never from Hibernate:
   # "validate" checks every entity against the real tables at start-up and
   # refuses to start on a mismatch (wrong column name or type).
   # ---------------------------------------------------------------------
@@ -53,31 +53,18 @@ spring:
         order_inserts: true
         order_updates: true
 
-  # The database tables are created from the module SQL files in sql/v1
-  # (copied into the app at build time as classpath:db/schema/*.sql).
-  # Off by default: switch on once for an empty database with the
-  # "db-init" profile (see application-db-init.yaml and docs/database.md).
-  sql:
-    init:
-      mode: never
-      platform: postgresql
-      continue-on-error: false
-      schema-locations:
-        - classpath:db/schema/01_identity.sql
-        - classpath:db/schema/02_firm.sql
-        - classpath:db/schema/03_masters.sql
-        - classpath:db/schema/04_parties.sql
-        - classpath:db/schema/05_ledger.sql
-        - classpath:db/schema/06_settings.sql
-        - classpath:db/schema/07_purchase.sql
-        - classpath:db/schema/08_sales.sql
-        - classpath:db/schema/09_stock.sql
-        - classpath:db/schema/10_opening.sql
-        - classpath:db/schema/11_money.sql
-        - classpath:db/schema/12_period.sql
-        - classpath:db/schema/13_audit.sql
-        - classpath:db/schema/14_idempotency.sql
-        - classpath:db/schema/15_session.sql
+  # ---------------------------------------------------------------------
+  # Flyway creates and upgrades the tables on every start, before Hibernate
+  # checks them: it runs each db/migration/V*.sql once, in order, and notes
+  # it in the table flyway_schema_history (docs/database.md).
+  # An empty database gets everything. A database that has tables but no
+  # history is refused, unless FLYWAY_BASELINE=true says that its tables are
+  # already those of V1_01 to V1_15 (needed for one start only).
+  # ---------------------------------------------------------------------
+  flyway:
+    locations: classpath:db/migration
+    baseline-on-migrate: ${FLYWAY_BASELINE:false}
+    baseline-version: "1.15"
 
   threads:
     virtual:
@@ -85,7 +72,7 @@ spring:
 
   # ---------------------------------------------------------------------
   # Sessions (Tech Stack 3.1): stored in PostgreSQL by Spring Session, in
-  # the tables of sql/v1/15_session.sql (never created by Spring).
+  # the tables of V1_15__session.sql (never created by Spring).
   # ---------------------------------------------------------------------
   session:
     timeout: ${SESSION_IDLE_TIMEOUT:7d}     # logged out after 7 days without use

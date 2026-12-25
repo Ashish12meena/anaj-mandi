@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Ban, MoreHorizontal, Pencil, Plus, Printer, Search, Trash2, Truck } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
@@ -23,18 +24,20 @@ import { errorText } from '@/services/api/errorText'
 import { newActionKey } from '@/services/api/client'
 import { useCrops } from '@/features/settings/crops'
 import { useGodowns } from '@/features/stock/godowns'
+import { ExportMenu } from '@/features/export/ExportMenu'
+import { saleGrid } from '@/features/export/registers'
 import { CancelSaleDialog } from './components/CancelSaleDialog'
-import { salesApi, useSales, type SaleFilters, type SaleRecord } from './sales'
+import { loadAllSales, salesApi, useSales, type SaleFilters, type SaleRecord } from './sales'
 
 const FILTER_KEYS = ['from', 'to', 'q', 'crop', 'godown', 'status', 'payment'] as const
 
 /**
  * Guideline 8.8. Same pattern as the purchase register: filters live in the URL, cancellation is
- * owner only with a reason and never looks like a delete. Margin is shown for confirmed sales.
+ * its own permission, needs a reason and never looks like a delete. Margin is shown for confirmed sales.
  */
 export function SalesPage() {
   const { t, i18n } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm, can, canOpen } = useFirm()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const [cancelling, setCancelling] = useState<SaleRecord | null>(null)
@@ -54,11 +57,11 @@ export function SalesPage() {
     setParams(next, { replace: true })
   }
 
+  const crop = crops.find((c) => c.id === f.crop)
   const rows = list.data?.items ?? []
   const total = list.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / (list.data?.size ?? 1)))
   const anyFilter = FILTER_KEYS.some((k) => f[k])
-  const isOwner = role === 'owner'
   const locked = (s: SaleRecord) => Boolean(firm.lockDate && s.date <= firm.lockDate)
 
   const remove = async (s: SaleRecord) => {
@@ -86,7 +89,20 @@ export function SalesPage() {
       <PageHeader
         title={t('sales.title')}
         description={t('sales.description')}
-        actions={<Link to="/sales/new" className={buttonVariants()}><Plus aria-hidden="true" />{t('sales.new')}</Link>}
+        actions={
+          <>
+            <ExportMenu report="SALE_REGISTER" title={t('sales.title')} from={f.from} to={f.to} disabled={total === 0}
+              filters={[
+                [t('sales.filters.client'), f.q.trim()],
+                [t('sales.filters.crop'), crop && pickName(crop, i18n.language)],
+                [t('sales.filters.godown'), godowns.find((g) => g.id === f.godown)?.name],
+                [t('sales.filters.status'), f.status && t(`status.document.${f.status}`)],
+                [t('sales.filters.payment'), f.payment && t(`status.receipt.${f.payment}`)],
+              ]}
+              load={async () => saleGrid(t, i18n.language, await loadAllSales(f))} />
+            <ActionLink to="/sales/new" className={buttonVariants()}><Plus aria-hidden="true" />{t('sales.new')}</ActionLink>
+          </>
+        }
       />
 
       <Panel>
@@ -138,7 +154,7 @@ export function SalesPage() {
             message={anyFilter ? t('sales.noResults') : t('sales.empty')}
             action={anyFilter
               ? <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button>
-              : <Link to="/sales/new" className={buttonVariants()}>{t('sales.new')}</Link>}
+              : <ActionLink to="/sales/new" className={buttonVariants()}>{t('sales.new')}</ActionLink>}
           />
         ) : (
           <Table>
@@ -167,9 +183,9 @@ export function SalesPage() {
                     <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
                     <Td primary className="whitespace-nowrap">
                       <span className="flex flex-col items-start gap-1">
-                        <Link to={`/sales/${s.id}`} className={cn('font-medium text-primary hover:underline', cancelled && 'line-through')}>
+                        <RecordLink to={`/sales/${s.id}`} className={cn('font-medium text-primary hover:underline', cancelled && 'line-through')}>
                           {s.saleNo ?? t('sales.noBillYet')}
-                        </Link>
+                        </RecordLink>
                         {s.status !== 'confirmed' && <DocumentStatusBadge status={s.status} />}
                       </span>
                     </Td>
@@ -190,14 +206,14 @@ export function SalesPage() {
                           <MoreHorizontal className="size-4" aria-hidden="true" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => navigate(`/sales/${s.id}`)}><Printer aria-hidden="true" />{t('common.view')}</DropdownMenuItem>
-                          {s.status === 'draft' && s.editable && (
+                          <DropdownMenuItem disabled={!canOpen(`/sales/${s.id}`)} onSelect={() => navigate(`/sales/${s.id}`)}><Printer aria-hidden="true" />{t('common.view')}</DropdownMenuItem>
+                          {s.status === 'draft' && s.editable && canOpen(`/sales/${s.id}/edit`) && (
                             <>
-                              <DropdownMenuItem asChild><Link to={`/sales/${s.id}/edit`}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link></DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => navigate(`/sales/${s.id}/edit`)}><Pencil aria-hidden="true" />{t('common.editDraft')}</DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => setDeleting(s)}><Trash2 aria-hidden="true" />{t('common.deleteDraft')}</DropdownMenuItem>
                             </>
                           )}
-                          {s.status === 'confirmed' && isOwner && (
+                          {s.status === 'confirmed' && can('sale.cancel') && (
                             <>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem disabled={locked(s)} onSelect={() => { setCancelKey(newActionKey()); setCancelling(s) }} className="text-danger">

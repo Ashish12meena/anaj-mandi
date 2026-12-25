@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { USE_BACKEND } from '@/app/config'
 import { apiGet } from '@/services/api/client'
+import { activityOf } from './activityDemo'
 import { auditEvents as sampleEvents, auditUsers as sampleUsers } from '@/mocks/audit'
 
 /**
@@ -13,12 +14,12 @@ import { auditEvents as sampleEvents, auditUsers as sampleUsers } from '@/mocks/
 
 /** Stored actions, as the filter offers them (platform-only ones never reach a firm's log). */
 export const AUDIT_ACTIONS = ['create', 'update', 'delete', 'confirm', 'cancel', 'approve', 'reject', 'override', 'remove_line', 'print',
-  'lock', 'unlock', 'year_close', 'apply_standard'] as const
+  'export', 'lock', 'unlock', 'year_close', 'apply_standard'] as const
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
 
 /** Record groups, as the filter offers them. */
 export const AUDIT_TYPES = ['purchase', 'sale', 'farmer_payment', 'client_receipt', 'deduction', 'expense', 'stock', 'cash_bank',
-  'opening_balance', 'party', 'settings', 'user', 'lock'] as const
+  'opening_balance', 'party', 'settings', 'user', 'lock', 'export'] as const
 export type AuditRecordType = (typeof AUDIT_TYPES)[number] | 'other'
 
 export type AuditChange = { field: string; before: string | null; after: string | null }
@@ -42,7 +43,8 @@ export type AuditEvent = {
 }
 
 export type AuditMember = { id: string; name: string }
-export type AuditFilters = { from: string; to: string; user: string; type: string; action: string }
+/** activity: a kind counted on the Activity screen (activity.ts), whose numbers open this log. */
+export type AuditFilters = { from: string; to: string; user: string; type: string; action: string; activity: string }
 export type AuditLog = { items: AuditEvent[]; total: number; members: AuditMember[] }
 
 export const AUDIT_PAGE_SIZE = 25
@@ -94,6 +96,7 @@ async function backend(f: AuditFilters, page: number): Promise<AuditLog> {
   if (f.user) params.set('memberId', f.user)
   if (f.type) params.set('type', f.type.toUpperCase())
   if (f.action) params.set('action', f.action.toUpperCase())
+  if (f.activity) params.set('activity', f.activity.toUpperCase())
   const w = await apiGet<{ items: EventWire[]; total: number; members: AuditMember[] }>(`/api/v1/audit-log?${params}`)
   return {
     total: w.total,
@@ -112,7 +115,8 @@ const indiaDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { t
 
 async function demo(f: AuditFilters, page: number): Promise<AuditLog> {
   const rows = sampleEvents.filter((e) => (!f.from || indiaDate(e.at) >= f.from) && (!f.to || indiaDate(e.at) <= f.to)
-    && (!f.user || e.user === f.user) && (!f.type || e.type === f.type) && (!f.action || e.action === f.action))
+    && (!f.user || e.user === f.user) && (!f.type || e.type === f.type) && (!f.action || e.action === f.action)
+    && (!f.activity || activityOf(e) === f.activity))
   return {
     total: rows.length,
     members: sampleUsers.map((name) => ({ id: name, name })),

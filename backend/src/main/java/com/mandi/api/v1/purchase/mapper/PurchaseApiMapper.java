@@ -16,6 +16,7 @@ import com.mandi.api.v1.purchase.dto.response.PurchaseListResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsBundleResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsResponse;
+import com.mandi.api.v1.purchase.dto.response.SameParchiResponse;
 import com.mandi.application.port.in.dto.CancelPurchaseCommand;
 import com.mandi.application.port.in.dto.CancelStockReceiptCommand;
 import com.mandi.application.port.in.dto.ConfirmPurchaseCommand;
@@ -25,6 +26,7 @@ import com.mandi.application.port.in.dto.PurchaseResult;
 import com.mandi.application.port.in.dto.PurchaseSettingsBundleResult;
 import com.mandi.application.port.in.dto.PurchaseSettingsResult;
 import com.mandi.application.port.in.dto.ReceiveStockCommand;
+import com.mandi.application.port.in.dto.SameParchiResult;
 import com.mandi.application.port.in.dto.SavePurchaseCommand;
 import com.mandi.application.port.in.dto.UpdatePurchaseDetailsCommand;
 
@@ -100,11 +102,17 @@ public class PurchaseApiMapper {
     }
 
     public PurchaseListResponse toResponse(PurchaseListResult r) {
-        return new PurchaseListResponse(r.role(), r.items().stream().map(i -> new PurchaseListResponse.Item(i.id(),
-                i.purchaseNo(), i.purchaseDate(), i.status(), i.paymentStatus(), i.stockStatus(), ref(i.mandi()),
-                farmer(i.farmer()), ref(i.crop()), text(i.netWeightKg()), text(i.rate()), i.rateUnit(),
+        return new PurchaseListResponse(r.items().stream().map(i -> new PurchaseListResponse.Item(i.id(),
+                i.purchaseNo(), i.lotRef(), i.purchaseDate(), i.status(), i.paymentStatus(), i.stockStatus(), ref(i.mandi()),
+                farmer(i.farmer()), ref(i.crop()), i.variety(), i.bagCount(), text(i.grossWeightKg()),
+                text(i.weightDeductionKg()), text(i.netWeightKg()), text(i.rate()), i.rateUnit(),
                 text(i.grossAmount()), text(i.farmerDeductionsTotal()), text(i.netPayable()), text(i.outstanding()),
                 i.editable())).toList(), r.total(), r.page(), r.size());
+    }
+
+    public SameParchiResponse toResponse(SameParchiResult r) {
+        return new SameParchiResponse(r.purchases().stream().map(p -> new SameParchiResponse.Item(p.id(), p.purchaseNo(),
+                p.purchaseDate(), p.status(), p.farmerName())).toList());
     }
 
     public PurchaseResponse toResponse(PurchaseResult p) {

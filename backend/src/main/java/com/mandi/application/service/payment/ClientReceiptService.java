@@ -50,6 +50,7 @@ import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.PartyType;
 import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.PaymentTargetType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
@@ -65,7 +66,7 @@ import com.mandi.infrastructure.config.properties.AppProperties;
  * date); never more than a bill's outstanding amount nor, in all, than the receipt. The rest is an
  * advance: the client's balance goes below zero and the next sale confirmed for them takes it.
  *
- * <p><b>Cancelling</b> (owner only, with a reason, while its date is open): the receipt row is
+ * <p><b>Cancelling</b> (with a reason, while its date is open): the receipt row is
  * locked, then the bills it settled; the entry is reversed on the receipt's date, its allocations
  * are released so those bills are owed again, and the receipt stays, marked cancelled.
  */
@@ -120,7 +121,7 @@ class ClientReceiptService implements RecordClientReceiptUseCase, CancelClientRe
     public ClientReceiptResult record(RecordClientReceiptCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.CLIENT_RECEIPT_RECORD);
 
         List<FieldViolation> problems = new ArrayList<>();
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
@@ -275,7 +276,7 @@ class ClientReceiptService implements RecordClientReceiptUseCase, CancelClientRe
     public ClientReceiptResult cancel(CancelClientReceiptCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.CLIENT_RECEIPT_CANCEL);
         List<FieldViolation> problems = new ArrayList<>();
         String reason = FarmerPaymentService.text(problems, "reason", c.reason(), MAX_REASON, false);
         if (reason == null && problems.isEmpty()) {

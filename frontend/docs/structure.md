@@ -64,10 +64,13 @@ frontend/
     │   ├── cash-bank/         CashBankPage (account books); components/MoneyDialogs
     │   │                      moneyAccounts.ts: useMoneyAccounts() and moneyAccountsApi, backend or demo
     │   ├── reports/           ReportsPage (landing), ReportPage (/reports/:key), ReportShell
-    │   │                      (filters, summary, print, CSV export), reportRange.ts
+    │   │                      (filters, summary, print, export), reportRange.ts
+    │   ├── export/            ExportMenu (Excel, CSV, PDF on every register, report and statement);
+    │   │                      grid.ts (columns -> rows and totals), registers.ts (each register's
+    │   │                      columns), csv.ts, xlsx.ts, printGrid.ts (+ tests)
     │   ├── financial-overview/ FinancialOverviewPage (position as of a date)
     │   ├── settings/          FirmSettingsPage, MandiChargesPage, CropsPage, UsersPage,
-    │   │                      OpeningBalancesPage, LockDatePage, AuditLogPage;
+    │   │                      OpeningBalancesPage, LockDatePage, AuditLogPage, ActivityPage (activity.ts);
     │   │                      components/ChargeRuleDialog, MandiRuleDialogs (weight, rounding,
     │   │                      bag weight, stop, add mandi, standard update), AddOpeningDialog;
     │   │                      rateText.ts: rate, weight and category texts;

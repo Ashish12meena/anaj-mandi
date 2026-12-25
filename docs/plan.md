@@ -41,7 +41,7 @@ page where any user, owner or staff, can look after their own account.
 - Profile photo upload (initials are shown instead).
 
 **Database:** done 6 Dec 2026. `users` now has `alternate_mobile`, `city`,
-`state` and `address` (`sql/v1/01_identity.sql`), next to `email` and
+`state` and `address` (`db/migration/V1_01__identity.sql`), next to `email` and
 `preferred_language`.
 
 **Top bar menu** ([Topbar.tsx](../frontend/src/components/navigation/Topbar.tsx))
@@ -98,7 +98,7 @@ Being built for real in three steps (8 Dec 2026):
 - ~~Where do admin changes show up in the audit log?~~ In the schema since
   6 Dec 2026: `audit_log` rows with no firm (`firm_id` null) are the
   platform-level log, seen only by admins. Actions `admin_change` and
-  `publish_standard` (`sql/v1/13_audit.sql`). An admin screen to read it is
+  `publish_standard` (`db/migration/V1_13__audit.sql`). An admin screen to read it is
   not designed yet.
 
 The team that runs the app needs a small admin area to maintain the lists
@@ -385,6 +385,30 @@ left out, so none reaches the browser. A deleted draft shows as "Draft".
 Platform-level entries (admin changes, login blocks, a user's own account
 changes) are not part of any firm's log.
 
+**Built (25 Dec 2026, not pushed yet):** permissions per user. The owner ticks
+what each staff member may do, starting from a role; the server checks every
+action and the screens hide what is not allowed. See `permissions-plan.md`.
+
+**Built (25 Dec 2026, not pushed yet):** Boli Parchi No. on the main purchase
+form, in the register and beside the bill number elsewhere, with search and a
+warning when it is used twice. See `boli-parchi-and-export-plan.md`, part 1.
+
+**Built (25 Dec 2026, not pushed yet):** correcting a godown's bag count without
+changing its weight or value. See `bag-count-plan.md`.
+
+**Built (25 Dec 2026, not pushed yet):** export to Excel, CSV and PDF on every
+register, report and statement, recorded in the audit log. See
+`boli-parchi-and-export-plan.md`, part 2.
+
+**Built (26 Dec 2026, not pushed yet):** Flyway creates and upgrades the tables
+when the backend starts (`backend/docs/database.md`). The test server moves
+from Neon to a new, empty Prisma Postgres database, so the scripts in
+`sql/upgrades` are needed only for databases made before Flyway.
+
+**Built (25 Dec 2026, not pushed yet):** Settings → Activity, what each person
+did in a period, with every number opening the entries behind it. See
+`permissions-plan.md`, "Activity per user".
+
 **Order agreed with the owner (6 Dec 2026):** finish firm setup (settings ✓,
 godowns ✓, crops ✓, mandis and charges ✓, users ✓), then farmers ✓, then
 clients ✓.
@@ -396,6 +420,10 @@ Then additional farmer deduction with owner approval ✓ (10 Dec 2026).
 Then reports, financial overview and dashboard ✓ (10 Dec 2026).
 Then My account and admin standard settings with publishing ✓ (10 Dec 2026).
 Then the audit log ✓ (11 Dec 2026).
+Then permissions per user ✓ and the Boli Parchi No. ✓ (25 Dec 2026).
+Then the bag count correction ✓ and the export ✓ (25 Dec 2026).
+Then activity per user ✓ (25 Dec 2026).
+Next, before go-live: real SMS (MSG91) and proper hosting.
 
 **Next for this area**
 

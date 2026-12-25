@@ -4,7 +4,7 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand-mark'
 import { Tooltip } from '@/components/ui/tooltip'
 import { cn } from '@/utils/cn'
-import { currentUser } from '@/mocks/data'
+import { useFirm } from '@/app/providers/FirmProvider'
 import { navGroups } from './nav'
 
 /**
@@ -19,7 +19,7 @@ export function Sidebar({ collapsed = false, onToggle, inDrawer = false, onNavig
 }) {
   const { t } = useTranslation()
   const narrow = collapsed && !inDrawer
-  const isOwner = currentUser.role === 'owner'
+  const { canOpen } = useFirm()
 
   return (
     <nav aria-label="Main" className={cn('flex h-full flex-col bg-surface', !inDrawer && 'border-r border-line')}>
@@ -30,7 +30,7 @@ export function Sidebar({ collapsed = false, onToggle, inDrawer = false, onNavig
 
       <div className="flex-1 overflow-y-auto px-3 py-4">
         {navGroups.map((group) => {
-          const items = group.items.filter((item) => !item.ownerOnly || isOwner)
+          const items = group.items.filter((item) => canOpen(item.path))
           if (items.length === 0) return null
           return (
             <div key={group.key} className="mb-4 last:mb-0">

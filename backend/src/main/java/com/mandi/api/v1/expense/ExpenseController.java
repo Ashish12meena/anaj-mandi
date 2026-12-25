@@ -42,7 +42,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Expenses of the active firm (PRD 15): the register, recording (paid now or unpaid), paying an
- * unpaid one later (any member), and cancelling (owner only). Also the firm's expense categories.
+ * unpaid one later (any member), and cancelling. Also the firm's expense categories.
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -72,17 +72,18 @@ public class ExpenseController {
     }
 
     @GetMapping("/expenses")
-    @Operation(summary = "One page of the expense register, newest first, filtered, with totals")
+    @Operation(summary = "One page of the expense register, newest first, filtered; export=true: every row that matches (at most 10,000), with totals")
     public ResponseEntity<ApiEnvelope<ExpenseListResponse>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) UUID categoryId, @RequestParam(required = false) String q,
             @RequestParam(required = false) UUID accountId, @RequestParam(required = false) ExpensesQuery.State state,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "false") boolean export,
             HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(list.list(new ExpensesQuery(session.activeFirmId(http), userId, from, to,
-                categoryId, q, accountId, state, page, size))));
+                categoryId, q, accountId, state, page, size, export))));
     }
 
     @PostMapping("/expenses")
@@ -106,7 +107,7 @@ public class ExpenseController {
 
     @PostMapping("/expenses/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel an expense and its payment with a reason (owner only)")
+    @Operation(summary = "Cancel an expense and its payment with a reason")
     public ResponseEntity<ApiEnvelope<ExpenseResponse>> cancel(@PathVariable UUID id,
                                                                @Valid @RequestBody CancelExpenseRequest request,
                                                                HttpServletRequest http) {

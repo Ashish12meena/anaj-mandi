@@ -20,7 +20,7 @@ export const FarmerPicker = forwardRef<HTMLButtonElement, {
   'aria-describedby'?: string
 }>(function FarmerPicker({ dueFirst, ...props }, ref) {
   const { t } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const sample = useSampleFarmers()
   const server = useFarmers(USE_BACKEND ? firm.id : undefined)
   const parties = USE_BACKEND ? (server.data ?? []) : sample
@@ -47,7 +47,7 @@ export const FarmerPicker = forwardRef<HTMLButtonElement, {
       placeholder={t('newPurchase.fields.farmerSearch')}
       noneLabel={t('newPurchase.fields.noFarmer')}
       addLabel={t('newPurchase.fields.addFarmer')}
-      renderAdd={(p) => <AddFarmerDialog {...p} />}
+      renderAdd={can('farmer.edit') ? (p) => <AddFarmerDialog {...p} /> : undefined}
     />
   )
 })

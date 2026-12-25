@@ -91,7 +91,7 @@ backend/
     │       ├── error/               ErrorCode, MandiErrorCode, ApiException, FieldViolation, ...
     │       └── response/            ApiEnvelope
     │
-    ├── main/resources/              application.yaml (+ -dev, -db-init); tables come from ../sql/v1
+    ├── main/resources/              application.yaml (+ -dev); db/migration: the tables (Flyway)
     └── test/java/com/mandi/
         ├── architecture/            LayerRulesTest: the structure, executable
         ├── domain/                  plain JUnit, no context, milliseconds;
@@ -205,6 +205,7 @@ waiting). `StandardSettingsCopy` makes the copies, both here and when a firm is 
 | `GET /api/v1/firm-users` | Everyone with access: name, mobile, role, status (`ACTIVE`, `INVITED`, `DEACTIVATED`), when added, last active, which one is you |
 | `POST /api/v1/firm-users` | Add by name and mobile (role defaults to staff). A number with no account gets a user without a password and an `invited` membership; someone with an account is active at once and keeps their own name (`MEMBER_ALREADY_ADDED`) |
 | `PUT /api/v1/firm-users/{id}/role` | Owner or staff |
+| `PUT /api/v1/firm-users/{id}/permissions` `{firmRoleId, permissions}` | Replaces a staff member's role and ticks together (`MEMBER_IS_OWNER`, `ROLE_NOT_FOUND`). An unknown key, or a tick without the "see" it needs, is `VALIDATION_FAILED` |
 | `POST /api/v1/firm-users/{id}/deactivate`, `/reactivate` | Ends or gives back access; reactivating someone who never signed in makes them `invited` again |
 
 Nobody changes their own membership (`MEMBER_IS_YOU`). Every change locks the `firms` row, then
@@ -212,6 +213,19 @@ checks the owner again, and refuses to leave the firm without an active owner (`
 owners cannot remove each other at the same moment. Verifying the number, through first sign-in or
 through registration, turns every `invited` membership of that user into `active`. Changes are
 audited as `firm_membership`.
+
+Each member also carries `firmRole`, `customised` (ticks differ from the role's) and `permissions`
+(empty for an owner). `POST /firm-users` takes an optional `firmRoleId`. `GET /api/v1/me` and every
+sign-in response give the user's `permissions` in the active firm.
+
+**Firm roles** (25 Dec 2026, docs/permissions-plan.md; owner only, same firm lock as users):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/firm-roles` | The roles with their ticks and number of users, and `catalogue`: every permission with its area and the one it requires |
+| `POST /api/v1/firm-roles`, `PUT /{id}` `{name, permissions}` | Add; rename and replace the ticks (`ROLE_NAME_TAKEN`). Users who have the role keep theirs |
+| `DELETE /api/v1/firm-roles/{id}` | Its users keep their ticks and have no role |
+| `POST /api/v1/firm-roles/{id}/apply` `{memberIds}` | Copies the ticks onto the people the owner was shown. All must still have the role (`CONFLICT`), otherwise nobody changes |
 
 **Farmers and clients** (farmers 6 Dec, clients 7 Dec 2026, PRD 7; owner and staff alike). `/api/v1/clients`
 has exactly the endpoints below with `clients` for `farmers`:
@@ -273,7 +287,8 @@ calls `PeriodGuard.recordedChange`, so a change inside a closed year is flagged.
 | Endpoint | What it does |
 |---|---|
 | `GET /api/v1/purchases/settings?mandiId&cropId&date` | The rules in force for that mandi, crop and date, in the calculation engine's shape: bag weight (mandi crop default, else the firm's crop default), weight deductions, charges (crop-specific first, with their expense category), rounding, part-bag mode. The screen previews with exactly these |
-| `GET /api/v1/purchases` | Filters `from`, `to`, `mandiId`, `cropId`, `farmerId`, `q` (farmer name or bill number), `status`, `paymentStatus`, `stockStatus`; `page` from 1, `size` 25 (at most 100). Each row says whether this user may still change it (`editable`) and what is outstanding. An unknown filter id gives an empty page |
+| `GET /api/v1/purchases` | Filters `from`, `to`, `mandiId`, `cropId`, `farmerId`, `q` (farmer name, bill number or Boli Parchi No.), `status`, `paymentStatus`, `stockStatus`; `page` from 1, `size` 25 (at most 100). Each row says whether this user may still change it (`editable`) and what is outstanding. An unknown filter id gives an empty page |
+| `GET /api/v1/purchases/same-parchi?mandiId&number&date&exceptId` | Up to 3 other purchases, drafts too but not cancelled ones, with this Boli Parchi No. (`lotRef`) in the same mandi and the financial year of `date`; capitals and outer spaces are ignored. For a warning only: saving never refuses a repeated number |
 | `GET /api/v1/purchases/settings-bundle` | The offline calculator's settings (PRD 9.10, Data Model 11.3): the firm's name, `settingsChangedAt`, today, its active mandis and crops, and for every mandi and crop the rules in force today, in the `/settings` shape. No party, transaction or money data |
 | `GET /api/v1/purchases/{id}` | Everything, from the saved snapshot: weights and amounts (rounded and unrounded), charge lines, the user's charge changes, receipts, payments applied, firm-paid expenses, who made and confirmed it |
 | `POST /api/v1/purchases`, `PUT /{id}`, `DELETE /{id}` | A draft: may be incomplete, but what it has must be well formed (`VALIDATION_FAILED`, every field at once). Not on a locked date. Only its creator or an owner changes or deletes it (`DRAFT_NOT_YOURS`); only while it is a draft (`PURCHASE_NOT_DRAFT`). Saving recalculates with the rules in force and stores the snapshot |
@@ -359,11 +374,13 @@ Quantities come only from `stock_movements`; nobody types a stock figure. `Stock
 | Endpoint | What it does |
 |---|---|
 | `GET /api/v1/stock?godownId&cropId` | Holdings above zero (godown, crop, kg, bags, average cost, value), sorted by godown then crop; and confirmed purchases whose grain has not all arrived (net, received, pending). An unknown godown or crop gives empty lists |
-| `GET /api/v1/stock/movements` | Filters `from`, `to`, `godownId`, `cropId`, `type`; paged (default 50, at most 200), newest first. Each row has the balance of its godown + crop after it, and its source: purchase or sale (id and number), transfer (the other godown), adjustment (the reason), opening balance; with the source's status and whether the row is a reversal |
+| `GET /api/v1/stock/movements` | Filters `from`, `to`, `godownId`, `cropId`, `type`; paged (default 50, at most 200), newest first. Each row has the balance of its godown + crop after it, and its source: purchase or sale (id and number), transfer (the other godown), adjustment (the reason), bag correction (`bagReason`; bags only, 0 kg and no value), opening balance; with the source's status and whether the row is a reversal |
 | `POST /api/v1/stock/transfers` `{transferDate, cropId, fromGodownId, toGodownId, quantityKg, bagCount, notes}` | Any member. Not after today, not locked, two different active godowns, at most what the source holds (`STOCK_NOT_ENOUGH`). Out at the source's average cost, in at the same value; nothing is posted |
 | `POST /api/v1/stock/transfers/{id}/cancel` `{reason}` | Owner only, reason required, not locked, once (`STOCK_TRANSFER_CANCELLED`). Reverses both movements on the original date; `STOCK_NOT_ENOUGH` when the receiving godown no longer holds the grain |
 | `POST /api/v1/stock/adjustments` `{adjustmentDate, godownId, cropId, quantityKg, reason, notes}` | Owner only. Signed quantity (+ gain, − loss), a reason (`MOISTURE_LOSS`, `DAMAGE`, `COUNT_CORRECTION`, `OTHER`) and a note. Valued at the average cost (a loss of everything left takes the whole value); a loss below zero is `STOCK_NOT_ENOUGH` |
 | `POST /api/v1/stock/adjustments/{id}/cancel` `{reason}` | Owner only, reason required, not locked, once (`STOCK_ADJUSTMENT_CANCELLED`). Reverses the movement and the entry on the original date |
+| `POST /api/v1/stock/bag-corrections` `{godownId, cropId, countedBags, expectedBags, reason, notes}` | Needs `stock.adjust`. Sets the bag count to the full bags counted (0 or more), dated today; reasons `MERGED`, `SPLIT`, `TORN`, `COUNTING_MISTAKE`. `expectedBags` is the count the screen showed: `BAG_COUNT_CHANGED` if it is no longer that. `BAG_CORRECTION_NO_STOCK` when the godown holds none of the crop. Weight, value, average cost and the books do not change |
+| `POST /api/v1/stock/bag-corrections/{id}/cancel` `{reason}` | Needs `stock.cancel_adjustment`, reason required, not locked, once (`BAG_CORRECTION_CANCELLED`). Takes back the difference, not the old count; `BAG_COUNT_BELOW_ZERO` when too few bags are left |
 
 Posting (journal source `STOCK_ADJUSTMENT`): a gain is Dr Stock / Cr Stock adjustment gain, a loss
 Dr Stock adjustment loss / Cr Stock; a zero value posts nothing. Transfers post nothing: the value
@@ -460,7 +477,23 @@ with every ledger, and assets - liabilities = the owner's side by construction:
 | `GET /api/v1/reports/charges?from&to&side=PURCHASE\|SALE` | Charge lines of confirmed bills by charge and treatment, with how many times and the total; largest first |
 | `GET /api/v1/reports/expenses-by-category?from&to` | Per category: entries, paid, unpaid and the part from bills' charge lines (cancelled ones left out) |
 | `GET /api/v1/financial-overview?asOf` | The position on a date (default today; not after today, `OUT_OF_RANGE` on `asOf`); cash accounts with a balance |
-| `GET /api/v1/dashboard` | `myRole`, today's purchases and sales, party balances, stock by crop, value not yet received, every cash/bank balance, unpaid expenses, pending deductions, and the 8 latest records of each kind merged by time |
+| `GET /api/v1/dashboard` | Today's purchases and sales, party balances, stock by crop, value not yet received, every cash/bank balance, unpaid expenses, pending deductions, and the 8 latest records of each kind merged by time |
+
+**Activity per user** (25 Dec 2026, `docs/permissions-plan.md`). `GET /api/v1/activity?from&to` (default today)
+needs `settings.audit_log`: per person, how many audit entries of each `AuditActivity` they made and the total amount
+of those records that are still valid. One SQL expression in `AuditLogRepositoryAdapter` puts every entry in exactly
+one kind; `GET /api/v1/audit-log?activity=` filters by the same expression, so a count always equals what it opens.
+
+**Export** (25 Dec 2026, PRD 19.7, `docs/boli-parchi-and-export-plan.md`). The files (Excel, CSV, PDF)
+are made in the browser; the server gives the rows and keeps the record.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/{purchases, sales, expenses, farmer-payments, client-receipts, farmer-deductions, stock/movements}?export=true` | The same filters and shape as the list, but every matching row; `page` and `size` are ignored. Needs `report.export` besides the list's own permission. More than 10,000 rows: `EXPORT_TOO_LARGE` (409), never a shorter list (`ExportRows`) |
+| `POST /api/v1/exports` `{report, format, name, from, to, rows}` | Records the export in the audit log (action and entity `export`); 204. Needs `report.export`. The app calls it before it makes the file, so a refused export gives no file |
+
+Reports, stock on hand, the cash book and statements are made from figures the screen has already read, so
+only their record passes through the server.
 
 **Platform admin: standard settings and publishing** (10 Dec 2026, PRD 4.8, 5.1; admin session only,
 `AdminAccess` on every call). `StandardSettingsAdminService`; every write answers with the mandi's whole
@@ -481,7 +514,13 @@ Firms see only rows whose `changed_in_version` is above the version they applied
 an `ADMIN_CHANGE` row with no firm.
 
 `application.service.firm.FirmAccess` is the one place that answers "is this user an active member
-of this firm, and are they the owner"; every firm-scoped use case calls it first.
+of this firm, and may they do this"; every firm-scoped use case calls it first. `require(permission)`
+refuses with `PERMISSION_REQUIRED` and names the missing permission; `requireAny` is for reads that
+several screens share; `roleOf` is for what every member may read. Owners have every permission.
+Where the tables above say "owner only", staff can now do it when the owner has ticked that
+permission for them (docs/permissions-plan.md); only managing users stays `OWNER_ONLY`. Responses
+carry no role: the app reads the member's `permissions` from `GET /me`. The godown list is open to every
+member, but its stock lines are empty and `stockValue` is null without `stock.view` or `report.stock`.
 
 ---
 
@@ -793,7 +832,7 @@ protection, that is two confirmations of one purchase.
   header `X-Idempotency-Key`. Reads and draft edits don't.
 - **The frontend** makes one key per user action (when the form is opened) and sends the same key
   on every retry of that action: `apiSend('POST', path, body, { idempotencyKey })`.
-- **The table:** `idempotency_keys` (`sql/v1/14_idempotency.sql`). Keys belong to the logged-in
+- **The table:** `idempotency_keys` (`db/migration/V1_14__idempotency.sql`). Keys belong to the logged-in
   user, `UNIQUE (user_id, idempotency_key)`, and are kept 24 hours.
 - **Which endpoints, in code:** a controller method marked `@Idempotent` (`common.web`). Marked so far
   (8 Dec 2026): create firm; purchase create, confirm, cancel, receive stock, cancel a receipt. The
@@ -857,7 +896,7 @@ a request body.
 
 **Login and sessions.** Our own JSON endpoints (`api.v1.identity.AuthController`); Spring Security
 only guards the paths (`SecurityConfig`: everything except `/api/v1/auth/**`, system and health
-needs login). The session is server-side in PostgreSQL (Spring Session, `sql/v1/15_session.sql`);
+needs login). The session is server-side in PostgreSQL (Spring Session, `db/migration/V1_15__session.sql`);
 the browser holds only the http-only `MANDI_SESSION` cookie (`secure`, `SameSite=Lax`, 7 days idle).
 The session keeps internal ids only: the user id (the principal) and the active firm id. Only
 controllers read it, through `api.support.session.SessionAuth`, and pass the ids to use cases.
@@ -876,8 +915,9 @@ controllers read it, through `api.support.session.SessionAuth`, and pass the ids
   With the `dev` profile every code is `123456` (`app.otp.fixed-code`); `OtpSafetyCheck` stops the
   app if a fixed code is set together with a real provider.
 
-**Roles.** Owner-only actions (PRD §4.6) are checked on the server in the use case, not only
-hidden in the screen.
+**Permissions.** Every action's permission (PRD §4.6) is checked on the server in the use case
+(`FirmAccess`), not only hidden in the screen. A new firm endpoint must be added to the lists in
+`SignInAndFirmSetupIT` (its permissions, open to any member, or owner only); a test fails until it is.
 
 **Money.** `BigDecimal` only; compare with `compareTo`; decimals travel as strings in JSON.
 
@@ -929,7 +969,7 @@ Checked: putting a Spring annotation on a `domain` class fails the build.
 | `architecture/` | ArchUnit | seconds | every rule in §8 |
 | `api/` | `@WebMvcTest`, use cases mocked | fast | envelope, validation, status codes, request id |
 | `domain/entity/EntityMappingIT` | real PostgreSQL (`MANDI_IT_DB_URL`) | seconds | entities save and load correctly: enums, UUIDs, JSON, cascades, generated column |
-| `application/` | **real PostgreSQL** (`MANDI_IT_DB_URL`; Testcontainers once Docker is installed) | seconds each | whole flows through HTTP (`SignInAndFirmSetupIT`: sign-up, login block, password reset, CSRF, firm isolation); doors, row locks, the `sql/v1` constraints |
+| `application/` | **real PostgreSQL** (`MANDI_IT_DB_URL`; Testcontainers once Docker is installed) | seconds each | whole flows through HTTP (`SignInAndFirmSetupIT`: sign-up, login block, password reset, CSRF, firm isolation, every endpoint refused without its permission and allowed with only it); doors, row locks, the `sql/v1` constraints |
 
 **Use real PostgreSQL, not H2.** Exclusion constraints, `num_nulls`, generated columns and
 `FOR UPDATE SKIP LOCKED` don't exist in H2, so a green H2 suite tests a different database.
@@ -951,9 +991,9 @@ The highest-value tests are the boring ones (to write with each feature):
 | JPA entities with annotations in `domain` | **Same**: 45 entities in `domain.entity` (§3.1) | Owner decision 29 Nov 2026, following the template service |
 | `@Enumerated(EnumType.STRING)`, upper-case values in the database | Lower-case values through each enum's `JpaConverter` | The `sql/v1` CHECK lists are lower-case |
 | Template: Spring Data repositories in `domain/repository`, used by services directly | Command/Query repositories in `infrastructure.persistence.jpa`, behind a port (§3.1a) | ARCHITECTURE.md: no Spring in the domain |
-| Template dev: `ddl-auto: update` | `validate` everywhere | Tables come only from `sql/v1`; Hibernate never writes DDL |
+| Template dev: `ddl-auto: update` | `validate` everywhere | Tables come only from Flyway (`db/migration`); Hibernate never writes DDL |
 | MySQL 8 | PostgreSQL 17+ | Tech Stack §4 |
-| Flyway; `ddl-auto: validate` | Plain SQL in `sql/v1`, created by the `db-init` profile; no Hibernate | Owner decision 29 Nov 2026 (development phase) |
+| Flyway; `ddl-auto: validate` | The same since 26 Dec 2026 ([database.md](database.md)) | Owner decision; until then the tables were created by hand from plain SQL |
 | Organization + project + WABA scope from internal headers | Firm (+ user) from the logged-in session | Mandi is one service with its own login; one firm = one tenant |
 | `platform.contract` vendored kernel | Its parts (errors, envelope) live in `common` | No other service to share a kernel with |
 | Doors: `OutboxAppender`, `MessageStatusApplier`, `SessionLifecycle` | `JournalPoster`, `StockLedger`, `PeriodGuard`, `DocumentNumberAllocator`, `AuditRecorder` | Same idea, Mandi's compliance-critical writes |

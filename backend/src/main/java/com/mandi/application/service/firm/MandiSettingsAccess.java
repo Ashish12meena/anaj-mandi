@@ -40,7 +40,7 @@ import com.mandi.domain.entity.settings.FirmMandi;
 import com.mandi.domain.entity.settings.MandiCropDefault;
 import com.mandi.domain.entity.settings.RoundingRule;
 import com.mandi.domain.entity.settings.WeightDeductionRule;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
@@ -91,9 +91,9 @@ public class MandiSettingsAccess {
         return mandis.findByPublicId(mandiId).flatMap(m -> settings.findFirmMandi(firmId, m.getId()));
     }
 
-    /** Owner check, then the firm mandi locked for the rest of the transaction. */
-    public FirmMandi lockForOwner(Long firmId, Long actor, UUID mandiId) {
-        access.requireOwner(firmId, actor);
+    /** Permission check (settings.mandis), then the firm mandi locked for the rest of the transaction. */
+    public FirmMandi lockForChange(Long firmId, Long actor, UUID mandiId) {
+        access.require(firmId, actor, Permission.SETTINGS_MANDIS);
         Mandi mandi = mandis.findByPublicId(mandiId).orElseThrow(() -> ApiException.of(MandiErrorCode.MANDI_NOT_FOUND));
         return settings.lockFirmMandi(firmId, mandi.getId()).orElseThrow(() -> ApiException.of(MandiErrorCode.MANDI_NOT_FOUND));
     }
@@ -109,7 +109,7 @@ public class MandiSettingsAccess {
         return date;
     }
 
-    /** Calculation settings changed: drafts made before now are recalculated (sql/v1/06_settings.sql). */
+    /** Calculation settings changed: drafts made before now are recalculated (db/migration/V1_06__settings.sql). */
     public void settingsChanged(Long firmId) {
         firm(firmId).setSettingsChangedAt(clock.instant());
     }
@@ -132,7 +132,7 @@ public class MandiSettingsAccess {
     // ------------------------------------------------------------------ read model
 
     /** Every rule of the firm mandi, past, current and future, with the names they point at. */
-    public MandiRulesResult rules(Long firmId, MembershipRole role, FirmMandi firmMandi) {
+    public MandiRulesResult rules(Long firmId, FirmMandi firmMandi) {
         Mandi mandi = mandis.findAllById(List.of(firmMandi.getMandiId())).getFirst();
         List<ChargeRule> charges = settings.findChargeRules(firmMandi.getId());
         List<WeightDeductionRule> weights = settings.findWeightDeductionRules(firmMandi.getId());
@@ -146,7 +146,7 @@ public class MandiSettingsAccess {
         bagWeights.forEach(r -> cropIds.add(r.getCropId()));
         Names names = names(cropIds, categories);
 
-        return new MandiRulesResult(role, mandi.getPublicId(), today(), firm(firmId).getLockDate(),
+        return new MandiRulesResult(mandi.getPublicId(), today(), firm(firmId).getLockDate(),
                 charges.stream().map(names::charge).toList(),
                 weights.stream().map(names::weight).toList(),
                 roundings.stream().map(Names::rounding).toList(),

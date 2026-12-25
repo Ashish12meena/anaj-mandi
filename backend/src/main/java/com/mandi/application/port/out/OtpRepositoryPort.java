@@ -6,7 +6,7 @@ import java.util.Optional;
 import com.mandi.domain.entity.identity.OtpRequest;
 import com.mandi.domain.enums.OtpPurpose;
 
-/** OTPs sent by SMS (sql/v1/01_identity.sql). Only hashes are stored. */
+/** OTPs sent by SMS (db/migration/V1_01__identity.sql). Only hashes are stored. */
 public interface OtpRepositoryPort {
 
     OtpRequest save(OtpRequest otp);

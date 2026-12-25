@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import com.mandi.domain.enums.AuditAction;
+import com.mandi.domain.enums.AuditActivity;
 import com.mandi.domain.enums.AuditRecordType;
 
 /**
@@ -15,5 +16,5 @@ import com.mandi.domain.enums.AuditRecordType;
  * @param size     default 25, at most 100
  */
 public record AuditLogQuery(Long firmId, Long actorUserId, LocalDate from, LocalDate to, UUID memberId,
-                            AuditRecordType type, AuditAction action, Integer page, Integer size) {
+                            AuditRecordType type, AuditAction action, AuditActivity activity, Integer page, Integer size) {
 }

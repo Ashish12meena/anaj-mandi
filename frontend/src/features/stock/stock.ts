@@ -3,6 +3,7 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { pageOf, pageParams, type PageNo } from '@/services/api/paging'
 import { crops as sampleCrops, godowns as sampleGodowns } from '@/mocks/data'
 import { stockBalances, stockMovements, type MovementType } from '@/mocks/stock'
 import { purchases as samplePurchases } from '@/mocks/transactions'
@@ -12,7 +13,8 @@ import { allFarmers } from '@/mocks/farmerStore'
  * Stock (PRD 11, 19.3), for both modes (app/config.ts):
  *
  * - Backend: /api/v1/stock (holdings and grain not yet received), /api/v1/stock/movements (the
- *   register), /api/v1/stock/transfers and /api/v1/stock/adjustments (record, and cancel by an owner).
+ *   register), /api/v1/stock/transfers, /api/v1/stock/adjustments and /api/v1/stock/bag-corrections
+ *   (record and cancel).
  *   Quantities come only from movements; nobody types a stock figure.
  * - Demo: the sample stock ledger; transfers and adjustments are not stored.
  */
@@ -24,13 +26,14 @@ export type CropRef = { id: string; name_en: string; name_hi: string | null }
 
 export type Holding = { godown: GodownRef; crop: CropRef; kg: Decimal; bags: number; avgCostPerKg: Decimal; value: Decimal }
 export type AwaitingStock = {
-  purchaseId: string; billNo: string; date: string; farmer: { id: string; name: string } | null; godown: GodownRef | null
+  purchaseId: string; billNo: string; parchi: string; date: string; farmer: { id: string; name: string } | null; godown: GodownRef | null
   crop: CropRef; netWeightKg: Decimal; receivedKg: Decimal; pendingKg: Decimal
 }
 export type StockOverview = { holdings: Holding[]; awaiting: AwaitingStock[] }
 
 export type AdjustmentReason = 'moisture_loss' | 'damage' | 'count_correction' | 'other'
-export type MovementSource = 'purchase' | 'sale' | 'transfer' | 'adjustment' | 'opening'
+export type BagReason = 'merged' | 'split' | 'torn' | 'counting_mistake'
+export type MovementSource = 'purchase' | 'sale' | 'transfer' | 'adjustment' | 'bag_correction' | 'opening'
 export type MovementRow = {
   /** Unique on its page. */
   key: string
@@ -40,6 +43,8 @@ export type MovementRow = {
   crop: CropRef
   /** Signed: + into the godown, - out of it. */
   kg: Decimal
+  /** Signed full bags; null when none were entered. A bag correction has only this. */
+  bags: number | null
   costPerKg: Decimal
   /** Signed value at cost. */
   value: Decimal
@@ -53,7 +58,8 @@ export type MovementRow = {
   /** A transfer's other godown. */
   otherGodown: GodownRef | null
   reason: AdjustmentReason | null
-  /** A transfer or adjustment still in force (an owner may cancel it). */
+  bagReason: BagReason | null
+  /** A transfer, adjustment or bag correction still in force, so it may be cancelled. */
   cancellable: boolean
   reversal: boolean
 }
@@ -62,6 +68,8 @@ export type MovementPage = { items: MovementRow[]; total: number; page: number; 
 
 export type TransferInput = { date: string; cropId: string; fromGodownId: string; toGodownId: string; kg: string; bags: string; notes: string }
 export type AdjustmentInput = { date: string; godownId: string; cropId: string; kg: string; reason: AdjustmentReason; notes: string }
+/** `counted`: full bags, as typed; `shown`: the count on screen, so a change meanwhile is noticed. */
+export type BagCountInput = { godownId: string; cropId: string; counted: string; shown: number; reason: BagReason; notes: string }
 
 export const MOVEMENTS_PAGE_SIZE = 50
 
@@ -104,6 +112,9 @@ async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
 }
 
 /** Each takes an idempotency key (`newActionKey()`), made once per user action and sent again on a retry. */
+/** Every movement that matches, for a file. */
+export const loadAllMovements = async (filters: MovementFilters) => (await source.movements(filters, 'all', 0)).items
+
 export const stockApi = {
   /** Any member: the grain moves at the source godown's average cost; nothing is posted. */
   transfer: (firmId: string, input: TransferInput, key: string) => changed(firmId, source.transfer(input, key)),
@@ -112,15 +123,22 @@ export const stockApi = {
   /** Owner only: a stock gain or loss at the average cost. */
   adjust: (firmId: string, input: AdjustmentInput, key: string) => changed(firmId, source.adjust(input, key)),
   cancelAdjustment: (firmId: string, id: string, reason: string, key: string) => changed(firmId, source.cancelAdjustment(id, reason, key)),
+  /** Sets the bag count to the full bags counted, today; weight, value and books stay. */
+  correctBags: (firmId: string, input: BagCountInput, key: string) => changed(firmId, source.correctBags(input, key)),
+  cancelBagCorrection: (firmId: string, id: string, reason: string, key: string) => changed(firmId, source.cancelBagCorrection(id, reason, key)),
+  /** The count changed while the dialog was open: read it again. */
+  refresh: (firmId: string) => queryClient.invalidateQueries({ queryKey: ['stock', firmId] }),
 }
 
 type Source = {
   overview(godown: string, crop: string): Promise<StockOverview>
-  movements(f: MovementFilters, page: number, size: number): Promise<MovementPage>
+  movements(f: MovementFilters, page: PageNo, size: number): Promise<MovementPage>
   transfer(input: TransferInput, key: string): Promise<void>
   cancelTransfer(id: string, reason: string, key: string): Promise<void>
   adjust(input: AdjustmentInput, key: string): Promise<void>
   cancelAdjustment(id: string, reason: string, key: string): Promise<void>
+  correctBags(input: BagCountInput, key: string): Promise<void>
+  cancelBagCorrection(id: string, reason: string, key: string): Promise<void>
 }
 
 const ZERO = new Decimal(0)
@@ -132,22 +150,22 @@ type GodownWire = { id: string; name: string }
 type CropWire = { id: string; nameEn: string; nameHi: string | null }
 type OverviewWire = {
   holdings: { godown: GodownWire; crop: CropWire; quantityKg: string; bagCount: number; avgCostPerKg: string; value: string }[]
-  awaiting: { purchaseId: string; purchaseNo: string; purchaseDate: string; farmerId: string | null; farmerName: string | null
+  awaiting: { purchaseId: string; purchaseNo: string; lotRef: string | null; purchaseDate: string; farmerId: string | null; farmerName: string | null
     godown: GodownWire | null; crop: CropWire; netWeightKg: string; receivedKg: string; pendingKg: string }[]
 }
 type MovementWire = {
   date: string; type: string; godown: GodownWire; crop: CropWire; quantityKg: string; bagCount: number | null; costPerKg: string
   value: string; balanceKg: string; sourceKind: string | null; sourceId: string | null; ref: string | null
-  otherGodown: GodownWire | null; reason: string | null; sourceStatus: string | null; reversal: boolean
+  otherGodown: GodownWire | null; reason: string | null; bagReason: string | null; sourceStatus: string | null; reversal: boolean
 }
 
 const crop = (w: CropWire): CropRef => ({ id: w.id, name_en: w.nameEn, name_hi: w.nameHi })
 const SOURCES: Record<string, MovementSource> = {
-  PURCHASE: 'purchase', SALE: 'sale', TRANSFER: 'transfer', ADJUSTMENT: 'adjustment', OPENING_BALANCE: 'opening',
+  PURCHASE: 'purchase', SALE: 'sale', TRANSFER: 'transfer', ADJUSTMENT: 'adjustment', BAG_CORRECTION: 'bag_correction', OPENING_BALANCE: 'opening',
 }
 
-const movementQuery = (f: MovementFilters, page: number, size: number) => {
-  const p = new URLSearchParams({ page: String(page), size: String(size) })
+const movementQuery = (f: MovementFilters, page: PageNo, size: number) => {
+  const p = pageParams(page, size)
   if (f.from) p.set('from', f.from)
   if (f.to) p.set('to', f.to)
   if (f.godown) p.set('godownId', f.godown)
@@ -165,7 +183,7 @@ const backend: Source = {
     return {
       holdings: w.holdings.map((h) => ({ godown: h.godown, crop: crop(h.crop), kg: new Decimal(h.quantityKg), bags: h.bagCount,
         avgCostPerKg: new Decimal(h.avgCostPerKg), value: new Decimal(h.value) })),
-      awaiting: w.awaiting.map((a) => ({ purchaseId: a.purchaseId, billNo: a.purchaseNo, date: a.purchaseDate,
+      awaiting: w.awaiting.map((a) => ({ purchaseId: a.purchaseId, billNo: a.purchaseNo, parchi: a.lotRef ?? '', date: a.purchaseDate,
         farmer: a.farmerId ? { id: a.farmerId, name: a.farmerName ?? '' } : null, godown: a.godown, crop: crop(a.crop),
         netWeightKg: new Decimal(a.netWeightKg), receivedKg: new Decimal(a.receivedKg), pendingKg: new Decimal(a.pendingKg) })),
     }
@@ -176,9 +194,10 @@ const backend: Source = {
     return {
       items: w.items.map((m, i) => ({
         key: `${page}-${i}`, date: m.date, type: m.type.toLowerCase() as MovementType, godown: m.godown, crop: crop(m.crop),
-        kg: new Decimal(m.quantityKg), costPerKg: new Decimal(m.costPerKg), value: new Decimal(m.value),
+        kg: new Decimal(m.quantityKg), bags: m.bagCount, costPerKg: new Decimal(m.costPerKg), value: new Decimal(m.value),
         balanceKg: new Decimal(m.balanceKg), source: m.sourceKind ? SOURCES[m.sourceKind] ?? null : null, sourceId: m.sourceId,
         ref: m.ref ?? '', otherGodown: m.otherGodown, reason: m.reason ? (m.reason.toLowerCase() as AdjustmentReason) : null,
+        bagReason: m.bagReason ? (m.bagReason.toLowerCase() as BagReason) : null,
         cancellable: m.sourceStatus === 'ACTIVE' && !m.reversal, reversal: m.reversal,
       })),
       total: w.total, page: w.page, size: w.size,
@@ -202,6 +221,15 @@ const backend: Source = {
   cancelAdjustment: async (id, reason, key) => {
     await apiSend('POST', `/api/v1/stock/adjustments/${id}/cancel`, { reason }, { idempotencyKey: key })
   },
+  correctBags: async (i, key) => {
+    await apiSend('POST', '/api/v1/stock/bag-corrections', {
+      godownId: i.godownId, cropId: i.cropId, countedBags: Number(i.counted), expectedBags: i.shown, reason: i.reason.toUpperCase(),
+      notes: orNull(i.notes),
+    }, { idempotencyKey: key })
+  },
+  cancelBagCorrection: async (id, reason, key) => {
+    await apiSend('POST', `/api/v1/stock/bag-corrections/${id}/cancel`, { reason }, { idempotencyKey: key })
+  },
 }
 
 // ====================================================================== demo
@@ -221,13 +249,13 @@ const notSaved = () => new ApiError(400, 'DEMO_NOT_SAVED', 'Not saved in the des
 const demo: Source = {
   overview: async (godown, cropId) => ({
     holdings: stockBalances.filter((b) => (!godown || b.godownId === godown) && (!cropId || b.cropId === cropId))
-      .map((b) => ({ godown: demoGodown(b.godownId), crop: demoCrop(b.cropId), kg: b.kg, bags: 0, avgCostPerKg: b.avgCostPerKg, value: b.value }))
+      .map((b) => ({ godown: demoGodown(b.godownId), crop: demoCrop(b.cropId), kg: b.kg, bags: b.bags, avgCostPerKg: b.avgCostPerKg, value: b.value }))
       .sort((a, b) => a.godown.name.localeCompare(b.godown.name) || a.crop.name_en.localeCompare(b.crop.name_en)),
     awaiting: samplePurchases.filter((p) => p.status === 'confirmed' && p.stockStatus !== 'received'
       && (!godown || p.godownId === godown) && (!cropId || p.cropId === cropId))
       .map((p) => {
         const f = allFarmers().find((x) => x.id === p.farmerId)
-        return { purchaseId: p.id, billNo: p.billNo ?? '', date: p.date, farmer: f ? { id: f.id, name: f.name } : null,
+        return { purchaseId: p.id, billNo: p.billNo ?? '', parchi: p.details?.lotRef ?? '', date: p.date, farmer: f ? { id: f.id, name: f.name } : null,
           godown: p.godownId ? demoGodown(p.godownId) : null, crop: demoCrop(p.cropId), netWeightKg: p.netWeightKg, receivedKg: ZERO,
           pendingKg: p.netWeightKg }
       }),
@@ -238,12 +266,13 @@ const demo: Source = {
         && (!f.crop || m.cropId === f.crop) && (!f.type || m.type === f.type))
       .slice().reverse()
     return {
-      items: found.slice((page - 1) * size, page * size).map((m) => ({
-        key: m.id, date: m.date, type: m.type, godown: demoGodown(m.godownId), crop: demoCrop(m.cropId), kg: m.kg,
-        costPerKg: m.costPerKg, value: m.value, balanceKg: m.balanceKg, ...linkSource(m.link),
-        ref: m.link ? m.ref : '', otherGodown: null, reason: null, cancellable: false, reversal: m.type === 'reversal',
+      items: pageOf(found, page, size).map((m) => ({
+        key: m.id, date: m.date, type: m.type, godown: demoGodown(m.godownId), crop: demoCrop(m.cropId), kg: m.kg, bags: m.bags,
+        costPerKg: m.costPerKg, value: m.value, balanceKg: m.balanceKg,
+        ...(m.type === 'bag_correction' ? { source: 'bag_correction' as const, sourceId: m.id } : linkSource(m.link)),
+        ref: m.link ? m.ref : '', otherGodown: null, reason: null, bagReason: m.type === 'bag_correction' ? (m.ref as BagReason) : null, cancellable: false, reversal: m.type === 'reversal',
       })),
-      total: found.length, page, size,
+      total: found.length, page: page === 'all' ? 1 : page, size,
     }
   },
   // Design preview: nothing is stored; the dialogs say so.
@@ -251,6 +280,8 @@ const demo: Source = {
   cancelTransfer: async () => { throw notSaved() },
   adjust: async () => { throw notSaved() },
   cancelAdjustment: async () => { throw notSaved() },
+  correctBags: async () => { throw notSaved() },
+  cancelBagCorrection: async () => { throw notSaved() },
 }
 
 const source: Source = USE_BACKEND ? backend : demo

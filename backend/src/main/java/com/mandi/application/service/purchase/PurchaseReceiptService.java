@@ -36,8 +36,8 @@ import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.StockReceipt;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.JournalSourceType;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MovementType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.RecordStatus;
 import com.mandi.domain.enums.StockSourceType;
 import com.mandi.domain.policy.BusinessCalendar;
@@ -45,7 +45,7 @@ import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
  * Receiving a confirmed purchase's grain later, in full or in parts (PRD 11.2, Data Model 7.3), and
- * cancelling one receipt (PRD 20.3). Any member receives; only an owner cancels, with a reason.
+ * cancelling one receipt (PRD 20.3). Each action needs its permission.
  *
  * <p>A receipt is valued at the purchase's cost: received kg x cost per kg, to the paisa. The receipt
  * that completes the purchase takes what is left of the gross amount instead, so Stock in transit
@@ -92,7 +92,7 @@ class PurchaseReceiptService implements ReceivePurchaseStockUseCase, CancelStock
     public PurchaseResult receive(ReceiveStockCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
+        FirmAccess.Member member = access.require(firmId, actor, Permission.STOCK_RECEIPT_RECEIVE);
 
         List<FieldViolation> problems = new ArrayList<>();
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
@@ -180,7 +180,7 @@ class PurchaseReceiptService implements ReceivePurchaseStockUseCase, CancelStock
         periods.recordedChange(firmId, c.receiptDate());
         audit.record(firmId, actor, ENTITY, r.getId(), AuditAction.CREATE, null, summary(r, p, godown), null);
         Purchase done = purchases.find(firmId, c.purchaseId()).orElseThrow();
-        return views.detail(done, role, actor);
+        return views.detail(done, member, actor);
     }
 
     @Override
@@ -188,7 +188,7 @@ class PurchaseReceiptService implements ReceivePurchaseStockUseCase, CancelStock
     public PurchaseResult cancel(CancelStockReceiptCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        FirmAccess.Member member = access.require(firmId, actor, Permission.STOCK_RECEIPT_CANCEL);
         String reason = PurchaseFields.tidy(c.reason());
         if (reason == null) {
             throw PurchaseFields.invalid("reason", FieldErrorCode.REQUIRED, "Give a reason for cancelling.");
@@ -236,7 +236,7 @@ class PurchaseReceiptService implements ReceivePurchaseStockUseCase, CancelStock
         audit.record(firmId, actor, ENTITY, r.getId(), AuditAction.CANCEL, Map.of("status", "active"),
                 Map.of("status", "cancelled"), reason);
         Purchase done = purchases.find(firmId, c.purchaseId()).orElseThrow();
-        return views.detail(done, MembershipRole.OWNER, actor);
+        return views.detail(done, member, actor);
     }
 
     private List<StockReceipt> activeReceipts(long firmId, Purchase p) {

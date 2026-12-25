@@ -20,6 +20,8 @@ public enum AuditRecordType {
     SETTINGS,
     USER,
     LOCK,
+    /** A register, report or statement taken out as a file. */
+    EXPORT,
     /** An entity type written after this list was made: shown, never lost. */
     OTHER
 }

@@ -46,7 +46,7 @@ public class ClientReceiptApiMapper {
     }
 
     public ClientReceiptListResponse toResponse(ClientReceiptListResult r) {
-        return new ClientReceiptListResponse(r.role(), r.items().stream().map(this::toResponse).toList(), r.total(),
+        return new ClientReceiptListResponse(r.items().stream().map(this::toResponse).toList(), r.total(),
                 r.page(), r.size(), text(r.totalAmount()));
     }
 
@@ -57,7 +57,7 @@ public class ClientReceiptApiMapper {
 
     public ClientStatementResponse toResponse(ClientStatementResult r) {
         return new ClientStatementResponse(r.clientId(), text(r.balance()), r.entries().stream()
-                .map(e -> new FarmerStatementResponse.Entry(e.date(), e.source(), e.cancelled(), e.ref(), e.sourceId(),
+                .map(e -> new FarmerStatementResponse.Entry(e.date(), e.source(), e.cancelled(), e.ref(), e.lotRef(), e.sourceId(),
                         text(e.change()))).toList());
     }
 

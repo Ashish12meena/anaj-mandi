@@ -25,7 +25,7 @@ import com.mandi.domain.enums.PaymentTargetType;
 class FarmerBills {
 
     /** One bill still owed, with what is paid on it so far. */
-    record Bill(PaymentTargetType kind, long id, UUID publicId, String ref, LocalDate date, BigDecimal amount,
+    record Bill(PaymentTargetType kind, long id, UUID publicId, String ref, String lotRef, LocalDate date, BigDecimal amount,
                 BigDecimal paid, long farmerId) {
 
         BigDecimal outstanding() {
@@ -53,7 +53,7 @@ class FarmerBills {
 
     /**
      * This farmer's open bills, each row locked until the transaction ends, so what is due cannot
-     * change before the payment is applied (sql/v1/11_money.sql: the target, then the payment).
+     * change before the payment is applied (db/migration/V1_11__money.sql: the target, then the payment).
      */
     List<Bill> lockOpen(long firmId, long farmerId) {
         List<OpeningBalanceEntry> dues = openings.lockFarmerDues(firmId, farmerId);
@@ -65,12 +65,12 @@ class FarmerBills {
         Map<Long, BigDecimal> paidOpenings = openings.paidAmounts(firmId, dues.stream().map(OpeningBalanceEntry::getId).toList());
         List<Bill> bills = new ArrayList<>();
         for (OpeningBalanceEntry e : dues) {
-            bills.add(new Bill(PaymentTargetType.OPENING_BALANCE, e.getId(), e.getPublicId(), null, e.getAsOfDate(),
+            bills.add(new Bill(PaymentTargetType.OPENING_BALANCE, e.getId(), e.getPublicId(), null, null, e.getAsOfDate(),
                     e.getAmount(), paidOpenings.getOrDefault(e.getId(), BigDecimal.ZERO), e.getPartyId()));
         }
         for (Purchase p : unpaid) {
             bills.add(new Bill(PaymentTargetType.PURCHASE, p.getId(), p.getPublicId(), p.getPurchaseNo(),
-                    p.getPurchaseDate(), p.getNetPayable(), paidPurchases.getOrDefault(p.getId(), BigDecimal.ZERO),
+                    p.getLotRef(), p.getPurchaseDate(), p.getNetPayable(), paidPurchases.getOrDefault(p.getId(), BigDecimal.ZERO),
                     p.getFarmerId()));
         }
         return bills.stream().filter(b -> b.outstanding().signum() > 0).sorted(OLDEST_FIRST).toList();

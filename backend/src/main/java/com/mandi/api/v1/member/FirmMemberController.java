@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.mandi.api.support.response.Responses;
 import com.mandi.api.support.session.SessionAuth;
 import com.mandi.api.v1.member.dto.request.AddFirmMemberRequest;
+import com.mandi.api.v1.member.dto.request.MemberPermissionsRequest;
 import com.mandi.api.v1.member.dto.request.MemberRoleRequest;
 import com.mandi.api.v1.member.dto.response.FirmMemberListResponse;
 import com.mandi.api.v1.member.dto.response.FirmMemberResponse;
@@ -27,6 +28,7 @@ import com.mandi.application.port.in.ChangeMemberRoleUseCase;
 import com.mandi.application.port.in.DeactivateMemberUseCase;
 import com.mandi.application.port.in.ListFirmMembersUseCase;
 import com.mandi.application.port.in.ReactivateMemberUseCase;
+import com.mandi.application.port.in.SetMemberPermissionsUseCase;
 import com.mandi.application.port.in.dto.FirmMemberCommand;
 import com.mandi.application.port.in.dto.FirmMemberResult;
 import com.mandi.application.port.in.dto.FirmMembersQuery;
@@ -46,17 +48,19 @@ public class FirmMemberController {
     private final ChangeMemberRoleUseCase changeRole;
     private final DeactivateMemberUseCase deactivate;
     private final ReactivateMemberUseCase reactivate;
+    private final SetMemberPermissionsUseCase setPermissions;
     private final SessionAuth session;
     private final FirmMemberApiMapper mapper;
 
     public FirmMemberController(ListFirmMembersUseCase list, AddFirmMemberUseCase add, ChangeMemberRoleUseCase changeRole,
                                 DeactivateMemberUseCase deactivate, ReactivateMemberUseCase reactivate,
-                                SessionAuth session, FirmMemberApiMapper mapper) {
+                                SetMemberPermissionsUseCase setPermissions, SessionAuth session, FirmMemberApiMapper mapper) {
         this.list = list;
         this.add = add;
         this.changeRole = changeRole;
         this.deactivate = deactivate;
         this.reactivate = reactivate;
+        this.setPermissions = setPermissions;
         this.session = session;
         this.mapper = mapper;
     }
@@ -84,6 +88,16 @@ public class FirmMemberController {
                                                                       HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(changeRole.changeRole(mapper.toCommand(request, userId, session.activeFirmId(http), id))));
+    }
+
+    @PutMapping("/{id}/permissions")
+    @Operation(summary = "Replace a staff member's role and ticks (MEMBER_IS_OWNER, MEMBER_IS_YOU, ROLE_NOT_FOUND); applies to their next action")
+    public ResponseEntity<ApiEnvelope<FirmMemberResponse>> setPermissions(@PathVariable UUID id,
+                                                                          @Valid @RequestBody MemberPermissionsRequest request,
+                                                                          HttpServletRequest http) {
+        long userId = session.requireUserId();
+        return Responses.ok(mapper.toResponse(setPermissions.setPermissions(
+                mapper.toCommand(request, userId, session.activeFirmId(http), id))));
     }
 
     @PostMapping("/{id}/deactivate")

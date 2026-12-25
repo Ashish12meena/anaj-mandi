@@ -22,7 +22,7 @@ import com.mandi.domain.enums.RecordStatus;
 /**
  * An expense, paid or unpaid (PRD 15).
  *
- * <p>Table {@code expenses} - sql/v1/11_money.sql. The database enforces that file's
+ * <p>Table {@code expenses} - db/migration/V1_11__money.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Whether it is paid and whether it is cancelled change only through {@link #paidBy} and
  * {@link #cancel} (docs/architecture.md section 4.4).

@@ -9,7 +9,9 @@ import { cn } from '@/utils/cn'
  */
 export type BalanceWords = { positive: string; negative: string; settled: string }
 
-export function BalanceBanner({ balance, words }: { balance: Decimal; words: BalanceWords }) {
+/** Renders nothing when the person may not see the balance (null). */
+export function BalanceBanner({ balance, words }: { balance: Decimal | null; words: BalanceWords }) {
+  if (!balance) return null
   const negative = balance.isNegative()
   return (
     <div className={cn('flex flex-wrap items-baseline justify-between gap-3 rounded-lg border px-5 py-4',
@@ -22,7 +24,8 @@ export function BalanceBanner({ balance, words }: { balance: Decimal; words: Bal
   )
 }
 
-export function BalanceCell({ value, words }: { value: Decimal; words: BalanceWords }) {
+export function BalanceCell({ value, words }: { value: Decimal | null; words: BalanceWords }) {
+  if (!value) return <span aria-hidden="true">–</span>
   if (value.isZero()) return <span className="text-ink-secondary">{words.settled}</span>
   return (
     <span className="flex flex-col items-end">

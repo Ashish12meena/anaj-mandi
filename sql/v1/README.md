@@ -9,37 +9,37 @@
 | **Based on** | Logical Data Model v2.0 and PRD v2.0 (approved 9 Nov 2026), Tech Stack v1 |
 | **Database** | PostgreSQL 17 or later |
 | **Status** | **Approved by the owner on 29 November 2026** |
-| **Style** | Plain SQL, one file per backend module. Tables, keys, checks and indexes only: **no migrations, functions, procedures or triggers** (development phase) |
-| **Tested** | Applied to a fresh PostgreSQL 17 database: 47 tables, 0 functions, 0 triggers; key constraints checked (Sections 6 and 9.3) |
-| **Changes after approval** | 29 Nov 2026: public ids and double-tap protection, approved by the owner (Section 8). 6 Dec 2026: columns for screens built since (Section 9); session tables for sign-in (Section 10) |
+| **Style** | Plain SQL, one file per backend module. Tables, keys, checks and indexes only: no functions, procedures or triggers. Run by Flyway since 26 Dec 2026 |
+| **Tested** | Applied to a fresh PostgreSQL 17 database: 51 tables, 0 functions, 0 triggers; key constraints checked (Sections 6, 9.3 and 11) |
+| **Changes after approval** | 29 Nov 2026: public ids and double-tap protection, approved by the owner (Section 8). 6 Dec 2026: columns for screens built since (Section 9); session tables for sign-in (Section 10). 24 Dec 2026: roles and permissions per user (Section 11). 25 Dec 2026: bag count corrections (Section 12); exports in the audit log (Section 13) |
 
 ------------------------------------------------------------------------
 
 ## 1. Files (one per module)
 
-Run `00_create_all.sql` to create everything in the right order:
-
-```
-psql -d mandi_dev -v ON_ERROR_STOP=1 -f 00_create_all.sql
-```
+The files are in the backend, `backend/src/main/resources/db/migration`.
+Flyway runs them in order when the backend starts, so an empty database
+needs no other step. They have not changed since they were in this folder;
+only their names did. Later changes are new files (`V2__...`), never edits
+to these: `backend/docs/database.md`.
 
 | File | Module | Tables |
 |---|---|---|
-| `01_identity.sql` | identity | users, otp_requests, platform_admins |
-| `02_firm.sql` | firm | firms, firm_memberships, godowns, document_sequences |
-| `03_masters.sql` | masters (admin) | mandis, crops, standard_charge_rules, standard_weight_deduction_rules, standard_rounding_rules, standard_crop_defaults |
-| `04_parties.sql` | parties | parties |
-| `05_ledger.sql` | ledger | ledger_accounts, money_accounts, expense_categories, journal_entries, journal_lines |
-| `06_settings.sql` | settings | firm_mandis, charge_rules, weight_deduction_rules, rounding_rules, mandi_crop_defaults, firm_crop_defaults |
-| `07_purchase.sql` | purchase | purchases, purchase_charge_lines, stock_receipts |
-| `08_sales.sql` | sales | sales, sale_charge_lines |
-| `09_stock.sql` | stock | stock_movements, stock_balances, stock_transfers, stock_adjustments |
-| `10_opening.sql` | opening | opening_balance_entries |
-| `11_money.sql` | money | payments, payment_allocations, expenses, farmer_adjustment_requests |
-| `12_period.sql` | period | lock_events, financial_year_closures |
-| `13_audit.sql` | audit | attachments, audit_log, print_log |
-| `14_idempotency.sql` | idempotency | idempotency_keys |
-| `15_session.sql` | session | spring_session, spring_session_attributes |
+| `V1_01__identity.sql` | identity | users, otp_requests, platform_admins |
+| `V1_02__firm.sql` | firm | firms, firm_roles, firm_role_permissions, firm_memberships, firm_membership_permissions, godowns, document_sequences |
+| `V1_03__masters.sql` | masters (admin) | mandis, crops, standard_charge_rules, standard_weight_deduction_rules, standard_rounding_rules, standard_crop_defaults |
+| `V1_04__parties.sql` | parties | parties |
+| `V1_05__ledger.sql` | ledger | ledger_accounts, money_accounts, expense_categories, journal_entries, journal_lines |
+| `V1_06__settings.sql` | settings | firm_mandis, charge_rules, weight_deduction_rules, rounding_rules, mandi_crop_defaults, firm_crop_defaults |
+| `V1_07__purchase.sql` | purchase | purchases, purchase_charge_lines, stock_receipts |
+| `V1_08__sales.sql` | sales | sales, sale_charge_lines |
+| `V1_09__stock.sql` | stock | stock_movements, stock_balances, stock_transfers, stock_adjustments, stock_bag_corrections |
+| `V1_10__opening.sql` | opening | opening_balance_entries |
+| `V1_11__money.sql` | money | payments, payment_allocations, expenses, farmer_adjustment_requests |
+| `V1_12__period.sql` | period | lock_events, financial_year_closures |
+| `V1_13__audit.sql` | audit | attachments, audit_log, print_log |
+| `V1_14__idempotency.sql` | idempotency | idempotency_keys |
+| `V1_15__session.sql` | session | spring_session, spring_session_attributes |
 
 The order follows the links between tables. For example, `ledger` comes
 before `settings` because charge rules point to expense categories.
@@ -90,6 +90,7 @@ backend services and are listed in each file's header:
 | Received stock ≤ purchase net weight | purchase |
 | Allocations ≤ payment amount and ≤ amount due; same party | money |
 | At least one active owner per firm | firm |
+| Each action needs its permission; only owners manage users, roles and permissions (Section 11) | all |
 | Financial year matches the business date | all dated records |
 | Bump `firms.settings_changed_at` on any settings change | settings |
 | Bump `mandis.standard_settings_version` on any standard-setting change | masters |
@@ -111,6 +112,7 @@ later. It can be added before going live without changing any table.
 | Godown | "Main godown", default |
 | Mandi | Chosen mandi or app default mandi, with its standard settings copied |
 | Owner membership | The user who created the firm |
+| Roles | Staff, Buying agent, Accountant, Godown keeper, with their ticks (Section 11) |
 
 **Language of these names.** The system accounts and the 10 seeded
 categories are shown in English or Hindi by the **frontend translation
@@ -149,7 +151,7 @@ Small practical decisions; no business rule changes.
 | 8 | Opening unpaid expense paid later | Settled by an allocation from the expense payment | Reuses existing allocation rules |
 | 9 | Cost per kg, 4 decimals | 6 decimals | Smaller rounding differences on stock value |
 | 10 | Mobile number | With country code, `+919876543210` | One format for SMS and the unique check |
-| 11 | `money_accounts`, `expense_categories` in firm module | In `05_ledger.sql` | Each has its own ledger account |
+| 11 | `money_accounts`, `expense_categories` in firm module | In `V1_05__ledger.sql` | Each has its own ledger account |
 
 ------------------------------------------------------------------------
 
@@ -196,17 +198,17 @@ public_id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE
 
 | File | Tables (26) |
 |---|---|
-| `02_firm.sql` | firms, firm_memberships, godowns |
-| `03_masters.sql` | mandis, crops, standard_charge_rules, standard_weight_deduction_rules, standard_rounding_rules, standard_crop_defaults |
-| `04_parties.sql` | parties |
-| `05_ledger.sql` | money_accounts, expense_categories |
-| `06_settings.sql` | charge_rules, weight_deduction_rules, rounding_rules, mandi_crop_defaults |
-| `07_purchase.sql` | purchases, stock_receipts |
-| `08_sales.sql` | sales |
-| `09_stock.sql` | stock_transfers, stock_adjustments |
-| `10_opening.sql` | opening_balance_entries |
-| `11_money.sql` | payments, expenses, farmer_adjustment_requests |
-| `13_audit.sql` | attachments |
+| `V1_02__firm.sql` | firms, firm_memberships, godowns |
+| `V1_03__masters.sql` | mandis, crops, standard_charge_rules, standard_weight_deduction_rules, standard_rounding_rules, standard_crop_defaults |
+| `V1_04__parties.sql` | parties |
+| `V1_05__ledger.sql` | money_accounts, expense_categories |
+| `V1_06__settings.sql` | charge_rules, weight_deduction_rules, rounding_rules, mandi_crop_defaults |
+| `V1_07__purchase.sql` | purchases, stock_receipts |
+| `V1_08__sales.sql` | sales |
+| `V1_09__stock.sql` | stock_transfers, stock_adjustments, stock_bag_corrections |
+| `V1_10__opening.sql` | opening_balance_entries |
+| `V1_11__money.sql` | payments, expenses, farmer_adjustment_requests |
+| `V1_13__audit.sql` | attachments |
 
 The others need none, because they are always reached through something
 else: charge lines (through their purchase or sale), allocations (through
@@ -218,7 +220,7 @@ was written.
 
 ### 8.2 Double-tap protection
 
-New file `14_idempotency.sql`, one table, `idempotency_keys`.
+New file `V1_14__idempotency.sql`, one table, `idempotency_keys`.
 
 Example: on a slow network the owner taps **Confirm purchase** twice.
 Both taps send the same key. The first confirms the purchase and its
@@ -238,15 +240,15 @@ optional or have a default, and no existing rule changed.
 
 | File | Table | Change | For which screen |
 |---|---|---|---|
-| `01_identity.sql` | users | `alternate_mobile` (Indian format, not the same as `mobile`), `city`, `state`, `address` | My account |
-| `02_firm.sql` | firm_memberships | `last_active_at` | Settings → Users, "last active" |
-| `03_masters.sql` | mandis | `part_bag_mode`, `part_bag_min_kg` | Admin mandi detail: part-filled bag rule |
-| `03_masters.sql` | mandis | `standard_settings_published_at`, `standard_settings_edited_at`; `standard_settings_version` now means the last **published** version | Admin "Publish to firms" |
-| `06_settings.sql` | firm_mandis | `part_bag_mode`, `part_bag_min_kg` (copied from the mandi, the firm may change them) | Mandis & charges: part-filled bag rule |
-| `07_purchase.sql` | purchases | `extra_weight_kg`: loose weight of a part-filled bag, bags mode only | New Purchase, Calculator, bill |
-| `07_purchase.sql` | purchases | index `purchases_unpaid_ix` (confirmed, not fully paid, per farmer, by date) | Waiting for payment, unpaid-first farmer picker |
-| `08_sales.sql` | sales | index `sales_unpaid_ix` (same, per client) | Waiting for receipt |
-| `13_audit.sql` | audit_log | action `publish_standard` | Platform-level admin log |
+| `V1_01__identity.sql` | users | `alternate_mobile` (Indian format, not the same as `mobile`), `city`, `state`, `address` | My account |
+| `V1_02__firm.sql` | firm_memberships | `last_active_at` | Settings → Users, "last active" |
+| `V1_03__masters.sql` | mandis | `part_bag_mode`, `part_bag_min_kg` | Admin mandi detail: part-filled bag rule |
+| `V1_03__masters.sql` | mandis | `standard_settings_published_at`, `standard_settings_edited_at`; `standard_settings_version` now means the last **published** version | Admin "Publish to firms" |
+| `V1_06__settings.sql` | firm_mandis | `part_bag_mode`, `part_bag_min_kg` (copied from the mandi, the firm may change them) | Mandis & charges: part-filled bag rule |
+| `V1_07__purchase.sql` | purchases | `extra_weight_kg`: loose weight of a part-filled bag, bags mode only | New Purchase, Calculator, bill |
+| `V1_07__purchase.sql` | purchases | index `purchases_unpaid_ix` (confirmed, not fully paid, per farmer, by date) | Waiting for payment, unpaid-first farmer picker |
+| `V1_08__sales.sql` | sales | index `sales_unpaid_ix` (same, per client) | Waiting for receipt |
+| `V1_13__audit.sql` | audit_log | action `publish_standard` | Platform-level admin log |
 
 ### 9.2 Rules
 
@@ -271,7 +273,7 @@ small edit. Now edits build up and firms see nothing until the admin taps
 
 The database refuses a version above 0 without a publish date, and a
 publish date with version 0. The backend rules are in the header of
-`03_masters.sql`.
+`V1_03__masters.sql`.
 
 **Platform-level audit log.** Already possible before: `audit_log` rows
 with `firm_id` null. Every admin change is written there (`admin_change`
@@ -307,7 +309,7 @@ On a temporary PostgreSQL 17 server:
 
 ## 10. Session tables (6 December 2026, sign-in)
 
-New file `15_session.sql`, two tables: `spring_session` and
+New file `V1_15__session.sql`, two tables: `spring_session` and
 `spring_session_attributes`. They hold who is logged in (Tech Stack 3.1:
 server-side sessions in PostgreSQL; the browser keeps only an http-only
 cookie).
@@ -325,3 +327,101 @@ cookie).
 Tested: `00_create_all.sql` on a fresh PostgreSQL 17 database gives 47
 tables; the backend sign-in tests log in, keep and end sessions through
 these tables.
+
+------------------------------------------------------------------------
+
+## 11. Roles and permissions per user (24 December 2026)
+
+For `docs/permissions-plan.md`: the owner ticks, for each staff member,
+exactly what that person may do. Three new tables and one new column, all
+in `V1_02__firm.sql` (the files now define 50 tables).
+
+| Table | What it holds |
+|---|---|
+| `firm_roles` | A firm's saved presets ("Staff", "Buying agent", …): name (unique in the firm, any case), `starter_key` on the four the firm starts with |
+| `firm_role_permissions` | A role's ticks: role, permission key |
+| `firm_membership_permissions` | A staff member's own ticks: membership, permission key. **This is what the server checks** |
+| `firm_memberships.firm_role_id` | The role whose ticks were last applied; null for owners and "No role" |
+
+- **Copy, not link.** Choosing a role copies its ticks onto the member.
+  Changing the role later does not change the member.
+- **Owners have everything** and have no rows in
+  `firm_membership_permissions`; the database refuses a role on an owner
+  membership (`firm_memberships_owner_role_ck`).
+- **Permission keys** look like `purchase.cancel`. The list (65 keys) is
+  fixed in the backend (`Permission.java`); the database only checks the
+  form of the key.
+- **Starter roles**, created with every new firm (section 4):
+
+| `starter_key` | Name | Ticks |
+|---|---|---|
+| `staff` | Staff | Exactly what staff could do before (PRD v2 §4.6): 41 of 65 |
+| `buying_agent` | Buying agent | Farmers: see, add and edit. Purchases: see, drafts, confirm, print, calculator. Stock receipts: receive |
+| `accountant` | Accountant | Farmers and clients: see, statement. Payments, receipts, expenses, cash and bank (add an account, transfer; no owner money, no cancels). All reports, export |
+| `godown_keeper` | Godown keeper | Purchases: see. Stock receipts: receive. Stock: see, transfer. Stock report |
+
+  `starter_key` never changes, also after a rename: a new staff member
+  gets the `staff` role. While a starter role keeps its English name, the
+  frontend shows it in the user's language.
+
+**Databases created before this date** need the one-off script
+`sql/upgrades/2026-12-24_permissions.sql` (one transaction): it creates
+the tables, the four starter roles for every firm, and gives every
+existing staff member the Staff role and its ticks, so nobody's access
+changes. A backend unit test (`StarterRolesTest`) checks that the
+script's ticks match the code.
+
+**How it was tested** (local PostgreSQL 17, 24 Dec 2026):
+
+- `00_create_all.sql` on an empty database: 50 tables.
+- The upgrade script on a database built from the previous schema, with
+  two firms, two owners and three staff memberships (one person staff in
+  both firms): each firm got the four roles (41, 8, 22 and 5 ticks), each
+  staff membership the Staff role and 41 ticks, the owners nothing. Its
+  `firm_*` tables then matched a fresh build exactly (`pg_dump
+  --schema-only`). Run a second time, it stops at the first statement and
+  changes nothing.
+- Refused, as expected: a role on an owner membership, a key not of the
+  form `area.action`, the same tick twice, a role from another firm, a
+  role name already used in the firm (other case), a second `staff`
+  starter role, an unknown starter key. Accepted: the same role name in
+  another firm.
+- Backend: all unit tests, `SignInAndFirmSetupIT` (new firm has the four
+  roles with the code's ticks; a new staff member gets the Staff role and
+  ticks; someone made owner keeps none, an owner made staff gets the
+  Staff ticks) and `EntityMappingIT` with Hibernate `validate`.
+- 25 Dec 2026: the script rehearsed on the last pushed schema with sample
+  rows; the resulting schema is the same as a fresh build.
+
+------------------------------------------------------------------------
+
+## 12. Bag count corrections (25 December 2026)
+
+For `docs/bag-count-plan.md`: the number of full bags in a godown can be
+corrected without changing the weight or the value. One new table in
+`V1_09__stock.sql` (the files now define 51 tables).
+
+- `stock_bag_corrections`: date, godown, crop, `old_count` (what the balance
+  held), `new_count` (what was counted), `reason` (`merged`, `split`, `torn`,
+  `counting_mistake`), notes, status and the cancel fields.
+- `stock_movements` has the movement type `bag_correction` and the source type
+  `stock_bag_correction`. `stock_movements_quantity_ck` allows 0 kg only for
+  these and their reversals, which must have no cost or value and a bag
+  difference other than 0. Every other movement still needs a weight.
+- No journal entry.
+
+**Databases created before this date** need
+`sql/upgrades/2026-12-25_bag_corrections.sql`, after the permissions script.
+Tested on local PostgreSQL 17 (25 Dec 2026): a database built from the last
+pushed schema plus both scripts has exactly the same schema as a new one.
+
+## 13. Exports in the audit log (25 December 2026)
+
+For `docs/boli-parchi-and-export-plan.md`, part 2: `audit_log.action` in
+`V1_13__audit.sql` also allows `export`. No new table and no data change; the entry
+says which report, its dates, the file type and the number of rows.
+
+**Databases created before this date** need
+`sql/upgrades/2026-12-25_export_audit.sql`, after the two scripts above.
+Tested the same way (25 Dec 2026): the last pushed schema plus all three
+scripts is exactly the same as a new one.

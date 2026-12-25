@@ -1,25 +1,31 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Printer } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { RecordLink } from '@/components/navigation/PageLink'
+import { ParchiNote } from '@/components/data-display/ParchiNote'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Field } from '@/components/forms/field'
 import { formatDate, formatRupees } from '@/utils/format'
-import { TODAY } from '@/mocks/data'
+import { businessToday } from '@/features/purchases/purchases'
+import { ExportMenu } from '@/features/export/ExportMenu'
+import { statementGrid } from '@/features/export/registers'
 import { BalanceCell, type BalanceWords } from './PartyBalance'
 
-export type StatementEntry = { date: string; label: string; ref: string; to?: string; change: Decimal }
+export type StatementEntry = { date: string; label: string; ref: string; parchi?: string; to?: string; change: Decimal }
 
 /**
  * Party statement for a date range - PRD 10.2: opening balance, entries with a running
  * balance, closing balance. "Print statement" prints only this (the shell is hidden).
  */
-export function PartyStatement({ entries, title, firmName, increaseLabel, decreaseLabel, words, defaultFrom }: {
+export function PartyStatement({ entries, kind, name, title, firmName, increaseLabel, decreaseLabel, words, defaultFrom }: {
   entries: StatementEntry[]
+  kind: 'farmer' | 'client'
+  /** The party's name. */
+  name: string
   title: string
   firmName: string
   increaseLabel: string
@@ -29,7 +35,8 @@ export function PartyStatement({ entries, title, firmName, increaseLabel, decrea
 }) {
   const { t } = useTranslation()
   const [from, setFrom] = useState(defaultFrom)
-  const [to, setTo] = useState(TODAY)
+  const today = businessToday()
+  const [to, setTo] = useState(today)
 
   const opening = entries.filter((e) => e.date < from).reduce((s, e) => s.plus(e.change), new Decimal(0))
   const rows: { entry: StatementEntry; balance: Decimal }[] = []
@@ -44,9 +51,13 @@ export function PartyStatement({ entries, title, firmName, increaseLabel, decrea
       <div className="no-print flex flex-wrap items-end justify-between gap-3 border-b border-line p-4">
         <div className="flex flex-wrap gap-3">
           <Field label={t('common.from')} className="w-44"><Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className="h-9" /></Field>
-          <Field label={t('common.to')} className="w-44"><Input type="date" value={to} min={from} max={TODAY} onChange={(e) => setTo(e.target.value)} className="h-9" /></Field>
+          <Field label={t('common.to')} className="w-44"><Input type="date" value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} className="h-9" /></Field>
         </div>
-        <Button variant="secondary" onClick={() => window.print()}><Printer aria-hidden="true" />{t('farmerDetail.printStatement')}</Button>
+        <div className="flex flex-wrap gap-2">
+          <ExportMenu report={kind === 'farmer' ? 'FARMER_STATEMENT' : 'CLIENT_STATEMENT'} title={title} name={name} from={from} to={to}
+            load={() => statementGrid(t, { from, to, opening, closing: running, rows }, { increase: increaseLabel, decrease: decreaseLabel, ...words })} />
+          <Button variant="secondary" onClick={() => window.print()}><Printer aria-hidden="true" />{t('farmerDetail.printStatement')}</Button>
+        </div>
       </div>
 
       <div className="hidden border-b border-line p-4 print:block">
@@ -77,7 +88,7 @@ export function PartyStatement({ entries, title, firmName, increaseLabel, decrea
             <Tr key={i}>
               <Td className="whitespace-nowrap">{formatDate(entry.date)}</Td>
               <Td primary>{entry.label}</Td>
-              <Td primary className="whitespace-nowrap">{entry.to ? <Link to={entry.to} className="text-primary hover:underline">{entry.ref}</Link> : entry.ref}</Td>
+              <Td primary className="whitespace-nowrap">{entry.to ? <RecordLink to={entry.to} className="text-primary hover:underline">{entry.ref}</RecordLink> : entry.ref}<ParchiNote number={entry.parchi} /></Td>
               <Td numeric>{entry.change.gt(0) ? formatRupees(entry.change) : ''}</Td>
               <Td numeric>{entry.change.lt(0) ? formatRupees(entry.change.abs()) : ''}</Td>
               <Td numeric><BalanceCell value={balance} words={words} /></Td>

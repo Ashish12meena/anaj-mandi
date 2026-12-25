@@ -54,11 +54,11 @@ import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.ChargeTreatment;
 import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.JournalSourceType;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MoneyAccountType;
 import com.mandi.domain.enums.MovementType;
 import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.PaymentMode;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.StockReceiptMode;
 import com.mandi.domain.enums.StockSourceType;
 
@@ -133,13 +133,13 @@ class PurchaseConfirmService implements ConfirmPurchaseUseCase {
     public PurchaseResult confirm(ConfirmPurchaseCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
+        FirmAccess.Member member = access.require(firmId, actor, Permission.PURCHASE_CONFIRM);
         Purchase p = purchases.findForUpdate(firmId, c.purchaseId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PURCHASE_NOT_FOUND));
         if (!p.isDraft()) {
             throw ApiException.of(MandiErrorCode.PURCHASE_NOT_DRAFT);
         }
-        if (!PurchaseViews.editable(p, role, actor)) {
+        if (!PurchaseViews.editable(p, member, actor)) {
             throw ApiException.of(MandiErrorCode.DRAFT_NOT_YOURS);
         }
         if (c.expectedNetPayable() == null) {
@@ -233,7 +233,7 @@ class PurchaseConfirmService implements ConfirmPurchaseUseCase {
         }
         // A bulk update (closed-year mark) may have cleared the persistence context: read it again.
         Purchase done = purchases.find(firmId, c.purchaseId()).orElseThrow();
-        return views.detail(done, role, actor);
+        return views.detail(done, member, actor);
     }
 
     /** Everything needed is typed and the figures make a purchase (VALIDATION_FAILED otherwise). */
@@ -379,7 +379,7 @@ class PurchaseConfirmService implements ConfirmPurchaseUseCase {
 
     /**
      * Data Model 7.8: the farmer's unapplied payments settle this purchase, oldest first. The
-     * purchase row is already locked; the payments are locked next (sql/v1/11_money.sql order).
+     * purchase row is already locked; the payments are locked next (db/migration/V1_11__money.sql order).
      */
     private void applyAdvances(Purchase p, Long actor) {
         long firmId = p.getFirmId();

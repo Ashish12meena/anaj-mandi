@@ -43,8 +43,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Money received from clients of the active firm (PRD 14.6, 19.2, 20.3). Any member records and
- * reads receipts; only an owner cancels one.
+ * Money received from clients of the active firm (PRD 14.6, 19.2, 20.3). Each action needs its permission.
  */
 @RestController
 @RequestMapping(ClientReceiptController.PATH)
@@ -74,7 +73,7 @@ public class ClientReceiptController {
     }
 
     @GetMapping
-    @Operation(summary = "One page of the client receipt register, newest first, filtered")
+    @Operation(summary = "One page of the client receipt register, newest first, filtered; export=true: every row that matches (at most 10,000)")
     public ResponseEntity<ApiEnvelope<ClientReceiptListResponse>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -82,10 +81,11 @@ public class ClientReceiptController {
             @RequestParam(required = false) UUID accountId, @RequestParam(required = false) PaymentMode mode,
             @RequestParam(required = false) RecordStatus status,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "false") boolean export,
             HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(list.list(new ClientReceiptsQuery(session.activeFirmId(http), userId, from,
-                to, clientId, q, accountId, mode, status, page, size))));
+                to, clientId, q, accountId, mode, status, page, size, export))));
     }
 
     @GetMapping("/open-bills")
@@ -116,7 +116,7 @@ public class ClientReceiptController {
 
     @PostMapping("/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel a client receipt with a reason: the client owes it again (owner only)")
+    @Operation(summary = "Cancel a client receipt with a reason: the client owes it again")
     public ResponseEntity<ApiEnvelope<ClientReceiptResponse>> cancel(@PathVariable UUID id,
                                                                      @Valid @RequestBody CancelClientReceiptRequest request,
                                                                      HttpServletRequest http) {

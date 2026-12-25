@@ -11,7 +11,7 @@ import com.mandi.domain.entity.ledger.ExpenseCategory;
 import com.mandi.domain.entity.ledger.LedgerAccount;
 import com.mandi.domain.entity.ledger.MoneyAccount;
 
-/** Ledger accounts, cash/bank accounts and expense categories (sql/v1/05_ledger.sql). */
+/** Ledger accounts, cash/bank accounts and expense categories (db/migration/V1_05__ledger.sql). */
 public interface LedgerRepositoryPort {
 
     LedgerAccount saveAccount(LedgerAccount account);

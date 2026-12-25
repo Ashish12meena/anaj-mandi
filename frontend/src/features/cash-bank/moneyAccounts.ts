@@ -9,7 +9,7 @@ import { accountsWithBalance } from '@/mocks/money'
 /**
  * Cash and bank accounts (PRD 13.2), for both modes (app/config.ts):
  *
- * - Backend: GET /api/v1/money-accounts (cash first); POST adds one (owner only). Each account gets
+ * - Backend: GET /api/v1/money-accounts (cash first); POST adds one. Each account gets
  *   its own ledger account on the server.
  * - Demo: the sample accounts; an added account joins them in this browser tab, so the Cash & Bank
  *   screen shows it too. Same error codes: VALIDATION_FAILED, MONEY_ACCOUNT_NAME_TAKEN.
@@ -26,8 +26,11 @@ export type MoneyAccount = {
   accountNoLast4: string
   ifsc: string
   isActive: boolean
-  /** What the books say it holds (negative = overdrawn). Record-keeping only: no bank is asked. */
-  balance: Decimal
+  /**
+   * What the books say it holds (negative = overdrawn). Record-keeping only: no bank is asked.
+   * Null: this person may choose the account but not see its balance.
+   */
+  balance: Decimal | null
 }
 
 export type MoneyAccountInput = Pick<MoneyAccount, 'name' | 'type' | 'bankName' | 'accountNoLast4' | 'ifsc'>
@@ -60,12 +63,12 @@ const orNull = (value: string) => (value.trim() === '' ? null : value.trim())
 
 type AccountWire = {
   id: string; name: string; type: 'CASH' | 'BANK'; bankName: string | null; accountNoLast4: string | null
-  ifsc: string | null; isActive: boolean; balance: string
+  ifsc: string | null; isActive: boolean; balance: string | null
 }
 
 const fromWire = (w: AccountWire): MoneyAccount => ({
   id: w.id, name: w.name, type: w.type === 'CASH' ? 'cash' : 'bank', bankName: w.bankName ?? '',
-  accountNoLast4: w.accountNoLast4 ?? '', ifsc: w.ifsc ?? '', isActive: w.isActive, balance: new Decimal(w.balance ?? '0'),
+  accountNoLast4: w.accountNoLast4 ?? '', ifsc: w.ifsc ?? '', isActive: w.isActive, balance: w.balance === null ? null : new Decimal(w.balance),
 })
 
 const backend: Source = {

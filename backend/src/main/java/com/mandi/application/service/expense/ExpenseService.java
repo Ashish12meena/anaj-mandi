@@ -49,24 +49,25 @@ import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.PaymentMode;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
  * Expenses (PRD 15, 20.3), each in one transaction.
  *
- * <p><b>Recording</b> (any member): the date is not after today and not locked; the category is
+ * <p><b>Recording</b>: the date is not after today and not locked; the category is
  * active; a related purchase or sale is confirmed, and must not already carry a charge paid by the
  * firm in the same category (PRD 15.4: that expense was made with the bill). It gets the next EXP
  * number and posts Dr the category's expense account / Cr the cash or bank account when paid now,
  * or Cr Expenses payable when not. Paid now, it also gets an expense payment (the next PAY number)
  * from that account, with no entry of its own: firm money changes once (PRD 15.3).
  *
- * <p><b>Paying</b> an unpaid one later (any member), in full: the expense row is locked; the date is
+ * <p><b>Paying</b> an unpaid one later, in full: the expense row is locked; the date is
  * not before the expense's, not after today and not locked. The payment posts Dr Expenses payable /
  * Cr the account. This also pays an unpaid charge paid by the firm on a purchase or sale.
  *
- * <p><b>Cancelling</b> (owner only, with a reason): not one made from a purchase's or sale's charge
+ * <p><b>Cancelling</b> (with a reason): not one made from a purchase's or sale's charge
  * line (cancel the bill). The expense and its payment are undone on their own dates
  * ({@link ExpenseCanceller}); both dates must be open.
  */
@@ -118,7 +119,7 @@ class ExpenseService implements RecordExpenseUseCase, PayExpenseUseCase, CancelE
     public ExpenseResult record(RecordExpenseCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.EXPENSE_RECORD);
 
         List<FieldViolation> problems = new ArrayList<>();
         date(problems, "expenseDate", c.expenseDate());
@@ -218,7 +219,7 @@ class ExpenseService implements RecordExpenseUseCase, PayExpenseUseCase, CancelE
     public ExpenseResult pay(PayExpenseCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.EXPENSE_PAY);
 
         List<FieldViolation> problems = new ArrayList<>();
         date(problems, "paymentDate", c.paymentDate());
@@ -271,7 +272,7 @@ class ExpenseService implements RecordExpenseUseCase, PayExpenseUseCase, CancelE
     public ExpenseResult cancel(CancelExpenseCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.EXPENSE_CANCEL);
         String reason = PurchaseFields.tidy(c.reason());
         if (reason == null) {
             throw PurchaseFields.invalid("reason", FieldErrorCode.REQUIRED, "Give a reason for cancelling.");

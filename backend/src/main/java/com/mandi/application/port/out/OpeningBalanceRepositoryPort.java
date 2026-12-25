@@ -10,7 +10,7 @@ import java.util.UUID;
 
 import com.mandi.domain.entity.opening.OpeningBalanceEntry;
 
-/** Opening balances (sql/v1/10_opening.sql). */
+/** Opening balances (db/migration/V1_10__opening.sql). */
 public interface OpeningBalanceRepositoryPort {
 
     /** Saves and flushes, so the new entry has its id for the journal. */

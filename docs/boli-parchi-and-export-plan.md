@@ -1,7 +1,8 @@
 # Boli parchi number and report export plan
 
-**Status:** plan agreed 25 Dec 2026; to be built later, not started. No code
-or database change has been made.
+**Status:** plan agreed 25 Dec 2026. **Both parts are built** (25 Dec 2026, not
+pushed yet). Part 1 needed no database change. Part 2 needs the script
+`sql/upgrades/2026-12-25_export_audit.sql`, before the new version is deployed.
 
 Two parts, which can be built and released separately:
 
@@ -13,10 +14,19 @@ Part 1 goes first, so the exports have the column from the start.
 
 ## Part 1: Boli Parchi No.
 
-**Today:** the number the mandi gives can be typed in "Boli / lot / Patti
-ref.", inside the collapsed additional details of New Purchase. It is saved as
-`purchases.lot_ref` and prints on the bill. It is not in any list, cannot be
-searched, and a repeated number gives no warning.
+**Built 25 Dec 2026.** Two points beyond the plan:
+
+- The purchase page had no way to change details after confirming (only the
+  server allowed it). It now has a **Details** box with **Change**, for people who
+  may enter or confirm purchases, unless the date is locked.
+- Drafts count for the duplicate warning too.
+
+No index was added: add one if the check proves slow.
+
+**Before:** the number the mandi gives could be typed in "Boli / lot / Patti
+ref.", inside the collapsed additional details of New Purchase. It was saved as
+`purchases.lot_ref` and printed on the bill. It was not in any list, could not be
+searched, and a repeated number gave no warning.
 
 **What changes**
 
@@ -58,7 +68,27 @@ searched, and a repeated number gives no warning.
 
 ## Part 2: Export to Excel, CSV and PDF
 
-**Today**
+**Built 25 Dec 2026** on every screen below. Points beyond the plan:
+
+- **Farmer deductions** export too, from the register and from the report. The
+  report's file has every request, although its page shows only the first 200.
+- **Weights and bags are added up only when every row is the same crop.**
+  Wheat and paddy are never summed, as on the screens. Money is always summed.
+- **Requests to deduct have no total row:** pending, approved and rejected
+  amounts do not belong together.
+- **The server checks the export tick** for every register, and before any
+  export is recorded. Reports, stock on hand, the cash book and statements are
+  made from figures already on the screen: there the tick hides the button.
+- **Excel files are written by our own small code** (`features/export/xlsx.ts`)
+  with `fflate` for the zip (MIT licence, no dependencies), about 7 kB and loaded
+  only when used. The libraries looked at were old and large, or brought
+  about 20 packages meant for servers.
+- **Two faults found on the way and fixed:** choosing a From or To date on
+  purchases, sales, farmer payments, client receipts or farmer deductions gave
+  a server error; and farmer and client statements stopped at 29 Nov 2026, the
+  date of the sample data.
+
+**Before**
 
 - The six reports under `/reports/...` have an "Export (Excel / CSV)" button.
   It makes a CSV file only.

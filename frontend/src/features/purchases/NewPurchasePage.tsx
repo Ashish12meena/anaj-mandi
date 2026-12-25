@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Building2, ChevronDown, FileText } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -32,6 +33,7 @@ import { CalculationPanel } from './components/CalculationPanel'
 import { partBagHelperText } from './components/chargeText'
 import { StickySummaryBar } from '@/components/data-display/StickySummaryBar'
 import { OverrideDialog } from './components/OverrideDialog'
+import { SameParchiWarning } from './components/SameParchiWarning'
 import { OneOffChargeDialog } from './components/OneOffChargeDialog'
 import { businessToday, purchasesApi, usePurchase, usePurchaseSettings, type PurchaseForm, type PurchaseRecord } from './purchases'
 
@@ -66,7 +68,7 @@ export function NewPurchasePage() {
       <div className="space-y-6">
         <PageHeader title={t('newPurchase.editTitle')} />
         <Panel><EmptyState icon={FileText} message={draft.isError ? errorText(t, draft.error) : t('newPurchase.notEditable')}
-          action={<Link to={`/purchases/${id}`} className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} /></Panel>
+          action={<ActionLink to={`/purchases/${id}`} className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</ActionLink>} /></Panel>
       </div>
     )
   }
@@ -75,7 +77,7 @@ export function NewPurchasePage() {
 
 function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
   const { t, i18n } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const [params] = useSearchParams()
   const sample = draft || USE_BACKEND ? undefined : purchaseSamples[params.get('sample') ?? '']   // design preview only (src/mocks)
 
@@ -227,7 +229,7 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
             <Building2 className="size-4 text-primary" aria-hidden="true" />{t('newPurchase.firmContext', { firm: firm.name })}
           </span>
         }
-        actions={<Link to="/purchases" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('common.back')}</Link>}
+        actions={<ActionLink to="/purchases" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('common.back')}</ActionLink>}
       />
 
       <form className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]" onSubmit={(e) => e.preventDefault()} noValidate>
@@ -239,22 +241,27 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
                 <Input type="date" {...register('date')} />
               </Field>
               <Field label={t('newPurchase.fields.mandi')} required error={show('mandiId')}>
-                <Select {...register('mandiId')}>
+                {/* key: a select shows its first option when the saved one loads after it; built again, it shows the saved one. */}
+                <Select key={mandiList.length} {...register('mandiId')}>
                   {mandiList.map((m) => <option key={m.id} value={m.id}>{pickName(m, i18n.language)}</option>)}
                 </Select>
               </Field>
               <Field label={t('newPurchase.fields.farmer')} required error={show('farmerId')} className="md:col-span-2">
                 <FarmerPicker value={v.farmerId} onChange={(id) => setValue('farmerId', id, { shouldDirty: true, shouldTouch: true })} />
               </Field>
+              <div className="md:col-span-2">
+                <Field label={t('newPurchase.fields.lotRef')} helper={t('newPurchase.fields.lotRefHelper')}><Input maxLength={500} {...register('lotRef')} /></Field>
+                <SameParchiWarning number={v.lotRef} mandiId={v.mandiId} date={v.date} exceptId={draftId} />
+              </div>
               <Field label={t('newPurchase.fields.crop')} required error={show('cropId')}>
-                <Select {...register('cropId')}>
+                <Select key={cropList.length} {...register('cropId')}>
                   <option value="" disabled>–</option>
                   {cropList.map((c) => <option key={c.id} value={c.id}>{pickName(c, i18n.language)}</option>)}
                 </Select>
               </Field>
               {firm.stockReceiptMode === 'on_confirm' && (
                 <Field label={t('newPurchase.fields.godown')} required helper={t('newPurchase.fields.godownHelper')} error={show('godownId')}>
-                  <Select {...register('godownId')}>
+                  <Select key={godownList.length} {...register('godownId')}>
                     <option value="" disabled>–</option>
                     {godownList.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                   </Select>
@@ -329,7 +336,7 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
           </Panel>
 
           <Panel>
-            <details className="group" open={Boolean(draft && Object.values(draft.details).some(Boolean))}>
+            <details className="group" open={Boolean(draft && Object.entries(draft.details).some(([k, value]) => k !== 'lotRef' && value))}>
               <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 [&::-webkit-details-marker]:hidden">
                 <span>
                   <span className="block text-base font-semibold text-ink">{t('newPurchase.sections.additional')}</span>
@@ -341,7 +348,6 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
                 <Field label={t('newPurchase.fields.variety')}><Input {...register('variety')} /></Field>
                 <Field label={t('newPurchase.fields.moisture')} error={show('moisture')}><Input inputMode="decimal" unit="%" {...register('moisture')} /></Field>
                 <Field label={t('newPurchase.fields.quality')}><Input {...register('quality')} /></Field>
-                <Field label={t('newPurchase.fields.lotRef')}><Input {...register('lotRef')} /></Field>
                 <Field label={t('newPurchase.fields.vehicleNo')}><Input {...register('vehicleNo')} /></Field>
                 <Field label={t('newPurchase.fields.weighmentRef')}><Input {...register('weighmentRef')} /></Field>
                 <Field label={t('newPurchase.fields.notes')} className="md:col-span-2">
@@ -362,6 +368,7 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
           optionalRules={charges.optionalRules}
           onOverride={setOverriding}
           onToggleRemove={charges.toggleRemove}
+          canOverride={can('purchase.override_charge')}
           onAdd={charges.addOptional}
           onAddOneOff={() => setAddingOneOff(true)}
           actions={
@@ -369,7 +376,7 @@ function PurchaseEditor({ draft }: { draft?: PurchaseRecord }) {
               {rules.isPending && v.mandiId && <p role="status" className="mr-auto self-center text-xs text-ink-secondary">{t('newPurchase.loadingSettings')}</p>}
               {tried && !canConfirm && <p role="alert" className="mr-auto self-center text-xs font-medium text-danger">{t('newPurchase.fixErrors')}</p>}
               <Button variant="secondary" disabled={busy} onClick={() => void onSaveDraft()}>{t('newPurchase.saveDraft')}</Button>
-              <Button disabled={busy} onClick={() => { setTried(true); if (canConfirm) setReviewing(true) }}>{t('newPurchase.confirm')}</Button>
+              {can('purchase.confirm') && <Button disabled={busy} onClick={() => { setTried(true); if (canConfirm) setReviewing(true) }}>{t('newPurchase.confirm')}</Button>}
             </>
           }
         />

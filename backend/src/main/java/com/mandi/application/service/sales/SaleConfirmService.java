@@ -54,11 +54,11 @@ import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.ChargeTreatment;
 import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.JournalSourceType;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MoneyAccountType;
 import com.mandi.domain.enums.MovementType;
 import com.mandi.domain.enums.PaymentKind;
 import com.mandi.domain.enums.PaymentMode;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.StockSourceType;
 
 /**
@@ -131,12 +131,12 @@ class SaleConfirmService implements ConfirmSaleUseCase {
     public SaleResult confirm(ConfirmSaleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
+        FirmAccess.Member member = access.require(firmId, actor, Permission.SALE_CONFIRM);
         Sale s = sales.findForUpdate(firmId, c.saleId()).orElseThrow(() -> ApiException.of(MandiErrorCode.SALE_NOT_FOUND));
         if (!s.isDraft()) {
             throw ApiException.of(MandiErrorCode.SALE_NOT_DRAFT);
         }
-        if (!SaleViews.editable(s, role, actor)) {
+        if (!SaleViews.editable(s, member, actor)) {
             throw ApiException.of(MandiErrorCode.DRAFT_NOT_YOURS);
         }
         if (c.expectedNetReceivable() == null) {
@@ -249,7 +249,7 @@ class SaleConfirmService implements ConfirmSaleUseCase {
         }
         // A bulk update (closed-year mark) may have cleared the persistence context: read it again.
         Sale done = sales.find(firmId, c.saleId()).orElseThrow();
-        return views.detail(done, role, actor);
+        return views.detail(done, member, actor);
     }
 
     // ---- books -----------------------------------------------------------------
@@ -342,7 +342,7 @@ class SaleConfirmService implements ConfirmSaleUseCase {
 
     /**
      * Data Model 7.8: the client's unapplied receipts settle this sale, oldest first. The sale row is
-     * already locked; the receipts are locked next (sql/v1/11_money.sql order).
+     * already locked; the receipts are locked next (db/migration/V1_11__money.sql order).
      */
     private void applyAdvances(Sale s, Long actor) {
         long firmId = s.getFirmId();

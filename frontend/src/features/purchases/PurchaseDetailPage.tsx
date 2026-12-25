@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Ban, FileText, HandCoins, MinusCircle, PackageCheck, Pencil, Printer } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -22,9 +23,10 @@ import { DeductionStatusBadge, RequestDeductionDialog } from '@/features/deducti
 import { PurchaseBill } from './components/PurchaseBill'
 import { payBillPath } from '@/features/payments/partyMoney'
 import { CancelPurchaseDialog } from './components/CancelPurchaseDialog'
+import { PurchaseDetailsDialog } from './components/PurchaseDetailsDialog'
 import { ReceiveStockDialog } from './components/ReceiveStockDialog'
 import { CancelRecordDialog } from '@/components/feedback/CancelRecordDialog'
-import { purchasesApi, usePurchase, type PurchaseRecord, type ReceiveInput, type StockReceipt } from './purchases'
+import { purchasesApi, usePurchase, type PurchaseDetailsInput, type PurchaseRecord, type ReceiveInput, type StockReceipt } from './purchases'
 
 /**
  * Purchase detail with bill preview - guideline 8.23, PRD 10.1-10.3.
@@ -33,7 +35,7 @@ import { purchasesApi, usePurchase, type PurchaseRecord, type ReceiveInput, type
 export function PurchaseDetailPage() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm, can } = useFirm()
   const query = usePurchase(firm.id, id)
   const [params] = useSearchParams()
   // ?billLang=hi&paper=receipt opens a specific bill layout directly; default: firm's bill language, A4
@@ -41,6 +43,7 @@ export function PurchaseDetailPage() {
   const [format, setFormat] = useState<'a4' | 'receipt'>(params.get('paper') === 'receipt' ? 'receipt' : 'a4')
   const [cancelling, setCancelling] = useState(false)
   const [receiving, setReceiving] = useState(false)
+  const [changingDetails, setChangingDetails] = useState(false)
   const [undoing, setUndoing] = useState<StockReceipt | null>(null)
   const [actionKey, setActionKey] = useState(newActionKey)   // renewed each time a dialog opens
   const start = () => setActionKey(newActionKey())
@@ -51,13 +54,12 @@ export function PurchaseDetailPage() {
       <div className="space-y-6">
         <PageHeader title={t('nav.purchases')} />
         <Panel><EmptyState icon={FileText} message={errorText(t, query.error)}
-          action={<Link to="/purchases" className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} /></Panel>
+          action={<ActionLink to="/purchases" className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</ActionLink>} /></Panel>
       </div>
     )
   }
 
   const purchase = query.data
-  const isOwner = role === 'owner'
   const locked = Boolean(firm.lockDate && purchase.date <= firm.lockDate)
   const isDraft = purchase.status === 'draft'
   const editLink = `/purchases/${purchase.id}/edit`
@@ -76,6 +78,13 @@ export function PurchaseDetailPage() {
     await purchasesApi.receive(firm.id, purchase.id, input, actionKey)
     toast.success(t('receiveStock.saved'))
   }
+
+  const saveDetails = async (input: PurchaseDetailsInput) => {
+    if (!USE_BACKEND) { toast(t('common.notSaved')); return }
+    await purchasesApi.details(firm.id, purchase.id, input)
+    toast.success(t('purchaseDetail.detailsSaved'))
+  }
+  const canChangeDetails = purchase.status === 'confirmed' && !locked && (can('purchase.draft') || can('purchase.confirm'))
 
   const cancelReceipt = async (reason: string) => {
     await purchasesApi.cancelReceipt(firm.id, purchase.id, undoing!.id, reason, actionKey)
@@ -102,15 +111,15 @@ export function PurchaseDetailPage() {
           }
           actions={
             <>
-              <Link to="/purchases" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.purchases')}</Link>
+              <ActionLink to="/purchases" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.purchases')}</ActionLink>
               {purchase.status === 'confirmed' && purchase.outstanding.gt(0) && purchase.farmer && (
-                <Link to={payBillPath('farmer', purchase.farmer.id, purchase.id, purchase.outstanding)} className={buttonVariants({ variant: 'secondary' })}>
+                <ActionLink to={payBillPath('farmer', purchase.farmer.id, purchase.id, purchase.outstanding)} className={buttonVariants({ variant: 'secondary' })}>
                   <HandCoins aria-hidden="true" />{t('purchaseDetail.payBill')}
-                </Link>
+                </ActionLink>
               )}
               {isDraft
-                ? purchase.editable && <Link to={editLink} className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link>
-                : <Button onClick={print}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}
+                ? purchase.editable && <ActionLink to={editLink} className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</ActionLink>
+                : can('purchase.print') && <Button onClick={print}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}
             </>
           }
         />
@@ -142,7 +151,7 @@ export function PurchaseDetailPage() {
 
           {isDraft ? (
             <Panel><EmptyState icon={FileText} message={t('purchaseDetail.draftNoBill')}
-              action={purchase.editable ? <Link to={editLink} className={buttonVariants()}>{t('common.editDraft')}</Link> : undefined} /></Panel>
+              action={purchase.editable ? <ActionLink to={editLink} className={buttonVariants()}>{t('common.editDraft')}</ActionLink> : undefined} /></Panel>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-line bg-white print:overflow-visible print:border-0">
               <PurchaseBill purchase={purchase} firm={firm} language={language} format={format} />
@@ -151,6 +160,18 @@ export function PurchaseDetailPage() {
         </div>
 
         <aside className="no-print space-y-4">
+          <Panel>
+            <PanelHeader title={t('purchaseDetail.detailsTitle')}
+              actions={canChangeDetails ? <Button size="sm" variant="ghost" onClick={() => setChangingDetails(true)}><Pencil aria-hidden="true" />{t('purchaseDetail.changeDetails')}</Button> : undefined} />
+            <PanelBody className="space-y-2">
+              <Sum label={t('newPurchase.fields.lotRef')} value={purchase.details.lotRef || '–'} />
+              {(['variety', 'quality', 'vehicleNo', 'weighmentRef'] as const).filter((k) => purchase.details[k]).map((k) => (
+                <Sum key={k} muted label={t(`newPurchase.fields.${k}`)} value={purchase.details[k]} />
+              ))}
+              {purchase.details.notes && <p className="text-sm whitespace-pre-wrap text-ink-secondary">{purchase.details.notes}</p>}
+            </PanelBody>
+          </Panel>
+
           {purchase.status === 'confirmed' && (
             <Panel>
               <PanelHeader title={t('purchaseDetail.paymentsTitle')} />
@@ -183,7 +204,7 @@ export function PurchaseDetailPage() {
                     </div>
                     {r.notes && <p className="text-ink-secondary">{r.notes}</p>}
                     {r.cancelled && r.cancelReason && <p className="text-danger">{t('purchaseDetail.cancelledNote', { reason: r.cancelReason })}</p>}
-                    {!r.cancelled && isOwner && (
+                    {!r.cancelled && can('stock_receipt.cancel') && (
                       <button type="button" disabled={isLocked(r.date)} onClick={() => { start(); setUndoing(r) }}
                         className="text-xs font-medium text-danger hover:underline disabled:cursor-not-allowed disabled:text-ink-secondary disabled:no-underline">
                         {t('receiveStock.cancel')}
@@ -194,9 +215,11 @@ export function PurchaseDetailPage() {
                 {purchase.pendingKg.gt(0) && (
                   <div className="space-y-2 border-t border-line pt-3">
                     <Sum strong label={t('receiveStock.pending')} value={formatKg(purchase.pendingKg, t('common.kg'))} />
-                    <Button variant="secondary" className="w-full" onClick={() => { start(); setReceiving(true) }}>
-                      <PackageCheck aria-hidden="true" />{t('receiveStock.open')}
-                    </Button>
+                    {can('stock_receipt.receive') && (
+                      <Button variant="secondary" className="w-full" onClick={() => { start(); setReceiving(true) }}>
+                        <PackageCheck aria-hidden="true" />{t('receiveStock.open')}
+                      </Button>
+                    )}
                   </div>
                 )}
               </PanelBody>
@@ -220,7 +243,7 @@ export function PurchaseDetailPage() {
             </Panel>
           )}
 
-          {purchase.status !== 'draft' && <PurchaseDeductions purchase={purchase} />}
+          {purchase.status !== 'draft' && can('deduction.view') && <PurchaseDeductions purchase={purchase} />}
 
           <Panel>
             <PanelHeader title={t('purchaseDetail.historyTitle')} />
@@ -237,7 +260,7 @@ export function PurchaseDetailPage() {
             </PanelBody>
           </Panel>
 
-          {purchase.status === 'confirmed' && isOwner && (
+          {purchase.status === 'confirmed' && can('purchase.cancel') && (
             <div>
               <Button variant="secondary" className="w-full border-danger text-danger hover:bg-danger-subtle" disabled={locked} onClick={() => { start(); setCancelling(true) }}>
                 <Ban aria-hidden="true" />{t('purchases.cancelPurchase')}
@@ -250,6 +273,7 @@ export function PurchaseDetailPage() {
 
       <CancelPurchaseDialog purchase={cancelling ? purchase : null} onClose={() => setCancelling(false)}
         onConfirm={USE_BACKEND ? cancel : undefined} />
+      {changingDetails && <PurchaseDetailsDialog purchase={purchase} onClose={() => setChangingDetails(false)} onSave={saveDetails} />}
       {purchase.status === 'confirmed' && purchase.pendingKg.gt(0) && (
         <ReceiveStockDialog purchase={purchase} open={receiving} onClose={() => setReceiving(false)} onSave={receive} />
       )}
@@ -270,22 +294,22 @@ function Sum({ label, value, strong, muted }: { label: ReactNode; value: ReactNo
   return (
     <div className={cn('flex items-baseline justify-between gap-3 text-sm', strong && 'font-semibold', muted && 'text-ink-secondary')}>
       <span>{label}</span>
-      <span className="tabular shrink-0">{value}</span>
+      <span className={cn('tabular', typeof value === 'string' && value.length > 24 ? 'min-w-0 break-words text-right' : 'shrink-0')}>{value}</span>
     </div>
   )
 }
 
 /**
  * Additional deductions linked to this purchase (PRD 12.4-12.6): an approved one settles part of the bill.
- * Any member asks for one here; the owner decides on the farmer's page or the deductions register.
+ * Asked for here; decided on the farmer's page or the deductions register.
  */
 function PurchaseDeductions({ purchase }: { purchase: PurchaseRecord }) {
   const { t } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const [requesting, setRequesting] = useState(false)
   const list = useDeductions(firm.id, { ...NO_DEDUCTION_FILTERS, purchase: purchase.id }, 1, 200)
   const rows = list.data?.items ?? []
-  const canRequest = purchase.status === 'confirmed' && purchase.outstanding.gt(0) && purchase.farmer !== null
+  const canRequest = can('deduction.request') && purchase.status === 'confirmed' && purchase.outstanding.gt(0) && purchase.farmer !== null
   if (rows.length === 0 && !canRequest) return null
 
   return (
@@ -305,7 +329,7 @@ function PurchaseDeductions({ purchase }: { purchase: PurchaseRecord }) {
           </div>
         ))}
         {rows.some((d) => d.status === 'pending') && purchase.farmer && (
-          <Link to={`/farmers/${purchase.farmer.id}?tab=deductions`} className="block text-sm text-primary hover:underline">{t('deductions.decideOnFarmer')}</Link>
+          <ActionLink to={`/farmers/${purchase.farmer.id}?tab=deductions`} className="block text-sm text-primary hover:underline">{t('deductions.decideOnFarmer')}</ActionLink>
         )}
       </PanelBody>
       {canRequest && purchase.farmer && (

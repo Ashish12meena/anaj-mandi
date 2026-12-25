@@ -20,7 +20,7 @@ import com.mandi.domain.policy.OtpPolicy;
 /**
  * One OTP sent by SMS. Only the hash is stored; 10-minute validity, single use, max 5 attempts (PRD 4.1).
  *
- * <p>Table {@code otp_requests} - sql/v1/01_identity.sql. No setters: an OTP is created by
+ * <p>Table {@code otp_requests} - db/migration/V1_01__identity.sql. No setters: an OTP is created by
  * {@link #issue}, and afterwards only a wrong attempt or its single use changes it.
  */
 @Entity

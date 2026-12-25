@@ -40,7 +40,7 @@ public class DeductionApiMapper {
     }
 
     public DeductionListResponse toResponse(DeductionListResult r) {
-        return new DeductionListResponse(r.role(), r.items().stream().map(this::toResponse).toList(), r.total(), r.page(),
+        return new DeductionListResponse(r.items().stream().map(this::toResponse).toList(), r.total(), r.page(),
                 r.size(), r.pendingCount(), r.pendingAmount().toPlainString());
     }
 

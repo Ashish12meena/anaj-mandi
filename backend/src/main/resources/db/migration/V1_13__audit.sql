@@ -39,7 +39,7 @@ CREATE TABLE audit_log (
     action      text        NOT NULL
                 CHECK (action IN ('create', 'update', 'delete', 'confirm', 'cancel', 'approve', 'reject',
                                   'override', 'remove_line', 'lock', 'unlock', 'year_close',
-                                  'apply_standard', 'publish_standard', 'print', 'login_blocked',
+                                  'apply_standard', 'publish_standard', 'print', 'export', 'login_blocked',
                                   'admin_change')),
     before      jsonb,
     after       jsonb,

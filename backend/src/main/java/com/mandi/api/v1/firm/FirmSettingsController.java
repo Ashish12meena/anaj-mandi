@@ -25,7 +25,7 @@ import com.mandi.common.response.ApiEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Settings of the active firm (PRD 4.3). Any member can read them; only an owner can change them. */
+/** Settings of the active firm (PRD 4.3). Any member reads; each change needs its permission. */
 @RestController
 @RequestMapping("/api/v1/firm-settings")
 @Tag(name = "Firm settings")
@@ -55,7 +55,7 @@ public class FirmSettingsController {
     }
 
     @PutMapping("/profile")
-    @Operation(summary = "Change the firm's name, contact and address (owner only)")
+    @Operation(summary = "Change the firm's name, contact and address")
     public ResponseEntity<ApiEnvelope<FirmSettingsResponse>> updateProfile(
             @Valid @RequestBody UpdateFirmProfileRequest request, HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -64,7 +64,7 @@ public class FirmSettingsController {
     }
 
     @PutMapping("/preferences")
-    @Operation(summary = "Change stock receipt mode, bill language, default godown and default mandi (owner only)")
+    @Operation(summary = "Change stock receipt mode, bill language, default godown and default mandi")
     public ResponseEntity<ApiEnvelope<FirmSettingsResponse>> updatePreferences(
             @Valid @RequestBody UpdateFirmPreferencesRequest request, HttpServletRequest http) {
         long userId = session.requireUserId();

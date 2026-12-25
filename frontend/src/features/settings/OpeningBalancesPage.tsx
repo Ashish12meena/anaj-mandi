@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Ban, Banknote, CalendarCheck, ClipboardList, Factory, Loader2, Package, Plus, Receipt, Tractor, type LucideIcon } from 'lucide-react'
 import type Decimal from 'decimal.js'
+import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Panel, PanelHeader } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
@@ -61,7 +62,8 @@ function Opening({ firmId, data }: { firmId: string; data: OpeningBalances }) {
   const section = SECTIONS.find((s) => s.key === params.get('section'))?.key ?? 'accounts'
   const [adding, setAdding] = useState<OpeningSection | null>(null)
   const [cancelling, setCancelling] = useState<OpeningEntry | null>(null)
-  const canChange = data.open && data.myRole === 'owner'
+  const mayChange = useFirm().can('settings.opening_balances')
+  const canChange = data.open && mayChange
   const of = (s: OpeningSection) => data.entries
     .filter((e) => e.type === SECTION_TYPE[s])
     .sort((a, b) => Number(a.status === 'cancelled') - Number(b.status === 'cancelled'))
@@ -90,7 +92,7 @@ function Opening({ firmId, data }: { firmId: string; data: OpeningBalances }) {
         <span className="flex-1">
           <strong>{t('opening.goLive', { date: formatDate(data.goLiveDate) })}</strong>{' '}
           {data.open ? t('opening.open') : t('opening.closed', { date: formatDate(data.lockDate!) })}
-          {data.open && data.myRole !== 'owner' && <span className="mt-1 block">{t('opening.ownerOnly')}</span>}
+          {data.open && !mayChange && <span className="mt-1 block">{t('opening.askOwner')}</span>}
           <span className="mt-1 block text-ink-secondary">{t('opening.rules')}</span>
         </span>
       </div>
@@ -144,7 +146,7 @@ function Opening({ firmId, data }: { firmId: string; data: OpeningBalances }) {
                       {rows.map((e) => (
                         <Tr key={e.id} className={muted(e)}>
                           <Td primary className="font-medium">
-                            {e.party && <Link to={`/${section}/${e.party.id}`} className="text-primary hover:underline">{e.party.name}</Link>}
+                            {e.party && <RecordLink to={`/${section}/${e.party.id}`} className="text-primary hover:underline">{e.party.name}</RecordLink>}
                             {e.party?.village && <span className="ml-2 text-xs text-ink-secondary">{e.party.village}</span>}
                           </Td>
                           <Td>{e.notes || '–'}</Td>

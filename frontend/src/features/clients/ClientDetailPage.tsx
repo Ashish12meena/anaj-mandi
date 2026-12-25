@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Factory, HandCoins, Pencil, Plus } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Panel } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
@@ -32,8 +33,7 @@ type Tab = (typeof TABS)[number]
 /**
  * Client / mill detail - guideline 8.7. Balance from the ledger (PRD 14.6): sales add to what
  * the client owes, receipts reduce it; a receipt with no sale to settle is a client advance.
- * Owner and staff edit the details and deactivate / reactivate (PRD 4.6, 7.5). The ledger, sales
- * and receipts come from the server (or the demo source).
+ * Each tab and button needs its own permission (docs/permissions-plan.md).
  */
 export function ClientDetailPage() {
   const { id = '' } = useParams()
@@ -49,18 +49,25 @@ export function ClientDetailPage() {
 
 function ClientDetail({ client }: { client: Client }) {
   const { t, i18n } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can, canOpen } = useFirm()
   const [params, setParams] = useSearchParams()
-  const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'overview'
+  const sees: Record<Tab, boolean> = {
+    overview: true, ledger: can('client.statement') || can('report.party_ledger'), sales: canOpen('/sales'),
+    receipts: can('client_receipt.view'),
+  }
+  const tabs = TABS.filter((k) => sees[k])
+  const tab = tabs.find((k) => k === params.get('tab')) ?? 'overview'
+  /** A list the person may not see is not asked for. */
+  const firmFor = (k: Tab) => (sees[k] ? firm.id : undefined)
   const [editing, setEditing] = useState(false)
   const [changingStatus, setChangingStatus] = useState(false)
 
-  const statement = useClientStatement(firm.id, client.id)
+  const statement = useClientStatement(firmFor('ledger'), client.id)
   const entries = statement.data?.entries ?? []
-  const saleList = useSales(firm.id, { ...NO_SALE_FILTERS, client: client.id }, 1)
+  const saleList = useSales(firmFor('sales'), { ...NO_SALE_FILTERS, client: client.id }, 1)
   const own = (saleList.data?.items ?? []).filter((s) => s.status !== 'draft')
   const confirmed = own.filter((s) => s.status === 'confirmed')
-  const receiptList = useClientReceipts(firm.id, { ...NO_RECEIPT_FILTERS, client: client.id }, 1, 200)
+  const receiptList = useClientReceipts(firmFor('receipts'), { ...NO_RECEIPT_FILTERS, client: client.id }, 1, 200)
   const receipts = receiptList.data?.items ?? []
   // From the ledger, so they cover every sale and receipt, cancellations taken off.
   const net = (source: ClientStatementEntry['source']) => entries.filter((e) => e.source === source)
@@ -81,14 +88,14 @@ function ClientDetail({ client }: { client: Client }) {
           context={<PartyHeaderContext party={client} />}
           actions={
             <>
-              <Link to="/clients" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.clients')}</Link>
-              <Button variant="secondary" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />{t('parties.edit')}</Button>
+              <ActionLink to="/clients" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.clients')}</ActionLink>
+              {can('client.edit') && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />{t('parties.edit')}</Button>}
               {client.isActive ? (
                 <>
-                  <Link to={`/sales/new?client=${client.id}`} className={buttonVariants({ variant: 'secondary' })}><Plus aria-hidden="true" />{t('sales.new')}</Link>
-                  <Link to={`/client-receipts/new?client=${client.id}`} className={buttonVariants()}><HandCoins aria-hidden="true" />{t('clientDetail.recordReceipt')}</Link>
+                  <ActionLink to={`/sales/new?client=${client.id}`} className={buttonVariants({ variant: 'secondary' })}><Plus aria-hidden="true" />{t('sales.new')}</ActionLink>
+                  <ActionLink to={`/client-receipts/new?client=${client.id}`} className={buttonVariants()}><HandCoins aria-hidden="true" />{t('clientDetail.recordReceipt')}</ActionLink>
                 </>
-              ) : (
+              ) : can('client.deactivate') && (
                 <Button onClick={() => setChangingStatus(true)}>{t('parties.reactivate')}</Button>
               )}
             </>
@@ -102,17 +109,17 @@ function ClientDetail({ client }: { client: Client }) {
 
       <Tabs value={tab} onValueChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })}>
         <TabsList className="no-print">
-          {TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`clientDetail.tabs.${k}`)}</TabsTrigger>)}
+          {tabs.map((k) => <TabsTrigger key={k} value={k}>{t(`clientDetail.tabs.${k}`)}</TabsTrigger>)}
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label={t('clientDetail.stats.sales')} value={String(saleCount)} />
-            <Stat label={t('clientDetail.stats.sold')} value={formatRupees(sold)} />
-            <Stat label={t('clientDetail.stats.received')} value={formatRupees(received)} />
-            <Stat label={t('clientDetail.stats.margin')} value={formatRupees(margin)} />
+            {sees.ledger && <Stat label={t('clientDetail.stats.sales')} value={String(saleCount)} />}
+            {sees.ledger && <Stat label={t('clientDetail.stats.sold')} value={formatRupees(sold)} />}
+            {sees.ledger && <Stat label={t('clientDetail.stats.received')} value={formatRupees(received)} />}
+            {sees.sales && <Stat label={t('clientDetail.stats.margin')} value={formatRupees(margin)} />}
           </div>
-          <PartyContactPanel party={client} villageLabel={t('clients.form.village')} onDeactivate={() => setChangingStatus(true)} />
+          <PartyContactPanel party={client} villageLabel={t('clients.form.village')} onDeactivate={can('client.deactivate') ? () => setChangingStatus(true) : undefined} />
         </TabsContent>
 
         <TabsContent value="ledger">
@@ -123,6 +130,8 @@ function ClientDetail({ client }: { client: Client }) {
                 label: e.cancelled ? t('clientDetail.kinds.cancelled', { kind: t(`clientDetail.kinds.${e.source}`) }) : t(`clientDetail.kinds.${e.source}`),
                 ref: e.ref, to: entryLink(e), change: e.change,
               }))}
+              kind="client"
+              name={client.name}
               title={t('clientDetail.statementTitle', { name: client.name })}
               firmName={firm.name}
               increaseLabel={t('clientDetail.increase')}
@@ -154,7 +163,7 @@ function ClientDetail({ client }: { client: Client }) {
                     <Tr key={s.id} className={s.status === 'cancelled' ? '[&_td]:text-ink-secondary' : undefined}>
                       <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
                       <Td primary className="whitespace-nowrap">
-                        <Link to={`/sales/${s.id}`} className={cn('font-medium text-primary hover:underline', s.status === 'cancelled' && 'line-through')}>{s.saleNo}</Link>
+                        <RecordLink to={`/sales/${s.id}`} className={cn('font-medium text-primary hover:underline', s.status === 'cancelled' && 'line-through')}>{s.saleNo}</RecordLink>
                       </Td>
                       <Td>{s.crop ? pickName(s.crop, i18n.language) : '–'}</Td>
                       <Td numeric>{s.quantity ? formatQtl(s.quantity, t('common.qtl')) : '–'}</Td>
@@ -196,10 +205,10 @@ function ClientDetail({ client }: { client: Client }) {
                       <Td>{r.account?.name ?? '–'}</Td>
                       <Td>
                         {r.allocations.filter((a) => !a.released).map((a) => (
-                          <Link key={a.billId} to={a.kind === 'opening' ? '/settings/opening-balances?section=clients' : `/sales/${a.billId}`}
+                          <RecordLink key={a.billId} to={a.kind === 'opening' ? '/settings/opening-balances?section=clients' : `/sales/${a.billId}`}
                             className="block text-primary hover:underline">
                             {a.kind === 'opening' ? t('openingBalances.item') : a.ref} · {formatRupees(a.amount)}
-                          </Link>
+                          </RecordLink>
                         ))}
                         {!r.cancelled && r.advance.gt(0) && <Badge tone="info">{t('clientDetail.advanceNote')}</Badge>}
                       </Td>

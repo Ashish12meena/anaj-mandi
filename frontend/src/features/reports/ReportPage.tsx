@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Info } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { RecordLink } from '@/components/navigation/PageLink'
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/input'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
@@ -17,16 +18,19 @@ import { dataWarnings } from '@/mocks/finance'
 import { useFarmers } from '@/features/farmers/farmers'
 import { useClients } from '@/features/clients/clients'
 import { categoryName } from '@/features/expenses/expenses'
-import { DEDUCTION_STATUSES, NO_DEDUCTION_FILTERS, useDeductions } from '@/features/deductions/deductions'
+import { DEDUCTION_STATUSES, loadAllDeductions, NO_DEDUCTION_FILTERS, useDeductions } from '@/features/deductions/deductions'
 import { DeductionStatusBadge } from '@/features/deductions/components/DeductionParts'
 import { NotFoundPage } from '@/features/planned/PlannedPage'
+import { toGrid } from '@/features/export/grid'
+import { deductionGrid, sameCrop } from '@/features/export/registers'
 import { ReportShell, SummaryCard } from './ReportShell'
 import { useReportRange } from './reportRange'
 import { useCharges, useExpensesByCategory, useProfit, useSaleMargins, type ChargeTreatment } from './reportData'
 
 const ZERO = new Decimal(0)
 const sum = (ds: Decimal[]) => ds.reduce((s, d) => s.plus(d), ZERO)
-const money = (d: Decimal) => d.toFixed(2)
+/** Column heading of a rupee amount in a file. */
+const rs = (label: string) => `${label} (₹)`
 
 /** /reports/:key - each report follows the same frame (ReportShell). */
 export function ReportPage() {
@@ -62,8 +66,10 @@ function ProfitReport() {
       title={t('reports.items.profit.title')}
       purpose={t('reports.items.profit.desc')}
       loading={q.isPending} error={q.error}
-      csv={p && { name: `profit_${from}_${to}`, header: [t('reports.columns.item'), t('reports.columns.amount')],
-        rows: [...lines.map((l) => [l.label, `${l.sign === '−' ? '-' : ''}${money(l.value)}`]), [t('reports.profit.result'), money(p.profit)]] }}
+      file={p && { report: 'PROFIT', load: () => toGrid([
+        { header: t('reports.columns.item'), value: (l) => l.label },
+        { header: rs(t('reports.columns.amount')), type: 'money', value: (l) => (l.sign === '−' ? l.value.neg() : l.value) },
+      ], [...lines, line(t('reports.profit.result'), p.profit, '')]) }}
       summary={p && (
         <>
           <SummaryCard label={t('reports.profit.result')} value={formatRupees(p.profit)} tone={p.profit.isNegative() ? 'danger' : undefined} note={t('reports.profit.basedOn')} />
@@ -123,8 +129,19 @@ function SaleMarginReport() {
     <ReportShell
       title={t('reports.items.saleMargins.title')} purpose={t('reports.items.saleMargins.desc')} empty={rows.length === 0}
       loading={q.isPending} error={q.error}
-      csv={{ name: `sale-margins_${from}_${to}`, header: ['Date', 'Bill', 'Client', 'Crop', 'Quantity kg', 'Net receivable', 'Cost of goods', 'Firm-paid charges', 'Margin'],
-        rows: rows.map((s) => [s.date, s.saleNo, s.client, s.crop?.name_en ?? '', s.quantityKg.toFixed(3), money(s.netReceivable), money(s.costOfGoods), money(s.firmCharges), money(s.margin)]) }}
+      file={{ report: 'SALE_MARGINS', load: () => toGrid([
+        { header: t('reports.columns.date'), type: 'date', value: (s) => s.date },
+        { header: t('reports.columns.bill'), value: (s) => s.saleNo },
+        { header: t('reports.columns.client'), value: (s) => s.client },
+        { header: t('reports.columns.crop'), value: (s) => crop(s.crop) },
+        { header: `${t('reports.columns.quantity')} (${t('common.kg')})`, type: 'kg', total: sameCrop(rows.map((s) => s.crop?.name_en)), value: (s) => s.quantityKg },
+        { header: rs(t('reports.columns.netReceivable')), type: 'money', total: true, value: (s) => s.netReceivable },
+        { header: rs(t('reports.columns.cogs')), type: 'money', total: true, value: (s) => s.costOfGoods },
+        { header: rs(t('reports.columns.firmCharges')), type: 'money', total: true, value: (s) => s.firmCharges },
+        { header: rs(t('reports.columns.margin')), type: 'money', total: true, value: (s) => s.margin },
+        { header: rs(t('reports.columns.marginPerQtl')), type: 'money',
+          value: (s) => (s.quantityKg.isZero() ? null : s.margin.div(s.quantityKg.div(100)).toDecimalPlaces(2)) },
+      ], rows) }}
       summary={m && (
         <>
           <SummaryCard label={t('reports.margin.total')} value={formatRupees(m.margin)} note={t('reports.saleCount', { count: rows.length })} />
@@ -145,7 +162,7 @@ function SaleMarginReport() {
             {rows.map((s) => (
               <Tr key={s.id}>
                 <Td className="whitespace-nowrap">{formatDate(s.date)}</Td>
-                <Td primary className="whitespace-nowrap"><Link to={`/sales/${s.id}`} className="font-medium text-primary hover:underline">{s.saleNo}</Link></Td>
+                <Td primary className="whitespace-nowrap"><RecordLink to={`/sales/${s.id}`} className="font-medium text-primary hover:underline">{s.saleNo}</RecordLink></Td>
                 <Td primary>{s.client}</Td>
                 <Td>{crop(s.crop)}</Td>
                 <Td numeric>{formatQtl(s.quantityKg, t('common.qtl'))}</Td>
@@ -187,7 +204,12 @@ function ChargesReport() {
           </Select>
         </Field>
       }
-      csv={{ name: `${side}-charges_${from}_${to}`, header: ['Charge', 'Treatment', 'Times', 'Total'], rows: rows.map((r) => [r.nameEn, r.treatment, r.count, money(r.amount)]) }}
+      file={{ report: side === 'sale' ? 'SALE_CHARGES' : 'PURCHASE_CHARGES', load: () => toGrid([
+        { header: t('reports.columns.charge'), value: (r) => pickName({ name_en: r.nameEn, name_hi: r.nameHi }, i18n.language) },
+        { header: t('reports.columns.treatment'), value: (r) => t(`reports.treatments.${r.treatment}`) },
+        { header: t('reports.columns.times'), type: 'count', value: (r) => r.count },
+        { header: rs(t('reports.columns.amount')), type: 'money', total: true, value: (r) => r.amount },
+      ], rows) }}
       summary={treatments.map((tr) => <SummaryCard key={tr} label={t(`reports.treatments.${tr}`)} value={formatRupees(byTreatment(tr))} />)}
     >
       <Table>
@@ -218,7 +240,7 @@ function PartyBalancesReport({ kind }: { kind: 'farmer' | 'client' }) {
   const clients = useClients(kind === 'client' ? firm.id : undefined)
   const q = kind === 'farmer' ? farmers : clients
   const [showSettled, setShowSettled] = useState(false)
-  const all = q.data ?? []
+  const all = (q.data ?? []).map((p) => ({ ...p, balance: p.balance ?? ZERO }))   // this report's permission shows them
   const rows = all.filter((p) => showSettled || !p.balance.isZero()).sort((a, b) => b.balance.comparedTo(a.balance))
   const owed = sum(all.map((p) => p.balance).filter((b) => b.gt(0)))
   const advance = sum(all.map((p) => p.balance).filter((b) => b.lt(0)).map((b) => b.abs()))
@@ -234,8 +256,14 @@ function PartyBalancesReport({ kind }: { kind: 'farmer' | 'client' }) {
           {t('reports.balances.showSettled')}
         </label>
       }
-      csv={{ name: item, header: ['Name', 'Village / place', 'Mobile', t(`${ns}.owes`), t(`${ns}.advance`)],
-        rows: rows.map((p) => [p.name, p.village, p.mobile, p.balance.gt(0) ? money(p.balance) : '', p.balance.lt(0) ? money(p.balance.abs()) : '']) }}
+      file={{ report: kind === 'farmer' ? 'FARMER_BALANCES' : 'CLIENT_BALANCES', load: () => toGrid([
+        { header: t(kind === 'farmer' ? 'farmers.columns.farmer' : 'clients.columns.client'), value: (p) => p.name },
+        { header: t(kind === 'farmer' ? 'farmers.columns.village' : 'clients.columns.place'), value: (p) => p.village },
+        { header: t('farmers.columns.mobile'), value: (p) => p.mobile },
+        { header: rs(t(`${ns}.owes`)), type: 'money', total: true, value: (p) => (p.balance.gt(0) ? p.balance : null) },
+        { header: rs(t(`${ns}.advance`)), type: 'money', total: true, value: (p) => (p.balance.lt(0) ? p.balance.abs() : null) },
+        { header: t('farmers.columns.lastActivity'), type: 'date', value: (p) => p.lastActivity },
+      ], rows) }}
       summary={
         <>
           <SummaryCard label={t(`${ns}.owes`)} value={formatRupees(owed)} />
@@ -251,7 +279,7 @@ function PartyBalancesReport({ kind }: { kind: 'farmer' | 'client' }) {
         <TBody>
           {rows.map((p) => (
             <Tr key={p.id}>
-              <Td primary className="font-medium"><Link to={`/${kind === 'farmer' ? 'farmers' : 'clients'}/${p.id}?tab=ledger`} className="text-primary hover:underline">{p.name}</Link></Td>
+              <Td primary className="font-medium"><RecordLink to={`/${kind === 'farmer' ? 'farmers' : 'clients'}/${p.id}?tab=ledger`} className="text-primary hover:underline">{p.name}</RecordLink></Td>
               <Td primary>{p.village}</Td>
               <Td className="tabular whitespace-nowrap">{p.mobile}</Td>
               <Td numeric className="font-semibold">{p.balance.gt(0) ? formatRupees(p.balance) : ''}</Td>
@@ -279,8 +307,14 @@ function ExpensesByCategoryReport() {
     <ReportShell
       title={t('reports.items.expensesByCategory.title')} purpose={t('reports.items.expensesByCategory.desc')} empty={rows.length === 0}
       loading={q.isPending} error={q.error}
-      csv={{ name: `expenses-by-category_${from}_${to}`, header: ['Category', 'Entries', 'Paid', 'Unpaid', 'Total', 'From charge lines'],
-        rows: rows.map((r) => [name(r), r.count, money(r.paid), money(r.unpaid), money(r.paid.plus(r.unpaid)), money(r.fromBills)]) }}
+      file={{ report: 'EXPENSES_BY_CATEGORY', load: () => toGrid([
+        { header: t('expenses.columns.category'), value: name },
+        { header: t('reports.columns.entries'), type: 'count', total: true, value: (r) => r.count },
+        { header: rs(t('expenses.statuses.paid')), type: 'money', total: true, value: (r) => r.paid },
+        { header: rs(t('expenses.statuses.unpaid')), type: 'money', total: true, value: (r) => r.unpaid },
+        { header: rs(t('reports.columns.total')), type: 'money', total: true, value: (r) => r.paid.plus(r.unpaid) },
+        { header: rs(t('reports.columns.fromCharges')), type: 'money', total: true, value: (r) => r.fromBills },
+      ], rows) }}
       summary={
         <>
           <SummaryCard label={t('reports.columns.total')} value={formatRupees(tot.paid.plus(tot.unpaid))} />
@@ -298,7 +332,7 @@ function ExpensesByCategoryReport() {
         <TBody>
           {rows.map((r) => (
             <Tr key={r.key}>
-              <Td primary className="font-medium"><Link to={`/expenses?category=${encodeURIComponent(r.key)}&from=${from}&to=${to}`} className="text-primary hover:underline">{name(r)}</Link></Td>
+              <Td primary className="font-medium"><RecordLink to={`/expenses?category=${encodeURIComponent(r.key)}&from=${from}&to=${to}`} className="text-primary hover:underline">{name(r)}</RecordLink></Td>
               <Td numeric>{r.count}</Td>
               <Td numeric>{formatRupees(r.paid)}</Td>
               <Td numeric className={cn(r.unpaid.gt(0) && 'text-warning-ink')}>{formatRupees(r.unpaid)}</Td>
@@ -339,8 +373,9 @@ function DeductionsReport() {
           </Select>
         </Field>
       }
-      csv={{ name: `deductions_${from}_${to}`, header: ['Date', 'Farmer', 'Purchase', 'Reason', 'Requested by', 'Decided by', 'Amount', 'Status'],
-        rows: rows.map((d) => [d.date, d.farmer?.name ?? '', d.purchase?.number ?? '', d.reason, d.requestedBy, d.decidedBy, money(d.amount), d.status]) }}
+      file={{ report: 'FARMER_DEDUCTIONS', filters: [[t('farmerDetail.deductionColumns.status'), status && t(`farmerDetail.deductionStatus.${status}`)]],
+        // Every request, also when the page shows only the first ones
+        load: async () => deductionGrid(t, await loadAllDeductions({ ...NO_DEDUCTION_FILTERS, from, to, status })) }}
       summary={(['pending', 'approved', 'rejected'] as const).map((s) => <SummaryCard key={s} label={t(`farmerDetail.deductionStatus.${s}`)} value={formatRupees(by(s))} />)}
     >
       <Table>
@@ -353,8 +388,8 @@ function DeductionsReport() {
           {rows.map((d) => (
             <Tr key={d.id}>
               <Td className="whitespace-nowrap">{formatDate(d.date)}</Td>
-              <Td>{d.farmer ? <Link to={`/farmers/${d.farmer.id}?tab=deductions`} className="text-primary hover:underline">{d.farmer.name}</Link> : '–'}</Td>
-              <Td className="whitespace-nowrap">{d.purchase ? <Link to={`/purchases/${d.purchase.id}`} className="text-primary hover:underline">{d.purchase.number}</Link> : '–'}</Td>
+              <Td>{d.farmer ? <RecordLink to={`/farmers/${d.farmer.id}?tab=deductions`} className="text-primary hover:underline">{d.farmer.name}</RecordLink> : '–'}</Td>
+              <Td className="whitespace-nowrap">{d.purchase ? <RecordLink to={`/purchases/${d.purchase.id}`} className="text-primary hover:underline">{d.purchase.number}</RecordLink> : '–'}</Td>
               <Td>{d.reason}</Td>
               <Td>{d.requestedBy}</Td>
               <Td>{d.decidedBy || '–'}</Td>
@@ -367,7 +402,7 @@ function DeductionsReport() {
       {more && (
         <p className="border-t border-line px-5 py-3 text-xs text-ink-secondary">
           {t('reports.deductions.more', { count: DEDUCTION_REPORT_LIMIT })}{' '}
-          <Link to={`/farmer-deductions?from=${from}&to=${to}`} className="text-primary hover:underline">{t('nav.deductions')}</Link>
+          <RecordLink to={`/farmer-deductions?from=${from}&to=${to}`} className="text-primary hover:underline">{t('nav.deductions')}</RecordLink>
         </p>
       )}
     </ReportShell>

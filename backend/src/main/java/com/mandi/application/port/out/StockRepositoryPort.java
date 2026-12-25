@@ -7,7 +7,7 @@ import com.mandi.domain.entity.stock.StockBalance;
 import com.mandi.domain.entity.stock.StockMovement;
 import com.mandi.domain.enums.StockSourceType;
 
-/** Stock movements and balances (sql/v1/09_stock.sql). Only StockLedger writes. */
+/** Stock movements and balances (db/migration/V1_09__stock.sql). Only StockLedger writes. */
 public interface StockRepositoryPort {
 
     StockMovement saveMovement(StockMovement movement);

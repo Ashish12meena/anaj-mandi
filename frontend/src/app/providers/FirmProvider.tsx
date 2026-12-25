@@ -6,6 +6,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { USE_BACKEND } from '@/app/config'
 import { auth, useSession, type Role, type Session } from '@/features/auth/session'
+import { accessOf, type Access } from '@/features/auth/permissions'
 import { errorText } from '@/services/api/errorText'
 import { printableAddress, useFirmSettings, type FirmSettings } from '@/features/settings/firmSettings'
 import { displayMobile } from '@/utils/mobile'
@@ -20,10 +21,10 @@ import { currentUser, firms as demoFirms, type Firm } from '@/mocks/data'
  * In both, the active firm's profile and settings come from features/settings/firmSettings, so a
  * saved change shows everywhere (bills, top bar, lock banner) at once.
  */
-type FirmContextValue = {
+type FirmContextValue = Access & {
   firm: Firm
   firms: Firm[]
-  /** The user's role in the active firm. */
+  /** The user's role in the active firm. To decide what a screen shows, ask `can` / `canOpen` instead. */
   role: Role
   requestSwitch: (firmId: string) => void
   /** A page with unsaved changes calls this with true; false (or unmount) clears it. */
@@ -68,6 +69,8 @@ export function FirmProvider({ children }: { children: ReactNode }) {
   const role: Role = USE_BACKEND
     ? (session?.firms.find((f) => f.id === activeId)?.role ?? 'staff')
     : currentUser.role
+  const ticks = session?.permissions
+  const access = useMemo(() => accessOf(role, ticks ?? []), [role, ticks])
 
   const switchNow = useCallback(async (id: string) => {
     unsaved.current = false
@@ -96,8 +99,8 @@ export function FirmProvider({ children }: { children: ReactNode }) {
   const setUnsaved = useCallback((value: boolean) => { unsaved.current = value }, [])
 
   const value = useMemo<FirmContextValue | null>(
-    () => (firm ? { firm, firms, role, requestSwitch, setUnsaved } : null),
-    [firm, firms, role, requestSwitch, setUnsaved],
+    () => (firm ? { firm, firms, role, ...access, requestSwitch, setUnsaved } : null),
+    [firm, firms, role, access, requestSwitch, setUnsaved],
   )
 
   // Signed in without a firm cannot reach here (RequireAuth sends them to Create firm).

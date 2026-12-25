@@ -86,8 +86,8 @@ keep them updated.
 | Language | **Java 23** for development (the installed JDK, owner decision 29 Nov 2026); Java 25 (LTS) before production | Virtual threads for handling many requests efficiently |
 | Framework | **Spring Boot 4** (Spring Web MVC) | Mature; strong transaction handling |
 | Structure | **Layered** (`api`, `application`, `domain`, `infrastructure`, `common`) following the owner's reference architecture; **ArchUnit** `LayerRulesTest` | Build fails if a class breaks a layer rule (`backend/docs/architecture.md`) |
-| Database access | **Spring Data JPA (Hibernate)**, entities in the domain, Command/Query repositories (owner decision 29 Nov 2026, following the owner's template service) | `ddl-auto: validate` against `sql/v1`; explicit JPQL; guarded updates and `SELECT ... FOR UPDATE` for stock and number sequences |
-| Database schema | **Plain SQL files in `sql/v1`**, one per module; created by Spring Boot SQL initialisation (`db-init` profile). No migrations, functions or triggers during development (owner decision, 29 Nov 2026) | Schema written and reviewed as SQL; versioned migrations decided before go-live |
+| Database access | **Spring Data JPA (Hibernate)**, entities in the domain, Command/Query repositories (owner decision 29 Nov 2026, following the owner's template service) | `ddl-auto: validate` against the tables; explicit JPQL; guarded updates and `SELECT ... FOR UPDATE` for stock and number sequences |
+| Database schema | **Flyway** with plain SQL files in `backend/src/main/resources/db/migration`, run when the backend starts (owner decision, 26 Dec 2026; before that, plain SQL without migrations). No functions or triggers | Every database is created and upgraded the same way, without running scripts by hand |
 | Connection pool | HikariCP (Spring Boot default) | |
 | Validation | Jakarta Bean Validation | Request field checks |
 | Security | **Spring Security** | Login, roles, permission checks |
@@ -303,7 +303,7 @@ One repository (monorepo):
 ```
 mandi/
 ├── prd/                    PRD, data model, tech stack documents
-├── sql/v1/                 Database tables, one SQL file per module
+├── sql/v1/                 Notes on the database tables (files: backend db/migration)
 ├── backend/                Spring Boot application (Maven); docs/ = backend docs
 ├── frontend/               React + Vite app; docs/ = frontend docs
 ├── packages/

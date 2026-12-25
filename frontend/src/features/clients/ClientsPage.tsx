@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Factory, Loader2, Plus, Search } from 'lucide-react'
+import Decimal from 'decimal.js'
+import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -21,6 +23,9 @@ import { clientsApi, useClients, type Client } from './clients'
 const SHOWS = ['all', 'owes', 'advance', 'settled', 'deactivated'] as const
 type Show = (typeof SHOWS)[number]
 
+/** Everyone who may open this page sees the balances. */
+const owed = (c: Client) => c.balance ?? new Decimal(0)
+
 /**
  * Guideline 8.7: clients and mills. Same pattern as farmers, but the balance words run the
  * other way: positive = the client owes the firm, negative = the client paid an advance.
@@ -29,7 +34,7 @@ type Show = (typeof SHOWS)[number]
  */
 export function ClientsPage() {
   const { t } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const list = useClients(firm.id)
   const clients = useMemo(() => list.data ?? [], [list.data])
   const [params, setParams] = useSearchParams()
@@ -42,9 +47,9 @@ export function ClientsPage() {
     s === 'deactivated' ? !c.isActive
       : !c.isActive ? false
         : s === 'all' ? true
-          : s === 'owes' ? c.balance.gt(0)
-            : s === 'advance' ? c.balance.lt(0)
-              : c.balance.isZero()
+          : s === 'owes' ? owed(c).gt(0)
+            : s === 'advance' ? owed(c).lt(0)
+              : owed(c).isZero()
   const counts = Object.fromEntries(SHOWS.map((s) => [s, clients.filter((c) => matchesShow(c, s)).length])) as Record<Show, number>
 
   const q = query.trim().toLowerCase().replace(/\s/g, '')
@@ -53,7 +58,7 @@ export function ClientsPage() {
       ? clients.filter((c) => [c.name, c.village, c.mobile].some((v) => v.toLowerCase().replace(/\s/g, '').includes(q)))
       : clients.filter((c) => matchesShow(c, show))
     // Highest owed first, as the farmers list; deactivated ones found by a search go last.
-    return [...found].sort((a, b) => Number(b.isActive) - Number(a.isActive) || b.balance.comparedTo(a.balance) || a.name.localeCompare(b.name))
+    return [...found].sort((a, b) => Number(b.isActive) - Number(a.isActive) || owed(b).comparedTo(owed(a)) || a.name.localeCompare(b.name))
   }, [clients, q, show]) // eslint-disable-line react-hooks/exhaustive-deps -- matchesShow is pure
 
   return (
@@ -61,7 +66,7 @@ export function ClientsPage() {
       <PageHeader
         title={t('clients.title')}
         description={t('clients.description')}
-        actions={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('clients.new')}</Button>}
+        actions={can('client.edit') && <Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('clients.new')}</Button>}
       />
 
       <Panel>
@@ -93,7 +98,7 @@ export function ClientsPage() {
           </div>
         ) : clients.length === 0 ? (
           <EmptyState icon={Factory} message={t('clients.empty')}
-            action={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('clients.new')}</Button>} />
+            action={can('client.edit') && <Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('clients.new')}</Button>} />
         ) : rows.length === 0 ? (
           <EmptyState icon={Factory} message={q ? t('clients.noResults') : t('clients.filters.noMatch')}
             action={<Button variant="secondary" onClick={() => { setQuery(''); setParams({}, { replace: true }) }}>{t('common.clearFilters')}</Button>} />
@@ -112,7 +117,7 @@ export function ClientsPage() {
               {rows.map((c) => (
                 <Tr key={c.id} className={c.isActive ? undefined : '[&_td]:text-ink-secondary'}>
                   <Td primary className="font-medium">
-                    <Link to={`/clients/${c.id}`} className="text-primary hover:underline">{c.name}</Link>
+                    <RecordLink to={`/clients/${c.id}`} className="text-primary hover:underline">{c.name}</RecordLink>
                     {!c.isActive && <Badge tone="neutral" className="ml-2">{t('parties.deactivated')}</Badge>}
                   </Td>
                   <Td primary>{c.village || '–'}</Td>

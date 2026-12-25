@@ -43,13 +43,14 @@ import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.PartyType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.MobileNumber;
 
 /**
- * Farmers and clients (PRD 7). Every member of the firm, owner or staff, lists, adds, edits,
- * deactivates and reactivates them (PRD 4.6).
+ * Farmers and clients (PRD 7). Seeing, adding and editing, and deactivating are separate
+ * permissions for farmers and for clients (docs/permissions-plan.md).
  *
- * <p>Rules (sql/v1/04_parties.sql): records are per firm; only the name is required; the same
+ * <p>Rules (db/migration/V1_04__parties.sql): records are per firm; only the name is required; the same
  * mobile number on two records is allowed (families share a phone; the screen warns, PRD 7.3);
  * nothing is deleted, a party is deactivated (PRD 7.5), and not while it has a balance, so a
  * farmer the firm owes never disappears from the payment screen. Names need not be unique: two
@@ -78,18 +79,20 @@ class PartyService implements ListPartiesUseCase, GetPartyUseCase, CreatePartyUs
     @Override
     @Transactional(readOnly = true)
     public PartyListResult list(PartiesQuery query) {
-        access.roleOf(query.firmId(), query.actorUserId());
+        FirmAccess.Member member = access.requireAny(query.firmId(), query.actorUserId(), listedFor(query.type()));
+        boolean showBalances = member.canAny(balanceFor(query.type()));
         Map<Long, PartyBalanceView> balances = parties.findBalances(query.firmId()).stream()
                 .collect(Collectors.toMap(PartyBalanceView::partyId, Function.identity()));
         return new PartyListResult(parties.findAll(query.firmId(), query.type()).stream()
                 .map(p -> toResult(p, balances.get(p.getId())))
+                .map(r -> showBalances ? r : r.withoutBalance())
                 .toList());
     }
 
     @Override
     @Transactional(readOnly = true)
     public PartyResult get(PartyQuery query) {
-        access.roleOf(query.firmId(), query.actorUserId());
+        access.require(query.firmId(), query.actorUserId(), view(query.type()));
         return withBalance(load(query.firmId(), query.type(), query.partyId()));
     }
 
@@ -97,7 +100,7 @@ class PartyService implements ListPartiesUseCase, GetPartyUseCase, CreatePartyUs
     @Transactional
     public PartyResult create(CreatePartyCommand command) {
         Long firmId = command.firmId();
-        access.roleOf(firmId, command.actorUserId());
+        access.require(firmId, command.actorUserId(), edit(command.type()));
         Details details = valid(command.details());
 
         Party party = new Party();
@@ -116,7 +119,7 @@ class PartyService implements ListPartiesUseCase, GetPartyUseCase, CreatePartyUs
     @Transactional
     public PartyResult update(UpdatePartyCommand command) {
         Long firmId = command.firmId();
-        access.roleOf(firmId, command.actorUserId());
+        access.require(firmId, command.actorUserId(), edit(command.type()));
         Party party = load(firmId, command.type(), command.partyId());
         Details details = valid(command.details());
 
@@ -142,7 +145,7 @@ class PartyService implements ListPartiesUseCase, GetPartyUseCase, CreatePartyUs
     @Transactional
     public PartyResult deactivate(PartyCommand command) {
         Long firmId = command.firmId();
-        access.roleOf(firmId, command.actorUserId());
+        access.require(firmId, command.actorUserId(), deactivate(command.type()));
         // Locked: a payment or purchase posting to this party waits, then sees it inactive.
         Party party = parties.findForUpdate(firmId, command.type(), command.partyId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PARTY_NOT_FOUND));
@@ -160,7 +163,7 @@ class PartyService implements ListPartiesUseCase, GetPartyUseCase, CreatePartyUs
     @Transactional
     public PartyResult reactivate(PartyCommand command) {
         Long firmId = command.firmId();
-        access.roleOf(firmId, command.actorUserId());
+        access.require(firmId, command.actorUserId(), deactivate(command.type()));
         Party party = load(firmId, command.type(), command.partyId());
         if (party.isActive()) {
             return withBalance(party);
@@ -172,7 +175,7 @@ class PartyService implements ListPartiesUseCase, GetPartyUseCase, CreatePartyUs
     @Transactional(readOnly = true)
     public SameMobileResult find(SameMobileQuery query) {
         Long firmId = query.firmId();
-        access.roleOf(firmId, query.actorUserId());
+        access.requireAny(firmId, query.actorUserId(), Permission.FARMER_EDIT, Permission.CLIENT_EDIT);
         Optional<String> mobile = MobileNumber.normalise(query.mobile());
         if (mobile.isEmpty()) {
             return new SameMobileResult(List.of());
@@ -188,6 +191,38 @@ class PartyService implements ListPartiesUseCase, GetPartyUseCase, CreatePartyUs
                 .map(p -> new SameMobileResult.Match(p.getPublicId(), p.getPartyType(), p.getName(), p.getVillageCity(),
                         p.isActive()))
                 .toList());
+    }
+
+    // ---- permissions -----------------------------------------------------------
+
+    private static Permission view(PartyType type) {
+        return type == PartyType.FARMER ? Permission.FARMER_VIEW : Permission.CLIENT_VIEW;
+    }
+
+    private static Permission edit(PartyType type) {
+        return type == PartyType.FARMER ? Permission.FARMER_EDIT : Permission.CLIENT_EDIT;
+    }
+
+    private static Permission deactivate(PartyType type) {
+        return type == PartyType.FARMER ? Permission.FARMER_DEACTIVATE : Permission.CLIENT_DEACTIVATE;
+    }
+
+    /** Who may read the list: those who see the parties, and those whose entry screens choose one. */
+    private static Permission[] listedFor(PartyType type) {
+        return type == PartyType.FARMER
+                ? new Permission[] {Permission.FARMER_VIEW, Permission.PURCHASE_DRAFT, Permission.PURCHASE_EDIT_OTHERS_DRAFTS,
+                        Permission.FARMER_PAYMENT_RECORD, Permission.DEDUCTION_REQUEST, Permission.REPORT_PARTY_LEDGER,
+                        Permission.SETTINGS_OPENING_BALANCES}
+                : new Permission[] {Permission.CLIENT_VIEW, Permission.SALE_DRAFT, Permission.SALE_EDIT_OTHERS_DRAFTS,
+                        Permission.CLIENT_RECEIPT_RECORD, Permission.REPORT_PARTY_LEDGER,
+                        Permission.SETTINGS_OPENING_BALANCES};
+    }
+
+    /** Of those, who also sees each party's balance and last activity. */
+    private static Permission[] balanceFor(PartyType type) {
+        return type == PartyType.FARMER
+                ? new Permission[] {Permission.FARMER_VIEW, Permission.FARMER_PAYMENT_RECORD, Permission.REPORT_PARTY_LEDGER}
+                : new Permission[] {Permission.CLIENT_VIEW, Permission.CLIENT_RECEIPT_RECORD, Permission.REPORT_PARTY_LEDGER};
     }
 
     private PartyResult setActive(Party party, boolean active, Long actor) {

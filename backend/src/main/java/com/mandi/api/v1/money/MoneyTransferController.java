@@ -31,7 +31,7 @@ import com.mandi.common.web.Idempotent;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Money moved between the active firm's cash and bank accounts (PRD 13.3). Any member records and reads; owners cancel. */
+/** Money moved between the active firm's cash and bank accounts (PRD 13.3). Each action needs its permission. */
 @RestController
 @RequestMapping(MoneyTransferController.PATH)
 @Tag(name = "Transfers between cash and bank")
@@ -73,7 +73,7 @@ public class MoneyTransferController {
 
     @PostMapping("/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel a transfer with a reason (owner only)")
+    @Operation(summary = "Cancel a transfer with a reason")
     public ResponseEntity<ApiEnvelope<MoneyTransferResponse>> cancel(@PathVariable UUID id,
                                                                   @Valid @RequestBody CancelMoneyTransferRequest request,
                                                                   HttpServletRequest http) {

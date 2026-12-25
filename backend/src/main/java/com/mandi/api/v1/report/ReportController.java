@@ -36,8 +36,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Reports, the financial overview and the dashboard of the active firm (PRD 17.3, 19). Any member reads
- * them (PRD 4.6). Report periods default to the go-live date through today.
+ * Reports, the financial overview and the dashboard of the active firm (PRD 17.3, 19).
+ * Each action needs its permission. Report periods default to the go-live date through today.
  */
 @RestController
 @RequestMapping("/api/v1")

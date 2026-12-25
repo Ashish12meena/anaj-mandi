@@ -11,7 +11,9 @@ import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { errorText } from '@/services/api/errorText'
 import { formatRupees } from '@/utils/format'
-import { DEDUCTION_STATUSES, DEDUCTIONS_PAGE_SIZE, useDeductions, type DeductionFilters } from './deductions'
+import { ExportMenu } from '@/features/export/ExportMenu'
+import { deductionGrid } from '@/features/export/registers'
+import { DEDUCTION_STATUSES, DEDUCTIONS_PAGE_SIZE, loadAllDeductions, useDeductions, type DeductionFilters } from './deductions'
 import { DeductionsTable } from './components/DeductionParts'
 
 const FILTER_KEYS = ['from', 'to', 'status', 'q'] as const
@@ -23,7 +25,7 @@ const FILTER_KEYS = ['from', 'to', 'status', 'q'] as const
  */
 export function DeductionsPage() {
   const { t } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm, can } = useFirm()
   const [params, setParams] = useSearchParams()
   const f: DeductionFilters = { farmer: '', purchase: '', ...Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])) } as DeductionFilters
   const page = Math.max(1, Math.floor(Number(params.get('page') ?? 1)) || 1)
@@ -48,7 +50,15 @@ export function DeductionsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('deductions.title')} description={t(role === 'owner' ? 'deductions.descriptionOwner' : 'deductions.description')} />
+      <PageHeader title={t('deductions.title')} description={t(can('deduction.approve') ? 'deductions.descriptionOwner' : 'deductions.description')}
+        actions={
+          <ExportMenu report="FARMER_DEDUCTIONS" title={t('deductions.title')} from={f.from} to={f.to} disabled={total === 0}
+            filters={[
+              [t('deductions.filters.q'), f.q.trim()],
+              [t('deductions.columns.status'), f.status && t(`farmerDetail.deductionStatus.${f.status}`)],
+            ]}
+            load={async () => deductionGrid(t, await loadAllDeductions(f))} />
+        } />
 
       {list.data && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

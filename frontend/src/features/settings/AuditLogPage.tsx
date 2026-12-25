@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Eye, History } from 'lucide-react'
+import { Eye, History, UserRoundCheck, X } from 'lucide-react'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
@@ -16,13 +17,15 @@ import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { errorText } from '@/services/api/errorText'
 import { formatDate, formatDateTime, formatKg, formatRate, formatRupees } from '@/utils/format'
-import { AUDIT_ACTIONS, AUDIT_PAGE_SIZE, AUDIT_TYPES, useAuditLog, type AuditEvent, type AuditFilters } from './auditLog'
+import { AUDIT_ACTIONS, AUDIT_PAGE_SIZE, AUDIT_TYPES, useAuditLog, type AuditChange, type AuditEvent, type AuditFilters } from './auditLog'
+import { ACTIVITIES } from './activity'
+import { areaOf } from '@/features/auth/permissions'
 
 const TONE: Record<string, BadgeTone> = {
   cancel: 'danger-outline', delete: 'danger-outline', reject: 'danger-outline', approve: 'success', confirm: 'primary',
   lock: 'warning', unlock: 'warning', year_close: 'warning', override: 'warning', remove_line: 'warning',
 }
-const FILTER_KEYS = ['from', 'to', 'user', 'type', 'action'] as const
+const FILTER_KEYS = ['from', 'to', 'user', 'type', 'action', 'activity'] as const
 
 /** Audit log - guideline 8.22, PRD 20.1. Owner only, read-only: nothing here can be edited or deleted. */
 export function AuditLogPage() {
@@ -49,7 +52,8 @@ export function AuditLogPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('audit.title')} description={t('audit.description')} />
+      <PageHeader title={t('audit.title')} description={t('audit.description')}
+        actions={<ActionLink to="/settings/activity" className={buttonVariants({ variant: 'ghost' })}><UserRoundCheck aria-hidden="true" />{t('nav.activity')}</ActionLink>} />
       <Panel>
         <FilterPanel className="sm:grid-cols-2 lg:grid-cols-5" activeCount={FILTER_KEYS.filter((k) => f[k]).length} onClear={() => setParams({}, { replace: true })}>
           <Field label={t('common.from')}><Input type="date" value={f.from} onChange={(e) => set('from', e.target.value)} className="h-9" /></Field>
@@ -70,6 +74,14 @@ export function AuditLogPage() {
             </Select>
           </Field>
         </FilterPanel>
+
+        {(ACTIVITIES as readonly string[]).includes(f.activity) && (
+          <p className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-sm">
+            <span className="text-ink-secondary">{t('activity.showing')}</span>
+            <strong>{t(`activity.kinds.${f.activity}`)}</strong>
+            <Button size="sm" variant="ghost" onClick={() => set('activity', '')}><X aria-hidden="true" />{t('activity.showAll')}</Button>
+          </p>
+        )}
 
         {log.isError ? (
           <p className="px-4 py-6 text-sm text-danger" role="alert">{errorText(t, log.error)}</p>
@@ -117,7 +129,7 @@ export function AuditLogPage() {
         onOpenChange={(o) => !o && setOpen(null)}
         title={open ? `${actionLabel(t, open.action)} · ${entityLabel(t, open)}` : ''}
         description={open ? t('audit.by', { user: open.user ?? '–', when: formatDateTime(open.at) }) : ''}
-        footer={open?.to && <Link to={open.to} className={buttonVariants({ variant: 'secondary' })}>{t('audit.openRecord')}</Link>}
+        footer={open?.to && <ActionLink to={open.to} className={buttonVariants({ variant: 'secondary' })}>{t('audit.openRecord')}</ActionLink>}
       >
         {open && (
           <div className="space-y-4 text-sm">
@@ -126,7 +138,7 @@ export function AuditLogPage() {
               <table className="w-full">
                 <thead><tr className="text-left text-xs text-ink-secondary"><th className="py-1">{t('audit.field')}</th><th>{t('audit.old')}</th><th>{t('audit.new')}</th></tr></thead>
                 <tbody className="divide-y divide-line">
-                  {open.changes.map((c) => (
+                  {open.changes.map(ticksChanged).map((c) => (
                     <tr key={c.field} className="align-top">
                       <td className="py-2 pr-3 font-medium">{fieldLabel(t, c.field)}</td>
                       <td className="break-words py-2 pr-3 text-ink-secondary">{fieldValue(t, c.field, c.before)}</td>
@@ -160,9 +172,25 @@ function entityLabel(t: TFunction, e: AuditEvent) {
 
 /** Number or name as recorded; a draft has no number yet; otherwise the kind of record. */
 function recordLabel(t: TFunction, e: AuditEvent) {
+  if (e.entity === 'export') {
+    const report = e.changes.find((c) => c.field === 'report')?.after
+    return [report && fieldValue(t, 'report', report), e.ref].filter(Boolean).join(' · ') || entityLabel(t, e)
+  }
   if (e.ref) return e.ref
   return e.entity === 'purchase' || e.entity === 'sale' ? t('audit.draft') : entityLabel(t, e)
 }
+
+/** 65 ticks would bury the change: before lists only what was taken away and after only what was given. */
+function ticksChanged(c: AuditChange): AuditChange {
+  if (c.field !== 'permissions' || !c.before || !c.after) return c
+  const [before, after] = [c.before.split(', '), c.after.split(', ')]
+  return { ...c, before: before.filter((k) => !after.includes(k)).join(', '), after: after.filter((k) => !before.includes(k)).join(', ') }
+}
+
+/** "Purchases: See, Confirm; Stock: See" */
+const ticksText = (t: TFunction, keys: string[]) => [...new Set(keys.map(areaOf))].map((area) =>
+  `${t(`permissions.areas.${area}`, { defaultValue: humanize(area) })}: ${keys.filter((k) => areaOf(k) === area)
+    .map((k) => t(`permissions.items.${k}`, { defaultValue: k })).join(', ')}`).join('; ')
 
 const MONEY = new Set(['amount', 'grossAmount', 'netPayable', 'netReceivable', 'firmChargesTotal', 'farmerDeductionsTotal',
   'invoiceDeductionsTotal', 'costOfGoods', 'margin', 'value'])
@@ -171,6 +199,7 @@ const NUMBER = /^-?\d+(\.\d+)?$/
 /** Values are stored as text: dates as ISO, amounts as plain numbers, choices as codes. Names are shown as recorded. */
 function fieldValue(t: TFunction, field: string, value: string | null) {
   if (value === null || value === '') return '–'
+  if (field === 'permissions') return ticksText(t, value.split(', '))
   if (field === 'status') return t(`audit.statusValues.${value}`, { defaultValue: humanize(value) })
   if (value === 'true' || value === 'false') return t(`audit.values.${value}`)
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value)

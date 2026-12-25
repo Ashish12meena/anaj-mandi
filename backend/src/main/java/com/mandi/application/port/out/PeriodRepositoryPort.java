@@ -6,7 +6,7 @@ import java.util.List;
 import com.mandi.domain.entity.period.FinancialYearClosure;
 import com.mandi.domain.entity.period.LockEvent;
 
-/** Lock history and closed financial years (sql/v1/12_period.sql). The lock date itself is firms.lock_date. */
+/** Lock history and closed financial years (db/migration/V1_12__period.sql). The lock date itself is firms.lock_date. */
 public interface PeriodRepositoryPort {
 
     LockEvent saveLockEvent(LockEvent event);

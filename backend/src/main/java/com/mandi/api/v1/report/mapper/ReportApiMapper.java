@@ -58,7 +58,7 @@ public class ReportApiMapper {
     }
 
     public DashboardResponse toResponse(DashboardResult r) {
-        return new DashboardResponse(r.role(), r.today(), totals(r.purchasesToday()), totals(r.salesToday()),
+        return new DashboardResponse(r.today(), totals(r.purchasesToday()), totals(r.salesToday()),
                 text(r.farmerPayables()), text(r.farmerAdvances()), text(r.clientReceivables()), text(r.clientAdvances()),
                 r.stock().stream().map(s -> new DashboardResponse.Stock(s.cropId(), s.nameEn(), s.nameHi(), text(s.quantityKg()),
                         text(s.value()))).toList(),
@@ -71,7 +71,7 @@ public class ReportApiMapper {
     }
 
     private static DashboardResponse.Totals totals(DashboardResult.Totals t) {
-        return new DashboardResponse.Totals(t.count(), text(t.weightKg()), text(t.amount()));
+        return t == null ? null : new DashboardResponse.Totals(t.count(), text(t.weightKg()), text(t.amount()));
     }
 
     private static String text(BigDecimal value) {

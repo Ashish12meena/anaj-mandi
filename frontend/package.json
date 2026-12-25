@@ -26,6 +26,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "decimal.js": "^10.6.0",
+    "fflate": "^0.8.4",
     "i18next": "^27.2.10",
     "lucide-react": "^1.84.0",
     "react": "^19.3.1",

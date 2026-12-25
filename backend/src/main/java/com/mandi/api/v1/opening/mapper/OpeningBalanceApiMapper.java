@@ -28,7 +28,7 @@ public class OpeningBalanceApiMapper {
     }
 
     public OpeningBalancesResponse toResponse(OpeningBalancesResult r) {
-        return new OpeningBalancesResponse(r.myRole(), r.goLiveDate(), r.lockDate(), r.open(),
+        return new OpeningBalancesResponse(r.goLiveDate(), r.lockDate(), r.open(),
                 r.entries().stream().map(this::toResponse).toList(),
                 r.expenseCategories().stream().map(c -> new OpeningBalancesResponse.CategoryOption(c.id(), c.nameEn(),
                         c.nameHi(), c.key(), c.isActive())).toList());

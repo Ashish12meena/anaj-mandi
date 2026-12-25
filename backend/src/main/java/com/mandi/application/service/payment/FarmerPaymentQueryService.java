@@ -35,6 +35,7 @@ import com.mandi.application.port.out.PartyRepositoryPort;
 import com.mandi.application.port.out.PaymentPage;
 import com.mandi.application.port.out.PaymentSearchCriteria;
 import com.mandi.application.port.out.PurchaseRepositoryPort;
+import com.mandi.application.service.export.ExportRows;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.common.error.ApiException;
 import com.mandi.common.error.MandiErrorCode;
@@ -45,13 +46,13 @@ import com.mandi.domain.entity.opening.OpeningBalanceEntry;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.enums.JournalSourceType;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.PartyType;
 import com.mandi.domain.enums.PaymentKind;
+import com.mandi.domain.enums.Permission;
 
 /**
  * Reading farmer payments (PRD 12, 19.2), the bills still owed to farmers, and a farmer's ledger
- * (PRD 10.2). Any member of the firm reads them.
+ * (PRD 10.2). Each action needs its permission.
  */
 @Service
 class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerPaymentUseCase,
@@ -91,9 +92,13 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
     @Transactional(readOnly = true)
     public FarmerPaymentListResult list(FarmerPaymentsQuery q) {
         Long firmId = q.firmId();
-        MembershipRole role = access.roleOf(firmId, q.actorUserId());
-        int page = q.page() == null || q.page() < 1 ? 1 : q.page();
-        int size = q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
+        access.require(firmId, q.actorUserId(), Permission.FARMER_PAYMENT_VIEW);
+        if (q.export()) {
+            access.require(firmId, q.actorUserId(), Permission.REPORT_EXPORT);
+        }
+        int page = q.export() || q.page() == null || q.page() < 1 ? 1 : q.page();
+        int size = q.export() ? ExportRows.MAX
+                : q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
         BigDecimal none = BigDecimal.ZERO.setScale(2);
 
         // A filter on something the firm does not have matches nothing.
@@ -102,19 +107,22 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
         Optional<Long> accountId = q.moneyAccountId() == null ? Optional.empty()
                 : ledger.findMoneyAccount(firmId, q.moneyAccountId()).map(MoneyAccount::getId);
         if ((q.farmerId() != null && farmerId.isEmpty()) || (q.moneyAccountId() != null && accountId.isEmpty())) {
-            return new FarmerPaymentListResult(role, List.of(), 0, page, size, none);
+            return new FarmerPaymentListResult(List.of(), 0, page, size, none);
         }
         String search = q.search() == null || q.search().isBlank() ? null : q.search().strip();
         PaymentPage found = money.searchPayments(firmId, new PaymentSearchCriteria(PaymentKind.FARMER_PAYMENT, q.from(),
                 q.to(), farmerId.orElse(null), search, accountId.orElse(null), q.mode(), q.status(), page - 1, size));
-        return new FarmerPaymentListResult(role, views.all(firmId, found.items()), found.total(), page, size,
+        if (q.export()) {
+            ExportRows.check(found.total());
+        }
+        return new FarmerPaymentListResult(views.all(firmId, found.items()), found.total(), page, size,
                 found.activeAmount().setScale(2));
     }
 
     @Override
     @Transactional(readOnly = true)
     public FarmerPaymentResult get(FarmerPaymentQuery q) {
-        access.roleOf(q.firmId(), q.actorUserId());
+        access.require(q.firmId(), q.actorUserId(), Permission.FARMER_PAYMENT_VIEW);
         Payment p = money.findPayment(q.firmId(), PaymentKind.FARMER_PAYMENT, q.paymentId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PAYMENT_NOT_FOUND));
         return views.one(q.firmId(), p);
@@ -124,7 +132,7 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
     @Transactional(readOnly = true)
     public FarmerOpenBillsResult list(FarmerOpenBillsQuery q) {
         Long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.requireAny(firmId, q.actorUserId(), Permission.FARMER_PAYMENT_VIEW, Permission.FARMER_VIEW);
         Long farmerId = null;
         if (q.farmerId() != null) {
             farmerId = parties.find(firmId, PartyType.FARMER, q.farmerId()).map(Party::getId)
@@ -135,7 +143,7 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
                 .stream().collect(Collectors.toMap(Party::getId, Function.identity()));
         return new FarmerOpenBillsResult(open.stream().map(b -> {
             Party f = farmers.get(b.farmerId());
-            return new FarmerOpenBillsResult.Bill(b.publicId(), b.kind(), b.ref(), b.date(), b.amount(), b.paid().setScale(2),
+            return new FarmerOpenBillsResult.Bill(b.publicId(), b.kind(), b.ref(), b.lotRef(), b.date(), b.amount(), b.paid().setScale(2),
                     b.outstanding().setScale(2), new FarmerPaymentResult.Farmer(f.getPublicId(), f.getName(), f.getVillageCity()));
         }).toList());
     }
@@ -144,7 +152,7 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
     @Transactional(readOnly = true)
     public FarmerStatementResult get(FarmerStatementQuery q) {
         Long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.requireAny(firmId, q.actorUserId(), Permission.FARMER_STATEMENT, Permission.REPORT_PARTY_LEDGER);
         Party farmer = parties.find(firmId, PartyType.FARMER, q.farmerId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PARTY_NOT_FOUND));
         List<PartyLedgerLine> lines = journal.findPartyLines(firmId, farmer.getId());
@@ -166,11 +174,13 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
             BigDecimal change = l.credit().subtract(l.debit());
             balance = balance.add(change);
             String ref = null;
+            String lotRef = null;
             UUID sourceId = null;
             switch (l.sourceType()) {
                 case PURCHASE -> {
                     Purchase p = bought.get(l.sourceId());
                     ref = p == null ? null : p.getPurchaseNo();
+                    lotRef = p == null ? null : p.getLotRef();
                     sourceId = p == null ? null : p.getPublicId();
                 }
                 case PAYMENT -> {
@@ -192,7 +202,7 @@ class FarmerPaymentQueryService implements ListFarmerPaymentsUseCase, GetFarmerP
                     // Nothing else posts to a farmer.
                 }
             }
-            entries.add(new FarmerStatementResult.Entry(l.entryDate(), l.sourceType(), l.reversal(), ref, sourceId,
+            entries.add(new FarmerStatementResult.Entry(l.entryDate(), l.sourceType(), l.reversal(), ref, lotRef, sourceId,
                     change.setScale(2)));
         }
         return new FarmerStatementResult(farmer.getPublicId(), balance.setScale(2), entries);

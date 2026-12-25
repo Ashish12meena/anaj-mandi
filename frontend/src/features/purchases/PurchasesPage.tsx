@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Ban, MoreHorizontal, Pencil, Plus, Printer, Search, ShoppingCart, Trash2, HandCoins } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
@@ -23,8 +24,10 @@ import { errorText } from '@/services/api/errorText'
 import { newActionKey } from '@/services/api/client'
 import { useFirmMandis } from '@/features/settings/mandis'
 import { useCrops } from '@/features/settings/crops'
+import { ExportMenu } from '@/features/export/ExportMenu'
+import { purchaseGrid } from '@/features/export/registers'
 import { CancelPurchaseDialog } from './components/CancelPurchaseDialog'
-import { purchasesApi, usePurchases, type PurchaseFilters, type PurchaseRecord } from './purchases'
+import { loadPurchases, purchasesApi, usePurchases, type PurchaseFilters, type PurchaseRecord } from './purchases'
 
 const FILTER_KEYS = ['from', 'to', 'mandi', 'crop', 'q', 'status', 'payment', 'stock'] as const
 
@@ -34,7 +37,7 @@ const FILTER_KEYS = ['from', 'to', 'mandi', 'crop', 'q', 'status', 'payment', 's
  */
 export function PurchasesPage() {
   const { t, i18n } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm, can, canOpen } = useFirm()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const [cancelling, setCancelling] = useState<PurchaseRecord | null>(null)
@@ -55,11 +58,14 @@ export function PurchasesPage() {
     setParams(next, { replace: true })
   }
 
+  const named = (options: ({ id: string } & Parameters<typeof pickName>[0])[], id: string) => {
+    const found = options.find((o) => o.id === id)
+    return found && pickName(found, i18n.language)
+  }
   const rows = list.data?.items ?? []
   const total = list.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / (list.data?.size ?? 1)))
   const anyFilter = FILTER_KEYS.some((k) => f[k])
-  const isOwner = role === 'owner'
   const locked = (p: PurchaseRecord) => Boolean(firm.lockDate && p.date <= firm.lockDate)
 
   const remove = async (p: PurchaseRecord) => {
@@ -92,7 +98,21 @@ export function PurchasesPage() {
       <PageHeader
         title={t('purchases.title')}
         description={t('purchases.description')}
-        actions={<Link to="/purchases/new" className={buttonVariants()}><Plus aria-hidden="true" />{t('purchases.new')}</Link>}
+        actions={
+          <>
+            <ExportMenu report="PURCHASE_REGISTER" title={t('purchases.title')} from={f.from} to={f.to} disabled={total === 0}
+              filters={[
+                [t('purchases.filters.mandi'), named(mandis, f.mandi)],
+                [t('purchases.filters.crop'), named(crops, f.crop)],
+                [t('purchases.filters.farmer'), f.q.trim()],
+                [t('purchases.filters.status'), f.status && t(`status.document.${f.status}`)],
+                [t('purchases.filters.payment'), f.payment && t(`status.payment.${f.payment}`)],
+                [t('purchases.filters.stock'), f.stock && t(`status.stock.${f.stock}`)],
+              ]}
+              load={async () => purchaseGrid(t, i18n.language, (await loadPurchases(f, 'all')).items)} />
+            <ActionLink to="/purchases/new" className={buttonVariants()}><Plus aria-hidden="true" />{t('purchases.new')}</ActionLink>
+          </>
+        }
       />
 
       <Panel>
@@ -150,7 +170,7 @@ export function PurchasesPage() {
             message={anyFilter ? t('purchases.noResults') : t('purchases.empty')}
             action={anyFilter
               ? <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button>
-              : <Link to="/purchases/new" className={buttonVariants()}>{t('purchases.new')}</Link>}
+              : <ActionLink to="/purchases/new" className={buttonVariants()}>{t('purchases.new')}</ActionLink>}
           />
         ) : (
           <Table>
@@ -158,6 +178,7 @@ export function PurchasesPage() {
               <Tr>
                 <Th>{t('purchases.columns.date')}</Th>
                 <Th>{t('purchases.columns.billNo')}</Th>
+                <Th className="min-w-16 whitespace-normal">{t('purchases.columns.parchi')}</Th>
                 <Th>{t('purchases.columns.farmer')}</Th>
                 <Th>{t('purchases.columns.crop')}</Th>
                 <Th numeric>{t('purchases.columns.netWeight')}</Th>
@@ -177,13 +198,14 @@ export function PurchasesPage() {
                     <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
                     <Td primary className="whitespace-nowrap">
                       <span className="flex flex-col items-start gap-1">
-                        <Link to={`/purchases/${p.id}`} className={p.status === 'cancelled' ? 'font-medium text-primary line-through hover:underline' : 'font-medium text-primary hover:underline'}>
+                        <RecordLink to={`/purchases/${p.id}`} className={p.status === 'cancelled' ? 'font-medium text-primary line-through hover:underline' : 'font-medium text-primary hover:underline'}>
                           {p.billNo ?? t('purchases.noBillYet')}
-                        </Link>
+                        </RecordLink>
                         {p.status !== 'confirmed' && <DocumentStatusBadge status={p.status} />}
                       </span>
                     </Td>
-                    <Td primary className="whitespace-nowrap">{p.farmer?.name ?? '–'}</Td>
+                    <Td className="md:max-w-28 md:break-words">{p.details.lotRef || '–'}</Td>
+                    <Td primary>{p.farmer?.name ?? '–'}</Td>
                     <Td>{p.crop ? pickName(p.crop, i18n.language) : '–'}</Td>
                     <Td numeric>{p.netWeightKg ? formatQtl(p.netWeightKg, t('common.qtl')) : '–'}</Td>
                     <Td numeric optional>{p.rate ? <>{formatRate(p.rate)}{p.rateUnit === 'per_quintal' ? t('common.perQtl') : t('common.perKg')}</> : '–'}</Td>
@@ -198,19 +220,19 @@ export function PurchasesPage() {
                           <MoreHorizontal className="size-4" aria-hidden="true" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent>
-                          <DropdownMenuItem onSelect={() => navigate(`/purchases/${p.id}`)}><Printer aria-hidden="true" />{t('common.view')}</DropdownMenuItem>
-                          {p.status === 'confirmed' && p.outstanding.gt(0) && p.farmer && (
+                          <DropdownMenuItem disabled={!canOpen(`/purchases/${p.id}`)} onSelect={() => navigate(`/purchases/${p.id}`)}><Printer aria-hidden="true" />{t('common.view')}</DropdownMenuItem>
+                          {p.status === 'confirmed' && p.outstanding.gt(0) && p.farmer && can('farmer_payment.record') && (
                             <DropdownMenuItem onSelect={() => navigate(payBillPath('farmer', p.farmer!.id, p.id, p.outstanding))}>
                               <HandCoins aria-hidden="true" />{t('purchaseDetail.payBill')}
                             </DropdownMenuItem>
                           )}
-                          {p.status === 'draft' && p.editable && (
+                          {p.status === 'draft' && p.editable && canOpen(`/purchases/${p.id}/edit`) && (
                             <>
-                              <DropdownMenuItem asChild><Link to={`/purchases/${p.id}/edit`}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link></DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => navigate(`/purchases/${p.id}/edit`)}><Pencil aria-hidden="true" />{t('common.editDraft')}</DropdownMenuItem>
                               <DropdownMenuItem onSelect={() => setDeleting(p)}><Trash2 aria-hidden="true" />{t('common.deleteDraft')}</DropdownMenuItem>
                             </>
                           )}
-                          {p.status === 'confirmed' && isOwner && (
+                          {p.status === 'confirmed' && can('purchase.cancel') && (
                             <>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem disabled={locked(p)} onSelect={() => { setCancelKey(newActionKey()); setCancelling(p) }} className="text-danger">

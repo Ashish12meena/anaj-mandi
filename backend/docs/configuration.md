@@ -6,11 +6,8 @@ All configuration is YAML, in `src/main/resources`.
 
 | File | When it applies | Contents |
 |---|---|---|
-| `application.yaml` | Always | Database connection (defaults + environment variables), JPA settings (`ddl-auto: validate`, `open-in-view: false`, UTC, batching), the list of SQL files, server port, health endpoints, OpenAPI paths, `app.*` settings |
+| `application.yaml` | Always | Database connection (defaults + environment variables), JPA settings (`ddl-auto: validate`, `open-in-view: false`, UTC, batching), Flyway, server port, health endpoints, OpenAPI paths, `app.*` settings |
 | `application-dev.yaml` | Profile `dev` | DEBUG logging for `com.mandi`, SQL logging, full health details |
-| `application-db-init.yaml` | Profile `db-init` | Turns on table creation from `sql/v1` (`spring.sql.init.mode: always`) |
-
-Profiles are combined with commas: `dev,db-init`.
 
 Planned later: `application-staging.yaml` and `application-prod.yaml`.
 Their secrets come only from environment variables or the secret store,
@@ -41,6 +38,7 @@ the environment beat the `.env` value). `.env.example` is the committed template
 | `DB_POOL_SIZE` | `10` | Maximum connections per backend instance |
 | `DB_POOL_MIN_IDLE` | `2` | Connections kept open when idle |
 | `DB_CONNECTION_TIMEOUT_MS` | `10000` | How long a request waits for a free connection |
+| `FLYWAY_BASELINE` | `false` | `true` for **one** start only, on a database whose tables were created before Flyway ([database.md](database.md) §4) |
 | `PORT` | `8080` | HTTP port |
 | `APP_BUSINESS_TIME_ZONE` | `Asia/Kolkata` | Time zone of business dates |
 | `SESSION_COOKIE_SECURE` | `true` | Session cookie sent over HTTPS only. **`.env` sets `false`** so login works on `http://localhost` |
@@ -98,7 +96,7 @@ never the server's zone, and takes "now" from the `Clock` bean (`AppConfig`).
 | `spring.threads.virtual.enabled: true` | Java 21+ virtual threads: handles many requests with few resources |
 | `server.shutdown: graceful` | Finishes running requests before stopping (no half-saved purchases on deploy) |
 | `management.endpoints.web.exposure.include: health,info` | Only health and info are public; nothing else from Actuator |
-| `spring.sql.init.continue-on-error: false` | Table creation stops at the first SQL error instead of leaving a half-built database |
+| `spring.flyway.*` | Creates and upgrades the tables before `validate` checks them; a failed file is rolled back and the backend does not start |
 | `logging.pattern.level: "%5p [%X{requestId:-}]"` | Every log line shows the request id from `RequestIdFilter` |
 
 ## 6. Local overrides

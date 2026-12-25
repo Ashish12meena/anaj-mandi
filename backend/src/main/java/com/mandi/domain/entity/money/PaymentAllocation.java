@@ -19,7 +19,7 @@ import com.mandi.domain.enums.AllocationStatus;
 /**
  * Part of a payment settling one purchase, sale or opening balance (PRD 12.3).
  *
- * <p>Table {@code payment_allocations} - sql/v1/11_money.sql. The database enforces that file's
+ * <p>Table {@code payment_allocations} - db/migration/V1_11__money.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

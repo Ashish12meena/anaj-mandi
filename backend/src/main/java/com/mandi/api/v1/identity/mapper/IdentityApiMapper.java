@@ -34,6 +34,7 @@ import com.mandi.application.port.in.dto.StartRegistrationCommand;
 import com.mandi.application.port.in.dto.SwitchFirmCommand;
 import com.mandi.application.port.in.dto.VerifyPasswordResetCommand;
 import com.mandi.application.port.in.dto.VerifyRegistrationCommand;
+import com.mandi.domain.enums.Permission;
 
 /** Wire <-> command / result for login and the current user. Internal ids never reach a response. */
 @Component
@@ -101,7 +102,7 @@ public class IdentityApiMapper {
         return new MeResponse(result.name(), result.mobile(), result.email(), result.alternateMobile(), result.city(),
                 result.state(), result.address(), result.preferredLanguage(),
                 result.firms().stream().map(f -> new MyFirmResponse(f.id(), f.name(), f.city(), f.role())).toList(),
-                result.activeFirmId());
+                result.activeFirmId(), result.permissions().stream().sorted().map(Permission::key).toList());
     }
 
     public ActiveFirmResponse toResponse(ActiveFirmResult result) {

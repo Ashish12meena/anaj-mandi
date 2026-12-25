@@ -7,7 +7,7 @@
 -- so "Create firm" cannot copy any charges.
 --
 -- Same values as the design preview (frontend/src/mocks/admin.ts).
--- Run ONCE, after the tables exist (sql/v1), on a local database:
+-- Run ONCE, after the backend has created the tables, on a local database:
 --   psql -d mandi_dev -v ON_ERROR_STOP=1 -f sql/dev/seed_dev.sql
 -- A second run stops at the first duplicate and changes nothing.
 -- =====================================================================

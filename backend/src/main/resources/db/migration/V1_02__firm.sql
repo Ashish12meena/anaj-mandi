@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Module: FIRM
--- Tables: firms, firm_memberships, godowns, document_sequences
+-- Tables: firms, firm_roles, firm_role_permissions, firm_memberships,
+--         firm_membership_permissions, godowns, document_sequences
 -- Data Model v2 §3.3, §5.1, §5.7  |  PRD v2 §4.2-4.6, §18
 -- (Cash/bank accounts and expense categories are in 05_ledger.sql
 --  because each one has its own ledger account.)
@@ -21,6 +22,25 @@
 --     most once every 5 minutes (Settings -> Users shows it).
 --   - Document numbers: lock the document_sequences row (SELECT ... FOR
 --     UPDATE), use next_number, increment; assign only on confirmation.
+--   - Permissions (docs/permissions-plan.md): the list of permission keys is
+--     fixed in the backend (Permission enum); a key it does not know is
+--     never written. Only staff memberships have permission rows; owners
+--     have everything and none are stored. "See" comes with the rest of its
+--     area: a set that has, say, purchase.confirm without purchase.view is
+--     refused.
+--   - New firm setup also creates the four starter roles with their ticks
+--     (Staff, Buying agent, Accountant, Godown keeper). A new staff member
+--     gets the ticks of the chosen role (Staff by default) copied onto their
+--     membership; firm_role_id records the role last applied.
+--   - A role is a preset, copied not linked: changing a role's ticks never
+--     changes members' ticks, except through "apply to users with this role".
+--     Deleting a role first sets firm_role_id to null on its members (they
+--     keep their ticks and show "No role").
+--   - starter_key marks the four starter roles and never changes. While a
+--     starter role still has its English starter name, the frontend shows
+--     it translated (by starter_key); once renamed, it shows the name typed.
+--     A new staff member gets the 'staff' starter role unless another is
+--     chosen.
 -- =====================================================================
 
 CREATE TABLE firms (
@@ -51,6 +71,30 @@ CREATE TABLE firms (
 );
 -- Default godown / default mandi = the godowns / firm_mandis row with is_default = true.
 
+CREATE TABLE firm_roles (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    public_id   uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,   -- the id used in URLs and the API
+    firm_id     bigint      NOT NULL REFERENCES firms (id),
+    name        text        NOT NULL CHECK (btrim(name) <> ''),
+    -- Marks the four starter roles; never changes, also after a rename.
+    starter_key text        CHECK (starter_key IN ('staff', 'buying_agent', 'accountant', 'godown_keeper')),
+    created_by  bigint      REFERENCES users (id),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_by  bigint      REFERENCES users (id),
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT firm_roles_firm_id_uq UNIQUE (firm_id, id)
+);
+CREATE UNIQUE INDEX firm_roles_name_uq    ON firm_roles (firm_id, lower(name));
+CREATE UNIQUE INDEX firm_roles_starter_uq ON firm_roles (firm_id, starter_key) WHERE starter_key IS NOT NULL;
+
+CREATE TABLE firm_role_permissions (
+    firm_role_id   bigint NOT NULL REFERENCES firm_roles (id) ON DELETE CASCADE,
+    permission_key text   NOT NULL CHECK (permission_key ~ '^[a-z_]+\.[a-z_]+$'),   -- e.g. 'purchase.cancel'
+
+    CONSTRAINT firm_role_permissions_pk PRIMARY KEY (firm_role_id, permission_key)
+);
+
 CREATE TABLE firm_memberships (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     public_id  uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,   -- the id used in URLs and the API
@@ -61,16 +105,29 @@ CREATE TABLE firm_memberships (
     invited_by bigint      REFERENCES users (id),
     invited_at timestamptz,
     last_active_at timestamptz,  -- last time this member used this firm; null = never
+    firm_role_id   bigint,       -- the role whose ticks were last applied; null for owners and "No role"
     created_by bigint      REFERENCES users (id),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_by bigint      REFERENCES users (id),
     updated_at timestamptz NOT NULL DEFAULT now(),
 
     CONSTRAINT firm_memberships_uq UNIQUE (firm_id, user_id),
+    CONSTRAINT firm_memberships_firm_id_uq UNIQUE (firm_id, id),
+    CONSTRAINT firm_memberships_role_fk    FOREIGN KEY (firm_id, firm_role_id) REFERENCES firm_roles (firm_id, id),
     CONSTRAINT firm_memberships_invite_ck
-        CHECK (status <> 'invited' OR (invited_by IS NOT NULL AND invited_at IS NOT NULL))
+        CHECK (status <> 'invited' OR (invited_by IS NOT NULL AND invited_at IS NOT NULL)),
+    CONSTRAINT firm_memberships_owner_role_ck CHECK (role <> 'owner' OR firm_role_id IS NULL)
 );
 CREATE INDEX firm_memberships_user_ix ON firm_memberships (user_id);
+CREATE INDEX firm_memberships_role_ix ON firm_memberships (firm_role_id) WHERE firm_role_id IS NOT NULL;
+
+-- A staff member's own ticks: the only thing the server checks (owners have everything).
+CREATE TABLE firm_membership_permissions (
+    firm_membership_id bigint NOT NULL REFERENCES firm_memberships (id) ON DELETE CASCADE,
+    permission_key     text   NOT NULL CHECK (permission_key ~ '^[a-z_]+\.[a-z_]+$'),
+
+    CONSTRAINT firm_membership_permissions_pk PRIMARY KEY (firm_membership_id, permission_key)
+);
 
 CREATE TABLE godowns (
     id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

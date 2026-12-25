@@ -12,6 +12,7 @@ import com.mandi.application.port.out.UserFirmView;
 import com.mandi.domain.entity.identity.FirmMembership;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MembershipStatus;
+import com.mandi.domain.enums.Permission;
 
 /** Reads from {@code firm_memberships} joined to {@code firms}: the firms a user can open. */
 public interface FirmMembershipQueryRepository extends Repository<FirmMembership, Long> {
@@ -37,6 +38,10 @@ public interface FirmMembershipQueryRepository extends Repository<FirmMembership
               and m.status = :status and f.isActive = true""")
     Optional<MembershipRole> findRole(@Param("firmId") Long firmId, @Param("userId") Long userId,
                                       @Param("status") MembershipStatus status);
+
+    /** A projection, not the entity: a check made twice in one transaction reads the ticks again. */
+    @Query("select p from FirmMembership m join m.permissions p where m.firmId = :firmId and m.userId = :userId")
+    List<Permission> findPermissions(@Param("firmId") Long firmId, @Param("userId") Long userId);
 
     List<FirmMembership> findByFirmIdOrderByIdAsc(Long firmId);
 

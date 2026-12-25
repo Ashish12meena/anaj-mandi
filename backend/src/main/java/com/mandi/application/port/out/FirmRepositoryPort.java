@@ -3,20 +3,36 @@ package com.mandi.application.port.out;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.mandi.domain.entity.firm.DocumentSequence;
 import com.mandi.domain.entity.firm.Firm;
+import com.mandi.domain.entity.firm.FirmRole;
 import com.mandi.domain.entity.identity.FirmMembership;
 import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 
-/** Firms, memberships and document numbering (sql/v1/02_firm.sql). Godowns: GodownRepositoryPort. */
+/** Firms, roles, memberships and document numbering (db/migration/V1_02__firm.sql). Godowns: GodownRepositoryPort. */
 public interface FirmRepositoryPort {
 
     Firm saveFirm(Firm firm);
 
     FirmMembership saveMembership(FirmMembership membership);
+
+    FirmRole saveRole(FirmRole role);
+
+    /** The firm's roles, oldest first (the starter roles come first). */
+    List<FirmRole> findRoles(long firmId);
+
+    Optional<FirmRole> findRole(long firmId, UUID rolePublicId);
+
+    /** Its members must have been moved off it first (their {@code firm_role_id} set to null). */
+    void deleteRole(FirmRole role);
+
+    /** One of the four starter roles, while it still has its starter key. */
+    Optional<FirmRole> findStarterRole(long firmId, String starterKey);
 
     /** The firms this user can open, most recently used first. */
     List<UserFirmView> findOpenableFirms(long userId);
@@ -47,6 +63,9 @@ public interface FirmRepositoryPort {
 
     /** The user's role in an active firm, if they are an active member. */
     Optional<MembershipRole> findActiveRole(long firmId, long userId);
+
+    /** The permissions ticked for a member (none are stored for an owner). */
+    Set<Permission> findPermissions(long firmId, long userId);
 
     /** The firm's numbering rows for one financial year (may be fewer than five, or none). */
     List<DocumentSequence> findDocumentSequences(long firmId, String financialYear);

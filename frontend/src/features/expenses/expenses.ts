@@ -5,6 +5,7 @@ import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { pickName } from '@/i18n'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { pageOf, pageParams, type PageNo } from '@/services/api/paging'
 import { moneyAccounts as sampleAccounts } from '@/mocks/data'
 import { EXPENSE_CATEGORIES, expenses as sampleExpenses } from '@/mocks/money'
 
@@ -91,6 +92,9 @@ async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
 }
 
 /** Each takes an idempotency key (`newActionKey()`), made once per user action and sent again on a retry. */
+/** Every expense that matches, for a file. */
+export const loadAllExpenses = async (filters: ExpenseFilters) => (await source.list(filters, 'all', 0)).items
+
 export const expensesApi = {
   /** Any member. Returns the voucher number. */
   record: (firmId: string, input: ExpenseInput, key: string) => changed(firmId, source.record(input, key)),
@@ -101,7 +105,7 @@ export const expensesApi = {
 }
 
 type Source = {
-  list(f: ExpenseFilters, page: number, size: number): Promise<ExpenseList>
+  list(f: ExpenseFilters, page: PageNo, size: number): Promise<ExpenseList>
   categories(): Promise<ExpenseCategory[]>
   record(input: ExpenseInput, key: string): Promise<string>
   pay(id: string, input: PayInput, key: string): Promise<void>
@@ -137,8 +141,8 @@ const expense = (w: ExpenseWire): ExpenseRow => ({
   cancelReason: w.cancelReason ?? '',
 })
 
-const listQuery = (f: ExpenseFilters, page: number, size: number) => {
-  const p = new URLSearchParams({ page: String(page), size: String(size) })
+const listQuery = (f: ExpenseFilters, page: PageNo, size: number) => {
+  const p = pageParams(page, size)
   if (f.from) p.set('from', f.from)
   if (f.to) p.set('to', f.to)
   if (f.category) p.set('categoryId', f.category)
@@ -203,7 +207,7 @@ const demo: Source = {
       && (!f.state || (f.state === 'paid' ? Boolean(e.payment) : f.state === 'unpaid' ? !e.payment : e.cancelled))
       && (!q || [e.payee, e.description, e.voucherNo, e.purchase?.number ?? '', e.sale?.number ?? ''].some((x) => x.toLowerCase().includes(q))))
     const unpaid = found.filter((e) => !e.payment && !e.cancelled)
-    return { items: found.slice((page - 1) * size, page * size), total: found.length, totalAmount: sum(found.filter((e) => !e.cancelled)),
+    return { items: pageOf(found, page, size), total: found.length, totalAmount: sum(found.filter((e) => !e.cancelled)),
       unpaidAmount: sum(unpaid), unpaidCount: unpaid.length }
   },
   categories: async () => demoCategories,

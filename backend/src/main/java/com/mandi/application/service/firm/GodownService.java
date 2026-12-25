@@ -28,17 +28,18 @@ import com.mandi.application.port.in.dto.UpdateGodownCommand;
 import com.mandi.application.port.out.GodownRepositoryPort;
 import com.mandi.application.port.out.GodownStockView;
 import com.mandi.application.service.audit.AuditRecorder;
+import com.mandi.application.service.firm.FirmAccess.Member;
 import com.mandi.common.error.ApiException;
 import com.mandi.common.error.FieldErrorCode;
 import com.mandi.common.error.FieldViolation;
 import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.firm.Godown;
 import com.mandi.domain.enums.AuditAction;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 
 /**
- * Godowns (PRD 11.1, guideline 8.11). Members see every godown with its stock; only an owner
- * adds, edits, changes the default, deactivates or reactivates (PRD 4.6).
+ * Godowns (PRD 11.1, guideline 8.11). Every member reads the godowns, for the entry screens;
+ * what they hold needs STOCK_VIEW or REPORT_STOCK, and changing them SETTINGS_GODOWNS.
  *
  * <p>Rules: a firm always has exactly one default godown and it is active; a godown that holds
  * stock or is the default cannot be deactivated; names are unique in the firm ignoring case,
@@ -66,19 +67,20 @@ class GodownService implements ListGodownsUseCase, CreateGodownUseCase, UpdateGo
     @Override
     @Transactional(readOnly = true)
     public GodownListResult list(GodownsQuery query) {
-        MembershipRole role = access.roleOf(query.firmId(), query.actorUserId());
-        Map<Long, List<GodownStockView>> stock = stockByGodown(query.firmId());
+        Member member = access.member(query.firmId(), query.actorUserId());
+        boolean seesStock = seesStock(member);
+        Map<Long, List<GodownStockView>> stock = seesStock ? stockByGodown(query.firmId()) : Map.of();
         List<GodownResult> all = godowns.findAll(query.firmId()).stream()
-                .map(g -> toResult(g, stock.getOrDefault(g.getId(), List.of())))
+                .map(g -> toResult(g, stock.getOrDefault(g.getId(), List.of()), seesStock))
                 .toList();
-        return new GodownListResult(role, all);
+        return new GodownListResult(all);
     }
 
     @Override
     @Transactional
     public GodownResult create(CreateGodownCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        Member member = access.require(firmId, command.actorUserId(), Permission.SETTINGS_GODOWNS);
         String name = validName(command.name());
         requireFreeName(firmId, name, null);
 
@@ -93,14 +95,14 @@ class GodownService implements ListGodownsUseCase, CreateGodownUseCase, UpdateGo
         after.put("name", godown.getName());
         after.put("address", godown.getAddress());
         audit.record(firmId, command.actorUserId(), ENTITY, godown.getId(), AuditAction.CREATE, null, after, null);
-        return toResult(godown, List.of());
+        return toResult(godown, List.of(), seesStock(member));
     }
 
     @Override
     @Transactional
     public GodownResult update(UpdateGodownCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        Member member = access.require(firmId, command.actorUserId(), Permission.SETTINGS_GODOWNS);
         Godown godown = load(firmId, command.godownId());
         String name = validName(command.name());
         String address = blankToNull(command.address());
@@ -123,38 +125,38 @@ class GodownService implements ListGodownsUseCase, CreateGodownUseCase, UpdateGo
             godown = godowns.save(godown);
             audit.record(firmId, command.actorUserId(), ENTITY, godown.getId(), AuditAction.UPDATE, before, after, null);
         }
-        return withStock(godown);
+        return withStock(godown, member);
     }
 
     @Override
     @Transactional
     public GodownResult setDefault(GodownCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        Member member = access.require(firmId, command.actorUserId(), Permission.SETTINGS_GODOWNS);
         Godown godown = load(firmId, command.godownId());
         if (!godown.isActive()) {
             throw ApiException.of(MandiErrorCode.GODOWN_INACTIVE);
         }
         if (godown.isDefault()) {
-            return withStock(godown);
+            return withStock(godown, member);
         }
         Long id = godown.getId();
         godowns.makeDefault(firmId, id, command.actorUserId(), clock.instant());
         audit.record(firmId, command.actorUserId(), ENTITY, id, AuditAction.UPDATE,
                 Map.of("isDefault", false), Map.of("isDefault", true), null);
-        return withStock(load(firmId, command.godownId()));
+        return withStock(load(firmId, command.godownId()), member);
     }
 
     @Override
     @Transactional
     public GodownResult deactivate(GodownCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        Member member = access.require(firmId, command.actorUserId(), Permission.SETTINGS_GODOWNS);
         // Locked: a stock movement into this godown waits, then sees it inactive.
         Godown godown = godowns.findForUpdate(firmId, command.godownId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.GODOWN_NOT_FOUND));
         if (!godown.isActive()) {
-            return withStock(godown);
+            return withStock(godown, member);
         }
         if (godown.isDefault()) {
             throw ApiException.of(MandiErrorCode.GODOWN_IS_DEFAULT);
@@ -162,28 +164,28 @@ class GodownService implements ListGodownsUseCase, CreateGodownUseCase, UpdateGo
         if (godowns.holdsStock(firmId, godown.getId())) {
             throw ApiException.of(MandiErrorCode.GODOWN_HAS_STOCK);
         }
-        return setActive(godown, false, command.actorUserId());
+        return setActive(godown, false, command.actorUserId(), member);
     }
 
     @Override
     @Transactional
     public GodownResult reactivate(GodownCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        Member member = access.require(firmId, command.actorUserId(), Permission.SETTINGS_GODOWNS);
         Godown godown = load(firmId, command.godownId());
         if (godown.isActive()) {
-            return withStock(godown);
+            return withStock(godown, member);
         }
-        return setActive(godown, true, command.actorUserId());
+        return setActive(godown, true, command.actorUserId(), member);
     }
 
-    private GodownResult setActive(Godown godown, boolean active, Long actor) {
+    private GodownResult setActive(Godown godown, boolean active, Long actor, Member member) {
         godown.setActive(active);
         godown.setUpdatedBy(actor);
         Godown saved = godowns.save(godown);
         audit.record(saved.getFirmId(), actor, ENTITY, saved.getId(), AuditAction.UPDATE,
                 Map.of("isActive", !active), Map.of("isActive", active), null);
-        return withStock(saved);
+        return withStock(saved, member);
     }
 
     private Godown load(Long firmId, UUID godownId) {
@@ -196,20 +198,27 @@ class GodownService implements ListGodownsUseCase, CreateGodownUseCase, UpdateGo
         }
     }
 
-    private GodownResult withStock(Godown godown) {
-        return toResult(godown, stockByGodown(godown.getFirmId()).getOrDefault(godown.getId(), List.of()));
+    private static boolean seesStock(Member member) {
+        return member.canAny(Permission.STOCK_VIEW, Permission.REPORT_STOCK);
+    }
+
+    private GodownResult withStock(Godown godown, Member member) {
+        if (!seesStock(member)) {
+            return toResult(godown, List.of(), false);
+        }
+        return toResult(godown, stockByGodown(godown.getFirmId()).getOrDefault(godown.getId(), List.of()), true);
     }
 
     private Map<Long, List<GodownStockView>> stockByGodown(Long firmId) {
         return godowns.findStock(firmId).stream().collect(Collectors.groupingBy(GodownStockView::godownId));
     }
 
-    private static GodownResult toResult(Godown g, List<GodownStockView> stock) {
+    private static GodownResult toResult(Godown g, List<GodownStockView> stock, boolean seesStock) {
         List<GodownStockResult> lines = stock.stream()
                 .map(s -> new GodownStockResult(s.cropPublicId(), s.cropNameEn(), s.cropNameHi(), s.quantityKg(),
                         s.bagCount(), s.value()))
                 .toList();
-        BigDecimal value = lines.stream().map(GodownStockResult::value).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal value = !seesStock ? null : lines.stream().map(GodownStockResult::value).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new GodownResult(g.getPublicId(), g.getName(), g.getAddress(), g.isDefault(), g.isActive(), lines, value);
     }
 

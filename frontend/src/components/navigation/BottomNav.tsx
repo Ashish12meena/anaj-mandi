@@ -1,6 +1,7 @@
 import { NavLink, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { LayoutDashboard, Menu, ShoppingCart, Store, Tractor, type LucideIcon } from 'lucide-react'
+import { useFirm } from '@/app/providers/FirmProvider'
 import { useTyping } from '@/hooks/useTyping'
 import { hidesBottomNav } from './nav'
 import { cn } from '@/utils/cn'
@@ -8,7 +9,7 @@ import { cn } from '@/utils/cn'
 /**
  * Phones only (< 768px): the four most-used destinations plus "Menu", which opens the full menu drawer
  * (docs/responsive.md §2). Not shown on entry screens (they have their own bottom bar and a Back link)
- * or while typing (the keyboard is open).
+ * or while typing (the keyboard is open). A destination the person may not open is left out.
  */
 const ITEMS: { key: string; to: string; icon: LucideIcon; end?: boolean }[] = [
   { key: 'home', to: '/', icon: LayoutDashboard, end: true },
@@ -20,6 +21,7 @@ const ITEMS: { key: string; to: string; icon: LucideIcon; end?: boolean }[] = [
 export function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
+  const { canOpen } = useFirm()
   const typing = useTyping()
   if (hidesBottomNav(pathname) || typing) return null
 
@@ -30,7 +32,7 @@ export function BottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
       className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <div className="flex h-16">
-        {ITEMS.map(({ key, to, icon: Icon, end }) => (
+        {ITEMS.filter((i) => canOpen(i.to)).map(({ key, to, icon: Icon, end }) => (
           <NavLink
             key={key}
             to={to}

@@ -30,10 +30,12 @@ import com.mandi.api.v1.purchase.dto.request.SavePurchaseRequest;
 import com.mandi.api.v1.purchase.dto.response.PurchaseListResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseResponse;
 import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsResponse;
+import com.mandi.api.v1.purchase.dto.response.SameParchiResponse;
 import com.mandi.api.v1.purchase.mapper.PurchaseApiMapper;
 import com.mandi.application.port.in.CancelPurchaseUseCase;
 import com.mandi.application.port.in.CancelStockReceiptUseCase;
 import com.mandi.application.port.in.ReceivePurchaseStockUseCase;
+import com.mandi.application.port.in.FindSameParchiUseCase;
 import com.mandi.application.port.in.GetPurchaseSettingsBundleUseCase;
 import com.mandi.application.port.in.dto.PurchaseSettingsBundleQuery;
 import com.mandi.api.v1.purchase.dto.response.PurchaseSettingsBundleResponse;
@@ -51,6 +53,7 @@ import com.mandi.application.port.in.dto.PurchaseRefCommand;
 import com.mandi.application.port.in.dto.PurchaseResult;
 import com.mandi.application.port.in.dto.PurchaseSettingsQuery;
 import com.mandi.application.port.in.dto.PurchasesQuery;
+import com.mandi.application.port.in.dto.SameParchiQuery;
 import com.mandi.common.response.ApiEnvelope;
 import com.mandi.domain.enums.DocumentStatus;
 import com.mandi.domain.enums.PaymentStatus;
@@ -61,8 +64,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Purchases of the active firm (PRD 9, 10, 19.2, 20). Any member drafts, confirms, edits record-only
- * details and prints; a draft is changed or deleted by its creator or an owner; only an owner cancels.
+ * Purchases of the active firm (PRD 9, 10, 19.2, 20). Each action needs its permission.
  */
 @RestController
 @RequestMapping(PurchaseController.PATH)
@@ -74,6 +76,7 @@ public class PurchaseController {
     private final GetPurchaseSettingsUseCase settings;
     private final ListPurchasesUseCase list;
     private final GetPurchaseUseCase get;
+    private final FindSameParchiUseCase sameParchi;
     private final CreatePurchaseDraftUseCase create;
     private final UpdatePurchaseDraftUseCase update;
     private final DeletePurchaseDraftUseCase delete;
@@ -88,6 +91,7 @@ public class PurchaseController {
     private final PurchaseApiMapper mapper;
 
     public PurchaseController(GetPurchaseSettingsUseCase settings, ListPurchasesUseCase list, GetPurchaseUseCase get,
+                              FindSameParchiUseCase sameParchi,
                               CreatePurchaseDraftUseCase create, UpdatePurchaseDraftUseCase update,
                               DeletePurchaseDraftUseCase delete, ConfirmPurchaseUseCase confirm,
                               CancelPurchaseUseCase cancel, UpdatePurchaseDetailsUseCase details,
@@ -97,6 +101,7 @@ public class PurchaseController {
         this.settings = settings;
         this.list = list;
         this.get = get;
+        this.sameParchi = sameParchi;
         this.create = create;
         this.update = update;
         this.delete = delete;
@@ -130,7 +135,7 @@ public class PurchaseController {
     }
 
     @GetMapping
-    @Operation(summary = "One page of the purchase register, newest first, filtered")
+    @Operation(summary = "One page of the purchase register, newest first, filtered; export=true: every row that matches (at most 10,000)")
     public ResponseEntity<ApiEnvelope<PurchaseListResponse>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -140,10 +145,22 @@ public class PurchaseController {
             @RequestParam(required = false) PaymentStatus paymentStatus,
             @RequestParam(required = false) StockStatus stockStatus,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "false") boolean export,
             HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(list.list(new PurchasesQuery(session.activeFirmId(http), userId, from, to,
-                mandiId, cropId, farmerId, q, status, paymentStatus, stockStatus, page, size))));
+                mandiId, cropId, farmerId, q, status, paymentStatus, stockStatus, page, size, export))));
+    }
+
+    @GetMapping("/same-parchi")
+    @Operation(summary = "Other purchases with this Boli Parchi No. in the same mandi and financial year (to warn, never to refuse)")
+    public ResponseEntity<ApiEnvelope<SameParchiResponse>> sameParchi(
+            @RequestParam UUID mandiId, @RequestParam String number,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) UUID exceptId, HttpServletRequest http) {
+        long userId = session.requireUserId();
+        return Responses.ok(mapper.toResponse(sameParchi.find(
+                new SameParchiQuery(session.activeFirmId(http), userId, mandiId, number, date, exceptId))));
     }
 
     @GetMapping("/{id}")
@@ -192,7 +209,7 @@ public class PurchaseController {
 
     @PostMapping("/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel a confirmed purchase with a reason, reversing everything it did (owner only)")
+    @Operation(summary = "Cancel a confirmed purchase with a reason, reversing everything it did")
     public ResponseEntity<ApiEnvelope<PurchaseResponse>> cancel(@PathVariable UUID id,
                                                                 @Valid @RequestBody CancelPurchaseRequest request,
                                                                 HttpServletRequest http) {
@@ -212,7 +229,7 @@ public class PurchaseController {
 
     @PostMapping("/{id}/receipts/{receiptId}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel one stock receipt with a reason; its stock goes back out (owner only)")
+    @Operation(summary = "Cancel one stock receipt with a reason; its stock goes back out")
     public ResponseEntity<ApiEnvelope<PurchaseResponse>> cancelReceipt(@PathVariable UUID id, @PathVariable UUID receiptId,
                                                                        @Valid @RequestBody CancelPurchaseRequest request,
                                                                        HttpServletRequest http) {

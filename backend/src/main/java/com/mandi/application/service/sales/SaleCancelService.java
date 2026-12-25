@@ -27,11 +27,11 @@ import com.mandi.domain.entity.money.Expense;
 import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.JournalSourceType;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.StockSourceType;
 
 /**
- * Cancelling a confirmed sale (PRD 20.3): owner only, with a reason, while neither its date nor any
+ * Cancelling a confirmed sale (PRD 20.3): with a reason, while neither its date nor any
  * of its expenses' dates is locked. Everything it did is undone, dated as the original: its stock
  * comes back into the godown at the same cost, its entry (sale and cost of goods) is reversed, its
  * firm-paid expenses and their payment are cancelled, and receipts applied to it become client
@@ -72,7 +72,7 @@ class SaleCancelService implements CancelSaleUseCase {
     public SaleResult cancel(CancelSaleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        FirmAccess.Member member = access.require(firmId, actor, Permission.SALE_CANCEL);
         String reason = PurchaseFields.tidy(c.reason());
         if (reason == null) {
             throw PurchaseFields.invalid("reason", FieldErrorCode.REQUIRED, "Give a reason for cancelling.");
@@ -105,6 +105,6 @@ class SaleCancelService implements CancelSaleUseCase {
                 Map.of("status", "cancelled"), reason);
         // Bulk updates above clear the persistence context: read the sale again for the answer.
         Sale done = sales.find(firmId, c.saleId()).orElseThrow();
-        return views.detail(done, MembershipRole.OWNER, actor);
+        return views.detail(done, member, actor);
     }
 }

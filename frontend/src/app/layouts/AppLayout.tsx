@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import * as RadixDialog from '@radix-ui/react-dialog'
 import { useTranslation } from 'react-i18next'
@@ -7,7 +7,9 @@ import { Topbar } from '@/components/navigation/Topbar'
 import { BottomNav } from '@/components/navigation/BottomNav'
 import { hidesBottomNav } from '@/components/navigation/nav'
 import { FirmProvider, useFirm } from '@/app/providers/FirmProvider'
-import { useSettingsBundle } from '@/features/purchase-calculator/settingsBundle'
+import { refreshAccess } from '@/features/auth/session'
+import { NoPermissionPage } from '@/features/planned/PlannedPage'
+import { clearCalculatorSettings, useSettingsBundle } from '@/features/purchase-calculator/settingsBundle'
 import { cn } from '@/utils/cn'
 
 const COLLAPSED_KEY = 'mandi.sidebar.collapsed'
@@ -25,11 +27,24 @@ function readCollapsed(): boolean {
  * sidebar becomes a drawer. Phones also get a bottom bar for the most-used screens (docs/responsive.md).
  * Pages render in <main>.
  */
-/** PRD 9.10: while the app is open and online, the calculator settings on this device stay current. */
+/**
+ * PRD 9.10: while the app is open and online, the calculator settings on this device stay current.
+ * Someone without the calculator permission does not keep them.
+ */
 function CalculatorSettingsSync() {
-  const { firm } = useFirm()
-  useSettingsBundle(firm.id)
+  const { firm, can } = useFirm()
+  const allowed = can('purchase.calculator')
+  useSettingsBundle(allowed ? firm.id : undefined)
+  useEffect(() => { if (!allowed) clearCalculatorSettings(firm.id) }, [allowed, firm.id])
   return null
+}
+
+/** The page at this address, or "no permission" when the person's ticks do not include it. */
+function GuardedPage() {
+  const { canOpen } = useFirm()
+  const { pathname } = useLocation()
+  useEffect(() => refreshAccess(), [pathname])
+  return canOpen(pathname) ? <Outlet /> : <NoPermissionPage />
 }
 
 export function AppLayout() {
@@ -67,7 +82,7 @@ export function AppLayout() {
           {/* Phones: room at the bottom for the bottom bar (or an entry screen's action bar). */}
           <main className={cn('flex-1 px-4 py-5 md:py-6 lg:px-6 print:p-0', hidesBottomNav(pathname) ? 'max-xl:pb-24' : 'max-md:pb-24')}>
             <div className="mx-auto max-w-[1440px]">
-              <Outlet />
+              <GuardedPage />
             </div>
           </main>
         </div>

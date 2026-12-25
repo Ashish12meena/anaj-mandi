@@ -17,7 +17,7 @@ import com.mandi.domain.entity.base.AuditableEntity;
 /**
  * Template bag weight per crop for a mandi (PRD 5.7).
  *
- * <p>Table {@code standard_crop_defaults} - sql/v1/03_masters.sql. The database enforces that file's
+ * <p>Table {@code standard_crop_defaults} - db/migration/V1_03__masters.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

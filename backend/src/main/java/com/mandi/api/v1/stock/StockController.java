@@ -20,19 +20,24 @@ import org.springframework.web.bind.annotation.RestController;
 import com.mandi.api.support.response.Responses;
 import com.mandi.api.support.session.SessionAuth;
 import com.mandi.api.v1.stock.dto.request.CancelStockRecordRequest;
+import com.mandi.api.v1.stock.dto.request.RecordBagCorrectionRequest;
 import com.mandi.api.v1.stock.dto.request.RecordStockAdjustmentRequest;
 import com.mandi.api.v1.stock.dto.request.RecordStockTransferRequest;
+import com.mandi.api.v1.stock.dto.response.BagCorrectionResponse;
 import com.mandi.api.v1.stock.dto.response.StockAdjustmentResponse;
 import com.mandi.api.v1.stock.dto.response.StockMovementListResponse;
 import com.mandi.api.v1.stock.dto.response.StockResponse;
 import com.mandi.api.v1.stock.dto.response.StockTransferResponse;
 import com.mandi.api.v1.stock.mapper.StockApiMapper;
+import com.mandi.application.port.in.CancelBagCorrectionUseCase;
 import com.mandi.application.port.in.CancelStockAdjustmentUseCase;
 import com.mandi.application.port.in.CancelStockTransferUseCase;
 import com.mandi.application.port.in.GetStockUseCase;
 import com.mandi.application.port.in.ListStockMovementsUseCase;
+import com.mandi.application.port.in.RecordBagCorrectionUseCase;
 import com.mandi.application.port.in.RecordStockAdjustmentUseCase;
 import com.mandi.application.port.in.RecordStockTransferUseCase;
+import com.mandi.application.port.in.dto.BagCorrectionResult;
 import com.mandi.application.port.in.dto.StockAdjustmentResult;
 import com.mandi.application.port.in.dto.StockMovementsQuery;
 import com.mandi.application.port.in.dto.StockQuery;
@@ -46,7 +51,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Stock of the active firm (PRD 11, 19.3): holdings, the movement register, transfers between
- * godowns (any member) and adjustments (owner only). Only an owner cancels a transfer or adjustment.
+ * godowns (any member) and adjustments. Only an owner cancels a transfer or adjustment.
  */
 @RestController
 @RequestMapping(StockController.PATH)
@@ -61,18 +66,23 @@ public class StockController {
     private final CancelStockTransferUseCase cancelTransfer;
     private final RecordStockAdjustmentUseCase adjust;
     private final CancelStockAdjustmentUseCase cancelAdjustment;
+    private final RecordBagCorrectionUseCase correctBags;
+    private final CancelBagCorrectionUseCase cancelBagCorrection;
     private final SessionAuth session;
     private final StockApiMapper mapper;
 
     public StockController(GetStockUseCase stock, ListStockMovementsUseCase movements, RecordStockTransferUseCase transfer,
                            CancelStockTransferUseCase cancelTransfer, RecordStockAdjustmentUseCase adjust,
-                           CancelStockAdjustmentUseCase cancelAdjustment, SessionAuth session, StockApiMapper mapper) {
+                           CancelStockAdjustmentUseCase cancelAdjustment, RecordBagCorrectionUseCase correctBags,
+                           CancelBagCorrectionUseCase cancelBagCorrection, SessionAuth session, StockApiMapper mapper) {
         this.stock = stock;
         this.movements = movements;
         this.transfer = transfer;
         this.cancelTransfer = cancelTransfer;
         this.adjust = adjust;
         this.cancelAdjustment = cancelAdjustment;
+        this.correctBags = correctBags;
+        this.cancelBagCorrection = cancelBagCorrection;
         this.session = session;
         this.mapper = mapper;
     }
@@ -88,17 +98,18 @@ public class StockController {
     }
 
     @GetMapping("/movements")
-    @Operation(summary = "One page of the stock movement register, newest first, filtered")
+    @Operation(summary = "One page of the stock movement register, newest first, filtered; export=true: every row that matches (at most 10,000)")
     public ResponseEntity<ApiEnvelope<StockMovementListResponse>> movements(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) UUID godownId, @RequestParam(required = false) UUID cropId,
             @RequestParam(required = false) MovementType type,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "false") boolean export,
             HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(movements.list(new StockMovementsQuery(session.activeFirmId(http), userId,
-                from, to, godownId, cropId, type, page, size))));
+                from, to, godownId, cropId, type, page, size, export))));
     }
 
     @PostMapping("/transfers")
@@ -113,7 +124,7 @@ public class StockController {
 
     @PostMapping("/transfers/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel a stock transfer with a reason: the grain goes back (owner only)")
+    @Operation(summary = "Cancel a stock transfer with a reason: the grain goes back")
     public ResponseEntity<ApiEnvelope<StockTransferResponse>> cancelTransfer(@PathVariable UUID id,
                                                                              @Valid @RequestBody CancelStockRecordRequest request,
                                                                              HttpServletRequest http) {
@@ -124,7 +135,7 @@ public class StockController {
 
     @PostMapping("/adjustments")
     @Idempotent
-    @Operation(summary = "Correct a godown's stock up or down at its average cost (owner only)")
+    @Operation(summary = "Correct a godown's stock up or down at its average cost")
     public ResponseEntity<ApiEnvelope<StockAdjustmentResponse>> adjust(@Valid @RequestBody RecordStockAdjustmentRequest request,
                                                                        HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -134,12 +145,33 @@ public class StockController {
 
     @PostMapping("/adjustments/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel a stock adjustment with a reason: stock and books go back (owner only)")
+    @Operation(summary = "Cancel a stock adjustment with a reason: stock and books go back")
     public ResponseEntity<ApiEnvelope<StockAdjustmentResponse>> cancelAdjustment(@PathVariable UUID id,
                                                                                  @Valid @RequestBody CancelStockRecordRequest request,
                                                                                  HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(cancelAdjustment.cancel(mapper.toAdjustmentCancel(request, userId,
+                session.activeFirmId(http), id))));
+    }
+
+    @PostMapping("/bag-corrections")
+    @Idempotent
+    @Operation(summary = "Set a godown's bag count to the full bags counted; weight and value stay")
+    public ResponseEntity<ApiEnvelope<BagCorrectionResponse>> correctBags(@Valid @RequestBody RecordBagCorrectionRequest request,
+                                                                          HttpServletRequest http) {
+        long userId = session.requireUserId();
+        BagCorrectionResult saved = correctBags.record(mapper.toCommand(request, userId, session.activeFirmId(http)));
+        return Responses.created(URI.create(PATH + "/bag-corrections/" + saved.id()), mapper.toResponse(saved));
+    }
+
+    @PostMapping("/bag-corrections/{id}/cancel")
+    @Idempotent
+    @Operation(summary = "Cancel a bag count correction with a reason: its difference is taken back")
+    public ResponseEntity<ApiEnvelope<BagCorrectionResponse>> cancelBagCorrection(@PathVariable UUID id,
+                                                                                  @Valid @RequestBody CancelStockRecordRequest request,
+                                                                                  HttpServletRequest http) {
+        long userId = session.requireUserId();
+        return Responses.ok(mapper.toResponse(cancelBagCorrection.cancel(mapper.toBagCorrectionCancel(request, userId,
                 session.activeFirmId(http), id))));
     }
 }

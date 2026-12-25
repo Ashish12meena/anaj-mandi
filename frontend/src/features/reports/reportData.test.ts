@@ -35,7 +35,7 @@ describe('reports (wire)', () => {
 
   it('reads the dashboard and links each recent record to where it opens', () => {
     const w: DashboardWire = {
-      myRole: 'STAFF', today: '2026-12-10', purchasesToday: { count: 1, weightKg: '500.000', amount: '10000.00' }, salesToday: totals,
+      today: '2026-12-10', purchasesToday: { count: 1, weightKg: '500.000', amount: '10000.00' }, salesToday: totals,
       farmerPayables: '9600.00', farmerAdvances: '0.00', clientReceivables: '0.00', clientAdvances: '0.00',
       stock: [{ cropId: 'c1', nameEn: 'Wheat', nameHi: 'गेहूं', quantityKg: '200.000', value: '4000.00' }],
       notReceivedValue: '0.00', accounts: [], totalMoney: '0.00', unpaidExpenseCount: 1, unpaidExpenses: '50.00',
@@ -46,12 +46,20 @@ describe('reports (wire)', () => {
       ],
     }
     const d = dashboardFromWire(w)
-    expect(d.isOwner).toBe(false)
-    expect(d.purchasesToday.weightKg.toFixed(3)).toBe('500.000')
+    expect(d.purchasesToday!.weightKg.toFixed(3)).toBe('500.000')
     expect(d.stock[0]).toMatchObject({ key: 'c1', crop: { name_en: 'Wheat', name_hi: 'गेहूं' } })
     expect(d.unpaidExpenses).toMatchObject({ count: 1 })
     expect(d.recent.map((r) => [r.kind, r.to])).toEqual([['purchase', '/purchases/p1'], ['farmer_payment', '/farmers/f1?tab=payments']])
     expect(d.recent[1].number).toBe('')
+  })
+
+  it('keeps the dashboard figures the person may not see empty, not zero', () => {
+    const d = dashboardFromWire({
+      today: '2026-12-10', purchasesToday: null, salesToday: null, farmerPayables: null, farmerAdvances: null, clientReceivables: null,
+      clientAdvances: null, stock: [], notReceivedValue: null, accounts: [], totalMoney: null, unpaidExpenseCount: 0, unpaidExpenses: null,
+      pendingDeductionCount: 0, pendingDeductions: null, recent: [],
+    })
+    expect(d).toMatchObject({ purchasesToday: null, salesToday: null, totalMoney: null })
   })
 
   it('links each kind of record', () => {

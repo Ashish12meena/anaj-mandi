@@ -18,7 +18,7 @@ import com.mandi.domain.enums.PartyType;
 /**
  * A farmer or a client (mill) of a firm (PRD 7).
  *
- * <p>Table {@code parties} - sql/v1/04_parties.sql. The database enforces that file's
+ * <p>Table {@code parties} - db/migration/V1_04__parties.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

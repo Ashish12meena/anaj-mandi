@@ -39,18 +39,18 @@ type Editing =
  * Mandis and charges - guideline 8.20, PRD 5. Settings belong to firm + mandi. A change never
  * edits a rule: it ends the day before the new date and a new rule starts, so past bills keep
  * their figures. Updated platform standard charges are only a notice; applying them is explicit
- * and dated. Everyone sees the rules; only an owner changes them.
+ * and dated. Changing them needs settings.mandis.
  */
 export function MandiChargesPage() {
   const { t, i18n } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const [params, setParams] = useSearchParams()
   const list = useFirmMandis(firm.id)
   const mandis = list.data?.mandis ?? []
   const selected = mandis.find((m) => m.id === params.get('mandi')) ?? mandis.find((m) => m.isDefault) ?? mandis[0]
   const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab')! : 'purchase'
   const rules = useMandiRules(firm.id, selected?.id)
-  const isOwner = list.data?.myRole === 'owner'
+  const canChange = can('settings.mandis')
   const [history, setHistory] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [stopping, setStopping] = useState<Stopping | null>(null)
@@ -98,7 +98,7 @@ export function MandiChargesPage() {
                 )}
                 <span className="mt-1 block text-xs text-ink-secondary">{t('mandis.addedOn', { date: formatDate(m.addedOn) })}</span>
               </button>
-              {isOwner && !m.isDefault && (
+              {canChange && !m.isDefault && (
                 <div className="border-t border-line px-4 py-2">
                   <Button size="sm" variant="ghost" loading={busy === m.id} onClick={() => void makeDefault(m)}>
                     <Star aria-hidden="true" />{t('mandis.makeDefault')}
@@ -109,7 +109,7 @@ export function MandiChargesPage() {
           ))}
           <div className="flex flex-col items-start justify-center gap-3 rounded-lg border border-dashed border-line p-4 text-sm text-ink-secondary">
             <span>{t('mandis.addMandiNote')}</span>
-            {isOwner && list.data.available.length > 0 && (
+            {canChange && list.data.available.length > 0 && (
               <Button size="sm" variant="secondary" onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('mandis.addMandi')}</Button>
             )}
           </div>
@@ -120,8 +120,8 @@ export function MandiChargesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning-ink">
           <span className="flex items-start gap-2"><BellRing className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {t('mandis.updateNotice', { date: selected.standardUpdateAt ? formatDate(selected.standardUpdateAt.slice(0, 10)) : '' })}
-            {!isOwner && ` ${t('mandis.updateOwnerOnly')}`}</span>
-          {isOwner && rules.data && <Button size="sm" variant="secondary" onClick={() => setReviewing(true)}>{t('mandis.review')}</Button>}
+            {!canChange && ` ${t('mandis.updateOwnerOnly')}`}</span>
+          {canChange && rules.data && <Button size="sm" variant="secondary" onClick={() => setReviewing(true)}>{t('mandis.review')}</Button>}
         </div>
       )}
 
@@ -140,31 +140,31 @@ export function MandiChargesPage() {
             </div>
             {(['purchase', 'sale'] as AppliesTo[]).map((appliesTo) => (
               <TabsContent key={appliesTo} value={appliesTo}>
-                <ChargesTable rules={rules.data} appliesTo={appliesTo} history={history} isOwner={isOwner}
+                <ChargesTable rules={rules.data} appliesTo={appliesTo} history={history} canChange={canChange}
                   onAdd={() => setEditing({ kind: 'charge', value: { rule: null, appliesTo } })}
                   onChange={(rule) => setEditing({ kind: 'charge', value: { rule, appliesTo } })}
                   onStop={(r) => setStopping({ kind: 'charge', id: r.id, name: r.nameEn, from: r.from, to: r.to })} />
               </TabsContent>
             ))}
             <TabsContent value="weight">
-              <WeightTable rules={rules.data} history={history} isOwner={isOwner}
+              <WeightTable rules={rules.data} history={history} canChange={canChange}
                 onAdd={() => setEditing({ kind: 'weight', rule: null })}
                 onChange={(rule) => setEditing({ kind: 'weight', rule })}
                 onStop={(r, name) => setStopping({ kind: 'weight', id: r.id, name, from: r.from, to: r.to })} />
             </TabsContent>
             <TabsContent value="rounding">
-              <RoundingTable rules={rules.data} history={history} isOwner={isOwner}
+              <RoundingTable rules={rules.data} history={history} canChange={canChange}
                 onAdd={() => setEditing({ kind: 'rounding', rule: null })}
                 onChange={(rule) => setEditing({ kind: 'rounding', rule })}
                 onStop={(r) => setStopping({ kind: 'rounding', id: r.id, name: t(`mandis.targets.${r.target}`), from: r.from, to: r.to })} />
             </TabsContent>
             <TabsContent value="bags">
-              <BagTable rules={rules.data} history={history} isOwner={isOwner}
+              <BagTable rules={rules.data} history={history} canChange={canChange}
                 onAdd={() => setEditing({ kind: 'bag', rule: null })}
                 onChange={(rule) => setEditing({ kind: 'bag', rule })} />
               <div className="mt-6 space-y-6">
-                <AmountBasisSetting key={`basis-${selected.id}`} firmId={firm.id} mandi={selected} readOnly={!isOwner} />
-                <PartBagSetting key={`bag-${selected.id}`} initial={selected.partBag} readOnly={!isOwner}
+                <AmountBasisSetting key={`basis-${selected.id}`} firmId={firm.id} mandi={selected} readOnly={!canChange} />
+                <PartBagSetting key={`bag-${selected.id}`} initial={selected.partBag} readOnly={!canChange}
                   onSave={(partBag) => mandisApi.setOptions(firm.id, selected.id, { amountWeightBasis: selected.amountWeightBasis, partBag })} />
               </div>
             </TabsContent>
@@ -173,7 +173,7 @@ export function MandiChargesPage() {
           <ChargeRuleDialog firmId={firm.id} rules={rules.data} editing={editing?.kind === 'charge' ? editing.value : null} onClose={() => setEditing(null)} />
           <RuleDialogs firmId={firm.id} rules={rules.data} editing={editing} onClose={() => setEditing(null)} />
           <EndRuleDialog firmId={firm.id} rules={rules.data} stopping={stopping} onClose={() => setStopping(null)} />
-          {isOwner && <StandardUpdateDialog key={`${selected.id}-${String(reviewing)}`} firmId={firm.id} rules={rules.data} open={reviewing} onClose={() => setReviewing(false)} />}
+          {canChange && <StandardUpdateDialog key={`${selected.id}-${String(reviewing)}`} firmId={firm.id} rules={rules.data} open={reviewing} onClose={() => setReviewing(false)} />}
         </>
       )}
 
@@ -196,7 +196,7 @@ function RuleDialogs({ firmId, rules, editing, onClose }: { firmId: string; rule
 // ------------------------------------------------------------------ tables
 
 type TableProps<T> = {
-  rules: MandiRules; history: boolean; isOwner: boolean
+  rules: MandiRules; history: boolean; canChange: boolean
   onAdd: () => void; onChange: (rule: T) => void
 }
 
@@ -222,13 +222,13 @@ function RuleState({ rule, today }: { rule: { from: string; to: string | null; i
  * Only an open rule can be changed. A rule a later change has closed can still be stopped earlier
  * while its last day is open (not locked, not past).
  */
-function RowActions({ rule, isOwner, firstOpen, onChange, onStop }: {
-  rule: { to: string | null; isActive: boolean }; isOwner: boolean; firstOpen: string; onChange: () => void; onStop?: () => void
+function RowActions({ rule, canChange, firstOpen, onChange, onStop }: {
+  rule: { to: string | null; isActive: boolean }; canChange: boolean; firstOpen: string; onChange: () => void; onStop?: () => void
 }) {
   const { t } = useTranslation()
   const open = rule.isActive && rule.to === null
   const stoppable = onStop && rule.isActive && (rule.to === null || rule.to >= firstOpen)
-  if (!isOwner || !(open || stoppable)) return null
+  if (!canChange || !(open || stoppable)) return null
   return (
     <span className="flex justify-end gap-1 whitespace-nowrap">
       {open && <Button size="sm" variant="ghost" onClick={onChange}><Pencil aria-hidden="true" />{t('mandis.change')}</Button>}
@@ -240,7 +240,7 @@ function RowActions({ rule, isOwner, firstOpen, onChange, onStop }: {
 const visible = <T extends { from: string; to: string | null; isActive: boolean }>(list: T[], history: boolean, today: string) =>
   list.filter((r) => history || isCurrent(r, today))
 
-function ChargesTable({ rules, appliesTo, history, isOwner, onAdd, onChange, onStop }: TableProps<ChargeRule> & {
+function ChargesTable({ rules, appliesTo, history, canChange, onAdd, onChange, onStop }: TableProps<ChargeRule> & {
   appliesTo: AppliesTo; onStop: (rule: ChargeRule) => void
 }) {
   const { t, i18n } = useTranslation()
@@ -254,13 +254,13 @@ function ChargesTable({ rules, appliesTo, history, isOwner, onAdd, onChange, onS
   return (
     <Panel>
       <PanelHeader title={t(`mandis.tabs.${appliesTo}`)} description={t('mandis.rulesNote')}
-        actions={isOwner && <Button size="sm" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addCharge')}</Button>} />
+        actions={canChange && <Button size="sm" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addCharge')}</Button>} />
       {rows.length === 0 ? <PanelBody><p className="text-sm text-ink-secondary">{t('mandis.noCharges')}</p></PanelBody> : (
         <Table>
           <THead><Tr>
             <Th>{t('mandis.columns.name')}</Th><Th>{t('mandis.columns.crop')}</Th><Th>{t('mandis.columns.rate')}</Th><Th>{t('mandis.columns.treatment')}</Th>
             <Th>{t('mandis.columns.auto')}</Th><Th>{t('mandis.columns.category')}</Th><Th>{t('mandis.columns.effective')}</Th>
-            {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+            {canChange && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
           </Tr></THead>
           <TBody>
             {rows.map((r) => (
@@ -272,7 +272,7 @@ function ChargesTable({ rules, appliesTo, history, isOwner, onAdd, onChange, onS
                 <Td>{r.autoApply ? <Badge tone="primary">{t('mandis.autoYes')}</Badge> : <Badge tone="neutral">{t('mandis.autoNo')}</Badge>}</Td>
                 <Td>{r.treatment === 'firm_pays' ? category(r.expenseCategoryId) : '–'}</Td>
                 <Td className="whitespace-nowrap">{text.period(r.from, r.to)}<RuleState rule={r} today={rules.today} /></Td>
-                {isOwner && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={r} isOwner={isOwner} onChange={() => onChange(r)} onStop={() => onStop(r)} /></Td>}
+                {canChange && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={r} canChange={canChange} onChange={() => onChange(r)} onStop={() => onStop(r)} /></Td>}
               </Tr>
             ))}
           </TBody>
@@ -282,19 +282,19 @@ function ChargesTable({ rules, appliesTo, history, isOwner, onAdd, onChange, onS
   )
 }
 
-function WeightTable({ rules, history, isOwner, onAdd, onChange, onStop }: TableProps<WeightRule> & { onStop: (rule: WeightRule, name: string) => void }) {
+function WeightTable({ rules, history, canChange, onAdd, onChange, onStop }: TableProps<WeightRule> & { onStop: (rule: WeightRule, name: string) => void }) {
   const { t } = useTranslation()
   const text = useRuleText()
   const rows = visible(rules.weightRules, history, rules.today)
   return (
     <Panel>
       <PanelHeader title={t('mandis.tabs.weight')} description={t('mandis.weightNote')}
-        actions={isOwner && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
+        actions={canChange && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
       {rows.length === 0 ? <PanelBody><p className="text-sm text-ink-secondary">{t('mandis.noWeightRules')}</p></PanelBody> : (
         <Table>
           <THead><Tr>
             <Th>{t('mandis.columns.crop')}</Th><Th>{t('mandis.columns.basis')}</Th><Th>{t('mandis.columns.value')}</Th><Th>{t('mandis.columns.effective')}</Th>
-            {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+            {canChange && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
           </Tr></THead>
           <TBody>
             {rows.map((w) => (
@@ -303,7 +303,7 @@ function WeightTable({ rules, history, isOwner, onAdd, onChange, onStop }: Table
                 <Td>{t(`mandis.weightBasis.${w.basis}`)}</Td>
                 <Td className="tabular">{weightText(w, t)}</Td>
                 <Td className="whitespace-nowrap">{text.period(w.from, w.to)}<RuleState rule={w} today={rules.today} /></Td>
-                {isOwner && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={w} isOwner={isOwner} onChange={() => onChange(w)}
+                {canChange && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={w} canChange={canChange} onChange={() => onChange(w)}
                   onStop={() => onStop(w, `${t('mandis.tabs.weight')} (${text.crop(w.crop)})`)} /></Td>}
               </Tr>
             ))}
@@ -314,14 +314,14 @@ function WeightTable({ rules, history, isOwner, onAdd, onChange, onStop }: Table
   )
 }
 
-function RoundingTable({ rules, history, isOwner, onAdd, onChange, onStop }: TableProps<RoundingRule> & { onStop: (rule: RoundingRule) => void }) {
+function RoundingTable({ rules, history, canChange, onAdd, onChange, onStop }: TableProps<RoundingRule> & { onStop: (rule: RoundingRule) => void }) {
   const { t } = useTranslation()
   const text = useRuleText()
   const rows = visible(rules.roundingRules, history, rules.today)
   return (
     <Panel>
       <PanelHeader title={t('mandis.tabs.rounding')} description={t('mandis.roundingNote')}
-        actions={isOwner && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
+        actions={canChange && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addRule')}</Button>} />
       {rows.length === 0 ? (
         <PanelBody className="space-y-3 text-sm">
           <p>{t('mandis.roundingNone')}</p>
@@ -331,7 +331,7 @@ function RoundingTable({ rules, history, isOwner, onAdd, onChange, onStop }: Tab
         <Table>
           <THead><Tr>
             <Th>{t('mandis.columns.target')}</Th><Th>{t('mandis.columns.precision')}</Th><Th>{t('mandis.columns.mode')}</Th><Th>{t('mandis.columns.effective')}</Th>
-            {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+            {canChange && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
           </Tr></THead>
           <TBody>
             {rows.map((r) => (
@@ -340,7 +340,7 @@ function RoundingTable({ rules, history, isOwner, onAdd, onChange, onStop }: Tab
                 <Td className="tabular">{r.precision}</Td>
                 <Td>{t(`mandis.modes.${r.mode}`)}</Td>
                 <Td className="whitespace-nowrap">{text.period(r.from, r.to)}<RuleState rule={r} today={rules.today} /></Td>
-                {isOwner && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={r} isOwner={isOwner} onChange={() => onChange(r)} onStop={() => onStop(r)} /></Td>}
+                {canChange && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={r} canChange={canChange} onChange={() => onChange(r)} onStop={() => onStop(r)} /></Td>}
               </Tr>
             ))}
           </TBody>
@@ -351,19 +351,19 @@ function RoundingTable({ rules, history, isOwner, onAdd, onChange, onStop }: Tab
   )
 }
 
-function BagTable({ rules, history, isOwner, onAdd, onChange }: TableProps<BagWeightRule>) {
+function BagTable({ rules, history, canChange, onAdd, onChange }: TableProps<BagWeightRule>) {
   const { t } = useTranslation()
   const text = useRuleText()
   const rows = visible(rules.bagWeights, history, rules.today)
   return (
     <Panel>
       <PanelHeader title={t('mandis.tabs.bags')} description={t('mandis.bagsNote')}
-        actions={isOwner && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addBagWeight')}</Button>} />
+        actions={canChange && <Button size="sm" variant="secondary" onClick={onAdd}><Plus aria-hidden="true" />{t('mandis.addBagWeight')}</Button>} />
       {rows.length === 0 ? <PanelBody><p className="text-sm text-ink-secondary">{t('mandis.noBagWeights')}</p></PanelBody> : (
         <Table>
           <THead><Tr>
             <Th>{t('mandis.columns.crop')}</Th><Th numeric>{t('mandis.columns.bagWeight')}</Th><Th>{t('mandis.columns.effective')}</Th>
-            {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+            {canChange && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
           </Tr></THead>
           <TBody>
             {rows.map((b) => (
@@ -371,7 +371,7 @@ function BagTable({ rules, history, isOwner, onAdd, onChange }: TableProps<BagWe
                 <Td primary>{text.crop(b.crop)}</Td>
                 <Td numeric>{b.kg} {t('common.kg')}</Td>
                 <Td className="whitespace-nowrap">{text.period(b.from, b.to)}<RuleState rule={b} today={rules.today} /></Td>
-                {isOwner && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={b} isOwner={isOwner} onChange={() => onChange(b)} /></Td>}
+                {canChange && <Td actions><RowActions firstOpen={firstOpenDate(rules.today, rules.lockDate)} rule={b} canChange={canChange} onChange={() => onChange(b)} /></Td>}
               </Tr>
             ))}
           </TBody>

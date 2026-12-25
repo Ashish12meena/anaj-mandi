@@ -7,7 +7,7 @@ import java.util.UUID;
 
 import com.mandi.domain.entity.money.FarmerAdjustmentRequest;
 
-/** Additional farmer deductions (sql/v1/11_money.sql, farmer_adjustment_requests). */
+/** Additional farmer deductions (db/migration/V1_11__money.sql, farmer_adjustment_requests). */
 public interface DeductionRepositoryPort {
 
     /** Saves and flushes, so a database rule fails here. */

@@ -6,13 +6,18 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import com.mandi.api.v1.stock.dto.request.CancelStockRecordRequest;
+import com.mandi.api.v1.stock.dto.request.RecordBagCorrectionRequest;
 import com.mandi.api.v1.stock.dto.request.RecordStockAdjustmentRequest;
 import com.mandi.api.v1.stock.dto.request.RecordStockTransferRequest;
+import com.mandi.api.v1.stock.dto.response.BagCorrectionResponse;
 import com.mandi.api.v1.stock.dto.response.StockAdjustmentResponse;
 import com.mandi.api.v1.stock.dto.response.StockMovementListResponse;
 import com.mandi.api.v1.stock.dto.response.StockResponse;
 import com.mandi.api.v1.stock.dto.response.StockTransferResponse;
+import com.mandi.application.port.in.dto.BagCorrectionResult;
+import com.mandi.application.port.in.dto.CancelBagCorrectionCommand;
 import com.mandi.application.port.in.dto.CancelStockAdjustmentCommand;
+import com.mandi.application.port.in.dto.RecordBagCorrectionCommand;
 import com.mandi.application.port.in.dto.CancelStockTransferCommand;
 import com.mandi.application.port.in.dto.RecordStockAdjustmentCommand;
 import com.mandi.application.port.in.dto.RecordStockTransferCommand;
@@ -43,19 +48,18 @@ public class StockApiMapper {
     }
 
     public StockResponse toResponse(StockResult r) {
-        return new StockResponse(r.role(),
-                r.holdings().stream().map(h -> new StockResponse.Holding(godown(h.godown()), crop(h.crop()),
+        return new StockResponse(r.holdings().stream().map(h -> new StockResponse.Holding(godown(h.godown()), crop(h.crop()),
                         text(h.quantityKg()), h.bagCount(), text(h.avgCostPerKg()), text(h.value()))).toList(),
-                r.awaiting().stream().map(a -> new StockResponse.Awaiting(a.purchaseId(), a.purchaseNo(), a.purchaseDate(),
+                r.awaiting().stream().map(a -> new StockResponse.Awaiting(a.purchaseId(), a.purchaseNo(), a.lotRef(), a.purchaseDate(),
                         a.farmerId(), a.farmerName(), godown(a.godown()), crop(a.crop()), text(a.netWeightKg()),
                         text(a.receivedKg()), text(a.pendingKg()))).toList());
     }
 
     public StockMovementListResponse toResponse(StockMovementListResult r) {
-        return new StockMovementListResponse(r.role(), r.items().stream().map(m -> new StockMovementListResponse.Movement(
+        return new StockMovementListResponse(r.items().stream().map(m -> new StockMovementListResponse.Movement(
                 m.date(), m.type(), godown(m.godown()), crop(m.crop()), text(m.quantityKg()), m.bagCount(),
                 text(m.costPerKg()), text(m.value()), text(m.balanceKg()), m.sourceKind(), m.sourceId(), m.ref(),
-                godown(m.otherGodown()), m.reason(), m.sourceStatus(), m.reversal())).toList(),
+                godown(m.otherGodown()), m.reason(), m.bagReason(), m.sourceStatus(), m.reversal())).toList(),
                 r.total(), r.page(), r.size());
     }
 
@@ -69,6 +73,20 @@ public class StockApiMapper {
         return new StockAdjustmentResponse(a.id(), a.adjustmentDate(), godown(a.godown()), crop(a.crop()),
                 text(a.quantityKg()), text(a.costPerKg()), text(a.value()), a.reason(), a.notes(), a.status(),
                 a.createdAt(), a.cancelledAt(), a.cancelReason());
+    }
+
+    public RecordBagCorrectionCommand toCommand(RecordBagCorrectionRequest r, long actorUserId, Long firmId) {
+        return new RecordBagCorrectionCommand(firmId, actorUserId, r.godownId(), r.cropId(), r.countedBags(),
+                r.expectedBags(), r.reason(), r.notes());
+    }
+
+    public CancelBagCorrectionCommand toBagCorrectionCancel(CancelStockRecordRequest r, long actorUserId, Long firmId, UUID id) {
+        return new CancelBagCorrectionCommand(firmId, actorUserId, id, r.reason());
+    }
+
+    public BagCorrectionResponse toResponse(BagCorrectionResult b) {
+        return new BagCorrectionResponse(b.id(), b.correctionDate(), godown(b.godown()), crop(b.crop()), b.oldCount(),
+                b.newCount(), b.reason(), b.notes(), b.status(), b.createdAt(), b.cancelledAt(), b.cancelReason());
     }
 
     private static StockResponse.Godown godown(StockResult.Godown g) {

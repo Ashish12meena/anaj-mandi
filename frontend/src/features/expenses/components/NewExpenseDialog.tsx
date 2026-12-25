@@ -51,7 +51,7 @@ export function NewExpenseDialog({ open, onOpenChange, categories, accounts }: {
   const close = () => onOpenChange(false)
 
   const account = accounts.find((a) => a.id === v.accountId)
-  const after = account && v.paidNow && isAmount(v.amount) ? account.balance.minus(new Decimal(v.amount.trim())) : account?.balance
+  const after = account?.balance && v.paidNow && isAmount(v.amount) ? account.balance.minus(new Decimal(v.amount.trim())) : account?.balance
   const today = businessToday()
   const errors = {
     date: !v.date ? t('money.required') : v.date > today ? t('money.dateFuture') : undefined,
@@ -126,7 +126,7 @@ export function NewExpenseDialog({ open, onOpenChange, categories, accounts }: {
         {v.paidNow ? (
           <>
             <Field label={t('money.fields.account')} required error={tried ? errors.account : undefined}
-              helper={account ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined}>
+              helper={account?.balance ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined}>
               <Select value={v.accountId} onChange={(e) => {
                 const id = e.target.value
                 setV((s) => ({ ...s, accountId: id, mode: modeFor(accounts.find((a) => a.id === id)?.type) }))

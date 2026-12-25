@@ -2,11 +2,12 @@ import { useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
-import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { ApiError, apiGet, apiSend, onAccessRefused } from '@/services/api/client'
 import { normaliseMobile } from '@/utils/mobile'
 import type { Language } from '@/i18n'
 import * as demo from '@/mocks/authStore'
 import { currentUser, defaultMandiId, firms as demoFirms, mandis as demoMandis } from '@/mocks/data'
+import { PERMISSIONS } from './permissions'
 import { clearCalculatorSettings } from '@/features/purchase-calculator/settingsBundle'
 
 /**
@@ -34,6 +35,8 @@ export type Session = {
   address: string
   firms: SessionFirm[]
   activeFirmId: string | null
+  /** The person's permission keys in the active firm; an owner has every one. Screens ask useFirm().can. */
+  permissions: string[]
   /** Signed in but no firm yet: the next step is "Create firm". */
   isNew: boolean
 }
@@ -62,6 +65,7 @@ type MeWire = {
   preferredLanguage: string | null
   firms: { id: string; name: string; city: string | null; role: string }[]
   activeFirmId: string | null
+  permissions: string[]
 }
 type OtpSentWire = { maskedMobile: string; resendAfterSeconds: number; expiresInSeconds: number }
 type MandiWire = { id: string; nameEn: string; nameHi: string | null; appDefault: boolean }
@@ -80,6 +84,7 @@ function toSession(me: MeWire): Session {
     address: me.address ?? '',
     firms,
     activeFirmId: me.activeFirmId,
+    permissions: me.permissions,
     isNew: firms.length === 0,
   }
 }
@@ -107,6 +112,21 @@ export function useServerUnreachable(): boolean {
   const me = useQuery({ queryKey: ME, queryFn: fetchMe, staleTime: Infinity, retry: false, enabled: USE_BACKEND })
   return USE_BACKEND && me.isError
 }
+
+/** How old the kept answer to "who is signed in" may be when the person opens another page. */
+const ME_FRESH_MS = 60_000
+
+/**
+ * Asks the server again for the person's firms, role and ticks, so a change the owner made reaches the
+ * menu and buttons without signing in again. Called when a page opens: nothing typed can be lost then.
+ */
+export function refreshAccess() {
+  const kept = queryClient.getQueryState(ME)
+  if (USE_BACKEND && kept?.data && Date.now() - kept.dataUpdatedAt > ME_FRESH_MS) void queryClient.invalidateQueries({ queryKey: ME })
+}
+
+// The server refused something the screen offered: the ticks on this device are out of date.
+if (USE_BACKEND) onAccessRefused(() => void queryClient.invalidateQueries({ queryKey: ME }))
 
 const signedIn = (me: MeWire) => queryClient.setQueryData(ME, toSession(me))
 const otpSent = (wire: OtpSentWire): OtpSent => ({ resendAfterSeconds: wire.resendAfterSeconds, expiresInSeconds: wire.expiresInSeconds })
@@ -195,6 +215,7 @@ function useDemoSession(): Session | null {
     alternateMobile: '', city: 'Khanna', state: 'Punjab', address: '',
     firms: demoFirms.map((f) => ({ id: f.id, name: f.name, city: f.city, role: currentUser.role })),
     activeFirmId: null, isNew: s.isNew,
+    permissions: currentUser.role === 'owner' ? [...PERMISSIONS] : [],
   }
 }
 

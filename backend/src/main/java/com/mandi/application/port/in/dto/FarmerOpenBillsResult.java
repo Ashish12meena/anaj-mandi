@@ -12,9 +12,10 @@ public record FarmerOpenBillsResult(List<Bill> bills) {
 
     /**
      * @param ref    the purchase's bill number; null for an opening balance
+     * @param lotRef the purchase's Boli Parchi No.; null when none
      * @param amount the purchase's net payable, or the opening balance
      */
-    public record Bill(UUID id, PaymentTargetType kind, String ref, LocalDate date, BigDecimal amount, BigDecimal paid,
+    public record Bill(UUID id, PaymentTargetType kind, String ref, String lotRef, LocalDate date, BigDecimal amount, BigDecimal paid,
                        BigDecimal outstanding, FarmerPaymentResult.Farmer farmer) {
     }
 }

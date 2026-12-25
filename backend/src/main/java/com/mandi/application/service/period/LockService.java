@@ -39,13 +39,12 @@ import com.mandi.domain.entity.period.FinancialYearClosure;
 import com.mandi.domain.entity.period.LockEvent;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.LockEventType;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
- * Lock date and financial year closing (PRD 20.4, Data Model 9). Any member sees the lock screen;
- * only an owner locks, unlocks or closes a year.
+ * Lock date and financial year closing (PRD 20.4, Data Model 9). Any member reads; each change needs its permission.
  *
  * <ul>
  *   <li>The lock date is never later than today (India). Setting the current date again changes nothing.</li>
@@ -84,15 +83,15 @@ class LockService implements GetLockStatusUseCase, SetLockDateUseCase, CloseYear
     @Override
     @Transactional(readOnly = true)
     public LockStatusResult get(LockStatusQuery query) {
-        MembershipRole role = access.roleOf(query.firmId(), query.actorUserId());
-        return status(role, firm(query.firmId()));
+        access.roleOf(query.firmId(), query.actorUserId());
+        return status(firm(query.firmId()));
     }
 
     @Override
     @Transactional
     public LockStatusResult set(SetLockDateCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        access.require(firmId, command.actorUserId(), Permission.SETTINGS_LOCK);
         Firm firm = firms.lockFirm(firmId).orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
         LocalDate today = today();
         LocalDate old = firm.getLockDate();
@@ -101,7 +100,7 @@ class LockService implements GetLockStatusUseCase, SetLockDateUseCase, CloseYear
             throw ApiException.of(MandiErrorCode.LOCK_DATE_IN_FUTURE);
         }
         if (Objects.equals(old, next)) {
-            return status(MembershipRole.OWNER, firm);
+            return status(firm);
         }
         boolean unlock = next == null || (old != null && next.isBefore(old));
         String reason = tidy(command.reason());
@@ -116,14 +115,14 @@ class LockService implements GetLockStatusUseCase, SetLockDateUseCase, CloseYear
         periods.saveLockEvent(event(firmId, command.actorUserId(), type, old, next, null, reason));
         audit.record(firmId, command.actorUserId(), ENTITY_FIRM, firmId, unlock ? AuditAction.UNLOCK : AuditAction.LOCK,
                 lockDate(old), lockDate(next), reason);
-        return status(MembershipRole.OWNER, firm);
+        return status(firm);
     }
 
     @Override
     @Transactional
     public LockStatusResult close(CloseYearCommand command) {
         Long firmId = command.firmId();
-        access.requireOwner(firmId, command.actorUserId());
+        access.require(firmId, command.actorUserId(), Permission.SETTINGS_LOCK);
         Firm firm = firms.lockFirm(firmId).orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
         LocalDate today = today();
         Span year = years(firm.getGoLiveDate(), today).stream()
@@ -156,12 +155,12 @@ class LockService implements GetLockStatusUseCase, SetLockDateUseCase, CloseYear
         after.put("financialYear", year.financialYear());
         audit.record(firmId, command.actorUserId(), ENTITY_CLOSURE, closure.getId(), AuditAction.YEAR_CLOSE,
                 lockDate(old), after, null);
-        return status(MembershipRole.OWNER, firm);
+        return status(firm);
     }
 
     // ---- reading ---------------------------------------------------------------
 
-    private LockStatusResult status(MembershipRole role, Firm firm) {
+    private LockStatusResult status(Firm firm) {
         long firmId = firm.getId();
         LocalDate today = today();
         List<FinancialYearClosure> closures = periods.findClosures(firmId);
@@ -185,7 +184,7 @@ class LockService implements GetLockStatusUseCase, SetLockDateUseCase, CloseYear
                 .map(e -> new LockStatusResult.Change(e.getEventType(), e.getOldLockDate(), e.getNewLockDate(),
                         e.getFinancialYear(), e.getReason(), names.get(e.getUserId()), e.getAt()))
                 .toList();
-        return new LockStatusResult(role, today, firm.getGoLiveDate(), firm.getLockDate(), years, history);
+        return new LockStatusResult(today, firm.getGoLiveDate(), firm.getLockDate(), years, history);
     }
 
     /** One financial year: 1 April to 31 March. */

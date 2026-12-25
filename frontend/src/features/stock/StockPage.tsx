@@ -1,40 +1,46 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeftRight, History, Package, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeftRight, History, Package, Shapes, SlidersHorizontal } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
+import { ParchiNote } from '@/components/data-display/ParchiNote'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { pickName } from '@/i18n'
 import { errorText } from '@/services/api/errorText'
 import { formatDate, formatKg, formatQtl, formatRupees } from '@/utils/format'
 import { useCrops } from '@/features/settings/crops'
+import { ExportMenu } from '@/features/export/ExportMenu'
+import { stockGrid } from '@/features/export/registers'
 import { useGodowns } from './godowns'
 import { useStock, type CropRef } from './stock'
 import { TransferDialog } from './components/TransferDialog'
 import { AdjustmentDialog } from './components/AdjustmentDialog'
+import { BagCountDialog } from './components/BagCountDialog'
 
 const ZERO = new Decimal(0)
 
 /**
  * Stock - guideline 8.10, PRD 11. Quantities come only from movements; nobody types a stock
- * figure. Purchased-but-not-received grain is listed apart and cannot be sold (PRD 11.2). Any
- * member moves stock between godowns; only an owner adjusts it.
+ * figure. Purchased-but-not-received grain is listed apart and cannot be sold (PRD 11.2). Moving
+ * stock between godowns and adjusting it each need their own permission.
  */
 export function StockPage() {
   const { t, i18n } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm, can } = useFirm()
   const [params, setParams] = useSearchParams()
   const godownF = params.get('godown') ?? ''
   const cropF = params.get('crop') ?? ''
   const [transferring, setTransferring] = useState(false)
   const [adjusting, setAdjusting] = useState(false)
+  const [counting, setCounting] = useState(false)
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value); else next.delete(key)
@@ -48,6 +54,7 @@ export function StockPage() {
   const waiting = query.data?.awaiting ?? []
   // Every holding, for the dialogs' "available" figures, whatever the page is filtered to.
   const all = useStock(firm.id).data?.holdings ?? []
+  const countable = all.filter((h) => godowns.some((g) => g.id === h.godown.id && g.isActive))
   const totalValue = rows.reduce((s, r) => s.plus(r.value), ZERO)
 
   // Totals per crop - quantities of different crops are never added together (guideline 2: units)
@@ -59,6 +66,7 @@ export function StockPage() {
   const kg = t('common.kg')
   const qtl = t('common.qtl')
   const anyFilter = Boolean(godownF || cropF)
+  const crop = crops.find((c) => c.id === cropF)
 
   return (
     <div className="space-y-6">
@@ -67,11 +75,20 @@ export function StockPage() {
         description={t('stock.description')}
         actions={
           <>
-            <Link to="/stock-movements" className={buttonVariants({ variant: 'ghost' })}><History aria-hidden="true" />{t('stock.movements')}</Link>
-            {role === 'owner' && (
+            <ActionLink to="/stock-movements" className={buttonVariants({ variant: 'ghost' })}><History aria-hidden="true" />{t('stock.movements')}</ActionLink>
+            <ExportMenu report="STOCK_ON_HAND" title={t('stock.title')} disabled={rows.length === 0 || query.isPlaceholderData}
+              filters={[
+                [t('stock.filters.godown'), godowns.find((g) => g.id === godownF)?.name],
+                [t('stock.filters.crop'), crop && pickName(crop, i18n.language)],
+              ]}
+              load={() => stockGrid(t, i18n.language, rows)} />
+            {can('stock.adjust') && (
               <Button variant="secondary" onClick={() => setAdjusting(true)}><SlidersHorizontal aria-hidden="true" />{t('stock.adjust')}</Button>
             )}
-            <Button onClick={() => setTransferring(true)}><ArrowLeftRight aria-hidden="true" />{t('stock.transfer')}</Button>
+            {can('stock.adjust') && countable.length > 0 && (
+              <Button variant="secondary" onClick={() => setCounting(true)}><Shapes aria-hidden="true" />{t('stock.correctBags')}</Button>
+            )}
+            {can('stock.transfer') && <Button onClick={() => setTransferring(true)}><ArrowLeftRight aria-hidden="true" />{t('stock.transfer')}</Button>}
           </>
         }
       />
@@ -138,7 +155,7 @@ export function StockPage() {
                   <Td numeric>{formatRupees(r.avgCostPerKg)}</Td>
                   <Td numeric className="font-medium">{formatRupees(r.value)}</Td>
                   <Td actions className="whitespace-nowrap text-right">
-                    <Link to={`/stock-movements?godown=${r.godown.id}&crop=${r.crop.id}`} className="text-sm font-medium text-primary hover:underline">{t('stock.movements')}</Link>
+                    <ActionLink to={`/stock-movements?godown=${r.godown.id}&crop=${r.crop.id}`} className="text-sm font-medium text-primary hover:underline">{t('stock.movements')}</ActionLink>
                   </Td>
                 </Tr>
               ))}
@@ -172,7 +189,7 @@ export function StockPage() {
               {waiting.map((p) => (
                 <Tr key={p.purchaseId}>
                   <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
-                  <Td primary className="whitespace-nowrap"><Link to={`/purchases/${p.purchaseId}`} className="font-medium text-primary hover:underline">{p.billNo}</Link></Td>
+                  <Td primary className="whitespace-nowrap"><RecordLink to={`/purchases/${p.purchaseId}`} className="font-medium text-primary hover:underline">{p.billNo}</RecordLink><ParchiNote number={p.parchi} /></Td>
                   <Td primary>{p.farmer?.name ?? '–'}</Td>
                   <Td>{p.godown?.name ?? '–'}</Td>
                   <Td>{pickName(p.crop, i18n.language)}</Td>
@@ -191,6 +208,7 @@ export function StockPage() {
         godowns={godowns.filter((g) => g.isActive)} />
       <AdjustmentDialog key={adjusting ? 'open-a' : 'closed-a'} open={adjusting} onOpenChange={setAdjusting} holdings={all}
         godowns={godowns.filter((g) => g.isActive)} crops={crops.filter((c) => c.isActive)} />
+      {counting && <BagCountDialog holdings={countable} onClose={() => setCounting(false)} first={rows[0]} />}
     </div>
   )
 }

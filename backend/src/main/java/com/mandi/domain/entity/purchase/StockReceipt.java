@@ -21,7 +21,7 @@ import com.mandi.domain.enums.RecordStatus;
 /**
  * Grain received into a godown against a confirmed purchase (PRD 11.2).
  *
- * <p>Table {@code stock_receipts} - sql/v1/07_purchase.sql. The database enforces that file's
+ * <p>Table {@code stock_receipts} - db/migration/V1_07__purchase.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

@@ -19,7 +19,7 @@ import com.mandi.domain.enums.LockEventType;
 /**
  * History of every lock, unlock and year close. Append-only (PRD 20.4).
  *
- * <p>Table {@code lock_events} - sql/v1/12_period.sql. The database enforces that file's
+ * <p>Table {@code lock_events} - db/migration/V1_12__period.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

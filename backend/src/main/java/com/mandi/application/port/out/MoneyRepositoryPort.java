@@ -13,7 +13,7 @@ import com.mandi.domain.entity.money.Payment;
 import com.mandi.domain.entity.money.PaymentAllocation;
 import com.mandi.domain.enums.PaymentKind;
 
-/** Payments and expenses (sql/v1/11_money.sql). Grows with the money module. */
+/** Payments and expenses (db/migration/V1_11__money.sql). Grows with the money module. */
 public interface MoneyRepositoryPort {
 
     /** Saves and flushes, so a database rule fails here. */

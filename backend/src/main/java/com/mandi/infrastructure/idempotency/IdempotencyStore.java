@@ -6,7 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * The {@code idempotency_keys} rows (sql/v1/14_idempotency.sql), written outside the request's own
+ * The {@code idempotency_keys} rows (db/migration/V1_14__idempotency.sql), written outside the request's own
  * transaction: a claim commits before the work starts, so a second tap sees it at once.
  *
  * <p>The unique key {@code (user_id, idempotency_key)} is what makes two simultaneous taps safe:

@@ -54,7 +54,7 @@ class ClientBills {
 
     /**
      * This client's open bills, each row locked until the transaction ends, so what is due cannot
-     * change before the receipt is applied (sql/v1/11_money.sql: the target, then the payment).
+     * change before the receipt is applied (db/migration/V1_11__money.sql: the target, then the payment).
      */
     List<Bill> lockOpen(long firmId, long clientId) {
         List<OpeningBalanceEntry> dues = openings.lockClientDues(firmId, clientId);

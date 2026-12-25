@@ -10,7 +10,7 @@
 import Decimal from 'decimal.js'
 import { previewSale, type SalePreview } from '@/features/sales/calculation/saleCalculation'
 import {
-  clients, firms, openingPartyBalances, openingStock, saleSettings, stockAdjustments, stockTransfers, TODAY,
+  clients, firms, openingPartyBalances, openingStock, saleSettings, stockAdjustments, stockBagCorrections, stockTransfers, TODAY,
   type DocumentStatus, type PaymentStatus,
 } from './data'
 import { purchases } from './transactions'
@@ -63,7 +63,7 @@ export type Sale = SaleInputRow & {
 }
 
 // ------------------------------------------------------------------ stock ledger
-export type MovementType = 'opening' | 'purchase_receipt' | 'sale_dispatch' | 'transfer_out' | 'transfer_in' | 'adjustment' | 'reversal'
+export type MovementType = 'opening' | 'purchase_receipt' | 'sale_dispatch' | 'transfer_out' | 'transfer_in' | 'adjustment' | 'reversal' | 'bag_correction'
 
 export type StockMovement = {
   id: string
@@ -73,6 +73,8 @@ export type StockMovement = {
   cropId: string
   /** Signed: + into the godown, - out of it. */
   kg: Decimal
+  /** Signed full bags. */
+  bags: number
   costPerKg: Decimal
   /** Signed value at cost. */
   value: Decimal
@@ -82,13 +84,14 @@ export type StockMovement = {
   balanceKg: Decimal
 }
 
-export type StockBalance = { godownId: string; cropId: string; kg: Decimal; value: Decimal; avgCostPerKg: Decimal }
+export type StockBalance = { godownId: string; cropId: string; kg: Decimal; bags: number; value: Decimal; avgCostPerKg: Decimal }
 
 type Event =
   | { date: string; order: number; kind: 'opening'; row: (typeof openingStock)[number] }
   | { date: string; order: number; kind: 'receipt'; purchase: (typeof purchases)[number] }
   | { date: string; order: number; kind: 'transfer'; row: (typeof stockTransfers)[number] }
   | { date: string; order: number; kind: 'adjustment'; row: (typeof stockAdjustments)[number] }
+  | { date: string; order: number; kind: 'bags'; row: (typeof stockBagCorrections)[number] }
   | { date: string; order: number; kind: 'sale'; row: SaleInputRow }
 
 const goLive = firms[0].goLiveDate
@@ -97,24 +100,27 @@ const events: Event[] = [
   ...purchases.filter((p) => p.status === 'confirmed' && p.stockStatus === 'received').map((purchase) => ({ date: purchase.date, order: 1, kind: 'receipt' as const, purchase })),
   ...stockTransfers.map((row) => ({ date: row.date, order: 2, kind: 'transfer' as const, row })),
   ...stockAdjustments.map((row) => ({ date: row.date, order: 3, kind: 'adjustment' as const, row })),
+  ...stockBagCorrections.map((row) => ({ date: row.date, order: 3, kind: 'bags' as const, row })),
   ...saleInputs.filter((s) => s.status !== 'draft').map((row) => ({ date: row.date, order: 4, kind: 'sale' as const, row })),
 ].sort((a, b) => (a.date === b.date ? a.order - b.order : a.date.localeCompare(b.date)))
 
-const balances = new Map<string, { kg: Decimal; value: Decimal }>()
+const balances = new Map<string, { kg: Decimal; value: Decimal; bags: number }>()
 const key = (g: string, c: string) => `${g}|${c}`
-const bal = (g: string, c: string) => balances.get(key(g, c)) ?? { kg: ZERO, value: ZERO }
+const bal = (g: string, c: string) => balances.get(key(g, c)) ?? { kg: ZERO, value: ZERO, bags: 0 }
 const avgOf = (b: { kg: Decimal; value: Decimal }) => (b.kg.gt(0) ? b.value.div(b.kg) : ZERO)
 
 export const stockMovements: StockMovement[] = []
 const saleResults = new Map<string, SalePreview>()
 let seq = 0
+/** Full 50 kg bags, for the sample rows that give no bag count. */
+const bagsOf = (kg: Decimal) => kg.div(50).trunc().toNumber()
 
-function move(date: string, type: MovementType, godownId: string, cropId: string, kg: Decimal, value: Decimal, ref: string, link?: string) {
+function move(date: string, type: MovementType, godownId: string, cropId: string, kg: Decimal, value: Decimal, ref: string, link?: string, bags = bagsOf(kg)) {
   const b = bal(godownId, cropId)
-  const next = { kg: b.kg.plus(kg), value: b.value.plus(value) }
-  if (next.kg.isZero()) next.value = ZERO
+  const next = { kg: b.kg.plus(kg), value: b.value.plus(value), bags: Math.max(0, b.bags + bags) }
+  if (next.kg.isZero()) { next.value = ZERO; next.bags = 0 }
   balances.set(key(godownId, cropId), next)
-  stockMovements.push({ id: `m${++seq}`, date, type, godownId, cropId, kg, value, costPerKg: kg.isZero() ? ZERO : value.div(kg).abs(), ref, link, balanceKg: next.kg })
+  stockMovements.push({ id: `m${++seq}`, date, type, godownId, cropId, kg, bags, value, costPerKg: kg.isZero() ? ZERO : value.div(kg).abs(), ref, link, balanceKg: next.kg })
 }
 
 for (const e of events) {
@@ -123,7 +129,7 @@ for (const e of events) {
     move(e.date, 'opening', e.row.godownId, e.row.cropId, kg, round2(kg.times(e.row.costPerKg)), 'Opening balance')
   } else if (e.kind === 'receipt') {
     const p = e.purchase   // PRD 11.3: cost = gross purchase amount / net weight -> value = gross amount
-    move(e.date, 'purchase_receipt', p.godownId, p.cropId, p.netWeightKg, p.grossAmount, p.billNo!, `/purchases/${p.id}`)
+    move(e.date, 'purchase_receipt', p.godownId, p.cropId, p.netWeightKg, p.grossAmount, p.billNo!, `/purchases/${p.id}`, Number(p.bagCount))
   } else if (e.kind === 'transfer') {
     const kg = new Decimal(e.row.kg)
     const cost = round2(kg.times(avgOf(bal(e.row.fromGodownId, e.row.cropId))))
@@ -132,6 +138,8 @@ for (const e of events) {
   } else if (e.kind === 'adjustment') {
     const kg = new Decimal(e.row.kg)
     move(e.date, 'adjustment', e.row.godownId, e.row.cropId, kg, round2(kg.times(avgOf(bal(e.row.godownId, e.row.cropId)))), e.row.id.toUpperCase())
+  } else if (e.kind === 'bags') {
+    move(e.date, 'bag_correction', e.row.godownId, e.row.cropId, ZERO, ZERO, e.row.reason, undefined, e.row.bags)
   } else {
     const s = e.row
     const b = bal(s.godownId, s.cropId)
@@ -145,7 +153,7 @@ for (const e of events) {
 }
 
 export const stockBalances: StockBalance[] = [...balances.entries()]
-  .map(([k, v]) => { const [godownId, cropId] = k.split('|'); return { godownId, cropId, kg: v.kg, value: v.value, avgCostPerKg: avgOf(v) } })
+  .map(([k, v]) => { const [godownId, cropId] = k.split('|'); return { godownId, cropId, kg: v.kg, bags: v.bags, value: v.value, avgCostPerKg: avgOf(v) } })
   .filter((b) => !b.kg.isZero())
 
 export function stockOf(godownId: string, cropId: string) {

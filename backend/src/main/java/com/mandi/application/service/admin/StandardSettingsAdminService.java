@@ -52,7 +52,7 @@ import com.mandi.domain.enums.PartBagMode;
 import com.mandi.domain.enums.WeightDeductionBasis;
 
 /**
- * A supported mandi's standard settings and "Publish to firms" (PRD 5.1; sql/v1/03_masters.sql).
+ * A supported mandi's standard settings and "Publish to firms" (PRD 5.1; db/migration/V1_03__masters.sql).
  *
  * <p>Standard rules are templates with no dates: a change edits the row in place (it keeps its id,
  * so a firm's copy still matches it) and a removal deactivates it. Every change marks the row with

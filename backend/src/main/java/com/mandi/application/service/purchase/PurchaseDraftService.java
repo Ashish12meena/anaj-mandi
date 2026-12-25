@@ -43,15 +43,15 @@ import com.mandi.domain.entity.settings.FirmMandi;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.BagWeightSource;
 import com.mandi.domain.enums.ChargeTreatment;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.PartyType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.RateUnit;
 import com.mandi.domain.enums.WeightInputMode;
 
 /**
  * Purchase drafts (PRD 9.2, 20.2): save, change and delete. A draft has no number and changes
- * no balance or stock. Anyone in the firm saves one; only its creator or an owner changes or
- * deletes it (DRAFT_NOT_YOURS). Every save works the preview out again with the rules in force on
+ * no balance or stock. Saving one needs PURCHASE_DRAFT; someone else's draft is changed or
+ * deleted only with PURCHASE_EDIT_OTHERS_DRAFTS (DRAFT_NOT_YOURS). Every save works the preview out again with the rules in force on
  * its date and keeps it, so the register shows the draft's figures.
  *
  * <p>A draft may be incomplete, but what it has must be well formed (VALIDATION_FAILED), point at
@@ -97,14 +97,14 @@ class PurchaseDraftService implements CreatePurchaseDraftUseCase, UpdatePurchase
     public PurchaseResult create(SavePurchaseCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
+        FirmAccess.Member member = access.require(firmId, actor, Permission.PURCHASE_DRAFT);
         Purchase p = new Purchase();
         p.setFirmId(firmId);
         p.setCreatedBy(actor);
-        fill(p, c);
+        fill(p, c, member);
         p = purchases.save(p);
         audit.record(firmId, actor, ENTITY, p.getId(), AuditAction.CREATE, null, summary(p), null);
-        return views.detail(p, role, actor);
+        return views.detail(p, member, actor);
     }
 
     @Override
@@ -112,13 +112,14 @@ class PurchaseDraftService implements CreatePurchaseDraftUseCase, UpdatePurchase
     public PurchaseResult update(SavePurchaseCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
-        Purchase p = editableDraft(firmId, c.purchaseId(), role, actor);
+        FirmAccess.Member member = access.requireAny(firmId, actor,
+                Permission.PURCHASE_DRAFT, Permission.PURCHASE_EDIT_OTHERS_DRAFTS);
+        Purchase p = editableDraft(firmId, c.purchaseId(), member, actor);
         Map<String, Object> before = summary(p);
-        fill(p, c);
+        fill(p, c, member);
         p = purchases.save(p);
         audit.record(firmId, actor, ENTITY, p.getId(), AuditAction.UPDATE, before, summary(p), null);
-        return views.detail(p, role, actor);
+        return views.detail(p, member, actor);
     }
 
     @Override
@@ -126,8 +127,9 @@ class PurchaseDraftService implements CreatePurchaseDraftUseCase, UpdatePurchase
     public void delete(PurchaseRefCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
-        Purchase p = editableDraft(firmId, c.purchaseId(), role, actor);
+        FirmAccess.Member member = access.requireAny(firmId, actor,
+                Permission.PURCHASE_DRAFT, Permission.PURCHASE_EDIT_OTHERS_DRAFTS);
+        Purchase p = editableDraft(firmId, c.purchaseId(), member, actor);
         Map<String, Object> before = summary(p);
         long id = p.getId();
         purchases.delete(p);
@@ -135,13 +137,13 @@ class PurchaseDraftService implements CreatePurchaseDraftUseCase, UpdatePurchase
     }
 
     /** The draft, locked; PURCHASE_NOT_DRAFT once confirmed, DRAFT_NOT_YOURS for someone else's (staff). */
-    private Purchase editableDraft(Long firmId, UUID purchaseId, MembershipRole role, Long actor) {
+    private Purchase editableDraft(Long firmId, UUID purchaseId, FirmAccess.Member member, Long actor) {
         Purchase p = purchases.findForUpdate(firmId, purchaseId)
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PURCHASE_NOT_FOUND));
         if (!p.isDraft()) {
             throw ApiException.of(MandiErrorCode.PURCHASE_NOT_DRAFT);
         }
-        if (!PurchaseViews.editable(p, role, actor)) {
+        if (!PurchaseViews.editable(p, member, actor)) {
             throw ApiException.of(MandiErrorCode.DRAFT_NOT_YOURS);
         }
         return p;
@@ -149,7 +151,7 @@ class PurchaseDraftService implements CreatePurchaseDraftUseCase, UpdatePurchase
 
     // ---- filling a draft -------------------------------------------------------
 
-    private void fill(Purchase p, SavePurchaseCommand c) {
+    private void fill(Purchase p, SavePurchaseCommand c, FirmAccess.Member member) {
         long firmId = c.firmId();
         List<FieldViolation> problems = new ArrayList<>();
         if (c.purchaseDate() == null) {
@@ -183,6 +185,10 @@ class PurchaseDraftService implements CreatePurchaseDraftUseCase, UpdatePurchase
         String notes = PurchaseFields.text(problems, "notes", c.notes(), true);
         PurchaseCalculations.Choices choices = choices(problems, c);
         PurchaseFields.throwIfAny(problems);
+        if (!member.can(Permission.PURCHASE_OVERRIDE_CHARGE)
+                && ChargeChanges.any(calculations.choices(p).lines(), choices.lines(), choices.oneOffs())) {
+            throw FirmAccess.refused(Permission.PURCHASE_OVERRIDE_CHARGE);
+        }
 
         periods.requireOpen(firmId, c.purchaseDate());
         FirmMandi firmMandi = mandiAccess.firmMandi(firmId, c.mandiId());

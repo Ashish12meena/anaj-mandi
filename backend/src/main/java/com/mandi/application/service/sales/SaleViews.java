@@ -28,6 +28,7 @@ import com.mandi.application.port.out.MoneyRepositoryPort;
 import com.mandi.application.port.out.PartyRepositoryPort;
 import com.mandi.application.port.out.SaleRepositoryPort;
 import com.mandi.application.port.out.UserRepositoryPort;
+import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.application.service.period.PeriodGuard;
 import com.mandi.domain.calculation.SaleInput;
 import com.mandi.domain.entity.firm.Godown;
@@ -42,7 +43,7 @@ import com.mandi.domain.entity.sales.SaleChargeLine;
 import com.mandi.domain.entity.settings.ChargeRule;
 import com.mandi.domain.entity.settings.FirmMandi;
 import com.mandi.domain.enums.ChargeBasis;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 
 /**
  * Sales as the screens show them: the register's rows and one sale in full, with the names of
@@ -79,28 +80,29 @@ class SaleViews {
         this.calculations = calculations;
     }
 
-    /** A draft its creator or an owner may change or delete (PRD 20.2). */
-    static boolean editable(Sale s, MembershipRole role, long actor) {
-        return s.isDraft() && (role == MembershipRole.OWNER || Objects.equals(s.getCreatedBy(), actor));
+    /** A draft its creator may change or delete, or anyone who may change other people's drafts. */
+    static boolean editable(Sale s, FirmAccess.Member member, long actor) {
+        return s.isDraft() && (member.can(Permission.SALE_EDIT_OTHERS_DRAFTS)
+                || Objects.equals(s.getCreatedBy(), actor));
     }
 
     // ---- the register ----------------------------------------------------------
 
-    List<SaleListResult.Item> items(long firmId, List<Sale> list, MembershipRole role, long actor) {
+    List<SaleListResult.Item> items(long firmId, List<Sale> list, FirmAccess.Member member, long actor) {
         Names n = names(firmId, list);
         List<Long> confirmed = list.stream().filter(Sale::isConfirmed).map(Sale::getId).toList();
         Map<Long, BigDecimal> paid = confirmed.isEmpty() ? Map.of() : sales.paidAmounts(firmId, confirmed);
         return list.stream().map(s -> new SaleListResult.Item(s.getPublicId(), s.getSaleNo(), s.getSaleDate(),
                 s.getStatus(), s.getPaymentStatus(), n.client(s.getClientId()), n.crop(s.getCropId()),
-                n.godown(s.getGodownId()), s.getQuantityKg(), s.getRate(), s.getRateUnit(), s.getGrossAmount(),
+                n.godown(s.getGodownId()), s.getBagCount(), s.getQuantityKg(), s.getRate(), s.getRateUnit(), s.getGrossAmount(),
                 s.getInvoiceDeductionsTotal(), s.getNetReceivable(), s.getMargin(),
                 s.isConfirmed() ? s.getNetReceivable().subtract(paid.getOrDefault(s.getId(), BigDecimal.ZERO)) : null,
-                editable(s, role, actor))).toList();
+                editable(s, member, actor))).toList();
     }
 
     // ---- one sale --------------------------------------------------------------
 
-    SaleResult detail(Sale s, MembershipRole role, long actor) {
+    SaleResult detail(Sale s, FirmAccess.Member member, long actor) {
         long firmId = s.getFirmId();
         Names n = names(firmId, List.of(s));
         SaleCalculations.Choices choices = calculations.choices(s);
@@ -125,7 +127,7 @@ class SaleViews {
                 linkedExpenses(firmId, s.getId()),
                 n.user(s.getCreatedBy()), s.getCreatedAt(), n.user(s.getConfirmedBy()), s.getConfirmedAt(),
                 n.user(s.getCancelledBy()), s.getCancelledAt(), s.getCancelReason(),
-                editable(s, role, actor), periods.isLocked(firmId, s.getSaleDate()));
+                editable(s, member, actor), periods.isLocked(firmId, s.getSaleDate()));
     }
 
     /** The gross amount with its unrounded value, from the saved calculation (money only rounds here). */

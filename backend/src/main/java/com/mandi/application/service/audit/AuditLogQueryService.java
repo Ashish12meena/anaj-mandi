@@ -39,6 +39,7 @@ import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.domain.entity.identity.FirmMembership;
 import com.mandi.domain.entity.identity.User;
 import com.mandi.domain.enums.AuditAction;
+import com.mandi.domain.enums.Permission;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
@@ -75,7 +76,7 @@ class AuditLogQueryService implements ListAuditLogUseCase {
     @Transactional(readOnly = true)
     public AuditLogResult list(AuditLogQuery q) {
         Long firmId = q.firmId();
-        access.requireOwner(firmId, q.actorUserId());
+        access.require(firmId, q.actorUserId(), Permission.SETTINGS_AUDIT_LOG);
         int page = q.page() == null || q.page() < 1 ? 1 : q.page();
         int size = q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
         List<FirmMembership> memberships = firms.findMemberships(firmId);
@@ -94,7 +95,7 @@ class AuditLogQueryService implements ListAuditLogUseCase {
         ZoneId zone = properties.businessTimeZone();
         Instant from = q.from() == null ? null : q.from().atStartOfDay(zone).toInstant();
         Instant to = q.to() == null ? null : q.to().plusDays(1).atStartOfDay(zone).toInstant();
-        AuditLogPage found = auditLog.search(firmId, new AuditLogSearchCriteria(from, to, userId, q.type(), q.action(),
+        AuditLogPage found = auditLog.search(firmId, new AuditLogSearchCriteria(from, to, userId, q.type(), q.action(), q.activity(),
                 page - 1, size));
         return new AuditLogResult(events(firmId, found.items()), found.total(), page, size, members);
     }
@@ -163,7 +164,7 @@ class AuditLogQueryService implements ListAuditLogUseCase {
             case "receipt" -> bySearch("client_receipts", ref);
             case "expense" -> bySearch("expenses", ref);
             case "money_transfer", "owner_money", "money_account" -> page.apply("cash_bank");
-            case "stock_transfer", "stock_adjustment" -> page.apply("stock_movements");
+            case "stock_transfer", "stock_adjustment", "stock_bag_correction" -> page.apply("stock_movements");
             case "opening_balance_entry" -> page.apply("opening_balances");
             case "godown" -> page.apply("godowns");
             case "crop" -> page.apply("crops");
@@ -171,7 +172,7 @@ class AuditLogQueryService implements ListAuditLogUseCase {
                     page.apply("mandis");
             case "firm" -> page.apply(LOCK_ACTIONS.contains(r.action()) ? "lock_date" : "firm_settings");
             case "financial_year_closure" -> page.apply("lock_date");
-            case "firm_membership" -> page.apply("users");
+            case "firm_membership", "firm_role" -> page.apply("users");
             default -> null;
         };
     }

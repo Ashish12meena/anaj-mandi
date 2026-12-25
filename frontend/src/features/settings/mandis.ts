@@ -3,7 +3,6 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
-import type { Role } from '@/features/auth/session'
 import type { ChargeBasis, ChargeTreatment, PartBagRule, RoundingMethod, RoundingTarget } from '@/features/purchases/calculation/purchaseCalculation'
 import { crops as demoCropList, currentUser, firms as demoFirms, mandis as demoMandiList, TODAY } from '@/mocks/data'
 import { EXPENSE_CATEGORIES } from '@/mocks/money'
@@ -43,7 +42,7 @@ export type FirmMandi = {
   mandiActive: boolean
 }
 export type SupportedMandi = { id: string; name_en: string; name_hi: string | null; district: string; state: string }
-export type FirmMandiList = { myRole: Role; mandis: FirmMandi[]; available: SupportedMandi[] }
+export type FirmMandiList = { mandis: FirmMandi[]; available: SupportedMandi[] }
 
 export type CropRef = { id: string; name_en: string; name_hi: string | null }
 /** Dates are yyyy-mm-dd; `to` null = open-ended. isActive false = replaced by a rule starting the same day. */
@@ -67,7 +66,6 @@ export type RoundingRule = Dated & { target: RoundingTarget; precision: string; 
 export type BagWeightRule = Dated & { crop: CropRef; kg: string }
 export type ExpenseCategoryOption = { id: string; name_en: string; name_hi: string | null; systemKey: string | null; isActive: boolean }
 export type MandiRules = {
-  myRole: Role
   mandiId: string
   /** The business date (India). */
   today: string
@@ -222,7 +220,7 @@ type WeightWire = DatedWire & { crop: CropWire; basis: string; value: string }
 type RoundingWire = DatedWire & { target: string; precision: string; mode: string }
 type BagWire = DatedWire & { crop: CropWire; bagWeightKg: string }
 type RulesWire = {
-  myRole: 'OWNER' | 'STAFF'; mandiId: string; today: string; lockDate: string | null
+  mandiId: string; today: string; lockDate: string | null
   charges: ChargeWire[]; weightRules: WeightWire[]; roundingRules: RoundingWire[]; bagWeights: BagWire[]
   expenseCategories: { id: string; nameEn: string; nameHi: string | null; systemKey: string | null; isActive: boolean }[]
 }
@@ -250,7 +248,7 @@ const change = <W, T>(c: ChangeWire<W>, map: (w: W) => T): Change<T> => ({
 
 function rulesFrom(w: RulesWire): MandiRules {
   return {
-    myRole: w.myRole === 'OWNER' ? 'owner' : 'staff', mandiId: w.mandiId, today: w.today, lockDate: w.lockDate,
+    mandiId: w.mandiId, today: w.today, lockDate: w.lockDate,
     charges: w.charges.map(chargeFrom), weightRules: w.weightRules.map(weightFrom),
     roundingRules: w.roundingRules.map(roundingFrom), bagWeights: w.bagWeights.map(bagFrom),
     expenseCategories: w.expenseCategories.map((c) => ({
@@ -278,9 +276,9 @@ const PATH: Record<RuleKind, string> = { charge: 'charges', weight: 'weight-rule
 
 const backend: Source = {
   list: async () => {
-    const w = await apiGet<{ myRole: 'OWNER' | 'STAFF'; mandis: FirmMandiWire[]; available: { id: string; nameEn: string; nameHi: string | null; district: string | null; state: string | null }[] }>('/api/v1/firm-mandis')
+    const w = await apiGet<{ mandis: FirmMandiWire[]; available: { id: string; nameEn: string; nameHi: string | null; district: string | null; state: string | null }[] }>('/api/v1/firm-mandis')
     return {
-      myRole: w.myRole === 'OWNER' ? 'owner' : 'staff', mandis: w.mandis.map(firmMandiFrom),
+      mandis: w.mandis.map(firmMandiFrom),
       available: w.available.map((m) => ({ id: m.id, name_en: m.nameEn, name_hi: m.nameHi, district: m.district ?? '', state: m.state ?? '' })),
     }
   },
@@ -327,7 +325,7 @@ const backend: Source = {
 
 // ====================================================================== demo
 
-type DemoMandi = FirmMandi & { rules: Omit<MandiRules, 'myRole' | 'today' | 'lockDate' | 'expenseCategories' | 'mandiId'>; pendingUpdate: Change<ChargeRule>[] }
+type DemoMandi = FirmMandi & { rules: Omit<MandiRules, 'today' | 'lockDate' | 'expenseCategories' | 'mandiId'>; pendingUpdate: Change<ChargeRule>[] }
 const demoStore = new Map<string, DemoMandi[]>()
 const DEMO_PLACES: Record<string, { city: string; district: string; state: string }> = {
   m1: { city: 'Khanna', district: 'Ludhiana', state: 'Punjab' },
@@ -429,7 +427,7 @@ function demoEnd(rule: Dated, from: string, stopping = false) {
 
 function demoRules(firmId: string, m: DemoMandi): MandiRules {
   return {
-    myRole: currentUser.role, mandiId: m.id, today: TODAY, lockDate: demoLockDate(firmId), expenseCategories: demoCategories(),
+    mandiId: m.id, today: TODAY, lockDate: demoLockDate(firmId), expenseCategories: demoCategories(),
     charges: [...m.rules.charges], weightRules: [...m.rules.weightRules], roundingRules: [...m.rules.roundingRules], bagWeights: [...m.rules.bagWeights],
   }
 }
@@ -452,7 +450,6 @@ const demo: Source = {
     const list = demoMandis(firmId)
     const mine = [...list].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name_en.localeCompare(b.name_en))
     return {
-      myRole: currentUser.role,
       mandis: mine.map(({ rules: _r, pendingUpdate: _p, ...m }) => m),
       available: demoMandiList.filter((x) => !list.some((m) => m.id === x.id))
         .map((x) => ({ id: x.id, name_en: x.name_en, name_hi: x.name_hi ?? null, district: '', state: 'Punjab' })),

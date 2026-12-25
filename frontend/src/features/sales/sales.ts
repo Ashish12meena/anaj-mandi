@@ -3,6 +3,7 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { pageOf, pageParams, type PageNo } from '@/services/api/paging'
 import { crops as sampleCrops, currentUser, godowns as sampleGodowns, mandis as sampleMandis, saleSettings as sampleSettings,
   type DocumentStatus, type PaymentStatus } from '@/mocks/data'
 import { clientReceipts, findSale, sales as sampleSales, stockOf, type Sale as SampleSale } from '@/mocks/stock'
@@ -127,6 +128,9 @@ async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
   return value
 }
 
+/** Every sale that matches, for a file. */
+export const loadAllSales = async (filters: SaleFilters) => (await source.list(filters, 'all')).items
+
 export const salesApi = {
   /**
    * Create (id null) or change a draft. Creating, confirming and cancelling take an idempotency
@@ -144,7 +148,7 @@ export const salesApi = {
 }
 
 type Source = {
-  list(f: SaleFilters, page: number): Promise<SalePage>
+  list(f: SaleFilters, page: PageNo): Promise<SalePage>
   get(id: string): Promise<SaleRecord>
   settings(mandiId: string, cropId: string, godownId: string, date: string): Promise<SaleContext>
   save(id: string | null, form: SaleForm, choices: SaleChoices, key: string): Promise<SaleRecord>
@@ -195,7 +199,7 @@ type ListItemWire = {
   id: string; saleNo: string | null; saleDate: string; status: string; paymentStatus: string; client: ClientWire; crop: Ref | null
   godown: { id: string; name: string } | null; quantityKg: string | null; rate: string | null; rateUnit: string | null
   grossAmount: string | null; invoiceDeductionsTotal: string | null; netReceivable: string | null; margin: string | null
-  outstanding: string | null; editable: boolean
+  outstanding: string | null; editable: boolean; bagCount: number | null
 }
 type SettingsWire = {
   charges: { id: string; nameEn: string; nameHi: string | null; basis: string; rate: string; treatment: string; autoApply: boolean; expenseCategoryId: string | null }[]
@@ -271,7 +275,7 @@ function fromWire(w: SaleWire): SaleRecord {
 }
 
 const listItem = (w: ListItemWire): SaleRecord => fromWire({
-  ...w, mandi: null, bagCount: null, vehicleNo: null, clientRef: null, notes: null,
+  ...w, mandi: null, vehicleNo: null, clientRef: null, notes: null,
   grossAmount: w.grossAmount === null ? null : { unrounded: w.grossAmount, value: w.grossAmount }, firmChargesTotal: null,
   stock: null, costOfGoods: null, lines: [], choices: { addedRuleIds: [], oneOffs: [], lines: [] }, paidAmount: '0', receipts: [],
   expenses: [], createdByName: null, confirmedByName: null, confirmedAt: null, cancelReason: null,
@@ -303,8 +307,8 @@ function toWire(f: SaleForm, c: SaleChoices) {
   }
 }
 
-const query = (f: SaleFilters, page: number) => {
-  const p = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) })
+const query = (f: SaleFilters, page: PageNo) => {
+  const p = pageParams(page, PAGE_SIZE)
   if (f.from) p.set('from', f.from)
   if (f.to) p.set('to', f.to)
   if (f.crop) p.set('cropId', f.crop)
@@ -385,7 +389,7 @@ const demo: Source = {
       && (!f.status || s.status === f.status) && (!f.payment || (s.status === 'confirmed' && s.paymentStatus === f.payment))
       && (!f.client || s.clientId === f.client)
       && (!q || name(s.clientId).includes(q) || (s.saleNo ?? '').toLowerCase().includes(q)))
-    return { items: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(fromSample), total: found.length, page, size: PAGE_SIZE }
+    return { items: pageOf(found, page, PAGE_SIZE).map(fromSample), total: found.length, page: page === 'all' ? 1 : page, size: PAGE_SIZE }
   },
   get: async (id) => {
     const s = findSale(id)

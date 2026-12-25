@@ -8,7 +8,7 @@ import java.util.Optional;
 import com.mandi.domain.entity.ledger.JournalEntry;
 import com.mandi.domain.enums.JournalSourceType;
 
-/** Journal entries and their lines (sql/v1/05_ledger.sql). Append-only; only JournalPoster writes. */
+/** Journal entries and their lines (db/migration/V1_05__ledger.sql). Append-only; only JournalPoster writes. */
 public interface JournalRepositoryPort {
 
     /** Saves the entry with its lines and flushes. */

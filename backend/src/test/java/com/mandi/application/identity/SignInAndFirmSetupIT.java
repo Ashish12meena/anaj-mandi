@@ -41,6 +41,8 @@ import com.mandi.application.port.in.BootstrapPlatformAdminUseCase;
 import com.mandi.application.port.in.dto.BootstrapAdminCommand;
 import com.mandi.application.port.in.dto.BootstrapAdminResult.Outcome;
 import com.mandi.application.port.out.SmsPort;
+import com.mandi.domain.enums.Permission;
+import com.mandi.domain.policy.StarterRoles;
 
 /**
  * Registration, login, forgotten password and firm creation through the real HTTP API, the real
@@ -106,7 +108,7 @@ class SignInAndFirmSetupIT {
 
         @Override
         public Clock withZone(ZoneId zone) {
-            return this;
+            return Clock.fixed(now, zone);   // must answer in that zone: "today" in India starts 5.5 hours before UTC
         }
 
         @Override
@@ -240,6 +242,17 @@ class SignInAndFirmSetupIT {
         assertThat((String) data(added, ".role")).isEqualTo("STAFF");
         assertThat((String) data(added, ".status")).isEqualTo("INVITED");
         assertThat(code(owner.post("/api/v1/firm-users", body("name", "Suresh", "mobile", staffMobile)))).isEqualTo("MEMBER_ALREADY_ADDED");
+        // A new staff member gets the Staff role and its ticks (docs/permissions-plan.md)
+        assertThat(count("""
+                SELECT count(*) FROM firm_membership_permissions p
+                JOIN firm_memberships m ON m.id = p.firm_membership_id
+                JOIN users u ON u.id = m.user_id
+                WHERE m.firm_id = ? AND u.mobile = ?""", firmId, "+91" + staffMobile))
+                .isEqualTo(StarterRoles.STAFF.permissions().size());
+        assertThat(count("""
+                SELECT count(*) FROM firm_memberships m JOIN firm_roles r ON r.id = m.firm_role_id
+                JOIN users u ON u.id = m.user_id
+                WHERE m.firm_id = ? AND u.mobile = ? AND r.starter_key = 'staff'""", firmId, "+91" + staffMobile)).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'firm_membership' AND action = 'create'",
                 firmId)).isEqualTo(1);
 
@@ -297,6 +310,17 @@ class SignInAndFirmSetupIT {
         // B becomes an owner, then makes A staff: A can no longer manage users
         assertThat((String) data(putJson(a, "/api/v1/firm-users/" + bId + "/role", body("role", "OWNER")), ".role")).isEqualTo("OWNER");
         assertThat((String) data(putJson(b, "/api/v1/firm-users/" + aId + "/role", body("role", "STAFF")), ".role")).isEqualTo("STAFF");
+        // An owner keeps no ticks and no role; someone made staff gets the Staff ticks
+        Long twoOwnersId = firmIdOf(firmPublicId);
+        String ticksOf = """
+                SELECT count(*) FROM firm_membership_permissions p
+                JOIN firm_memberships m ON m.id = p.firm_membership_id
+                JOIN users u ON u.id = m.user_id
+                WHERE m.firm_id = ? AND u.mobile = ?""";
+        assertThat(count(ticksOf, twoOwnersId, "+91" + bMobile)).isZero();
+        assertThat(count("SELECT count(*) FROM firm_memberships m JOIN users u ON u.id = m.user_id WHERE m.firm_id = ? AND u.mobile = ? AND m.firm_role_id IS NULL",
+                twoOwnersId, "+91" + bMobile)).isEqualTo(1);
+        assertThat(count(ticksOf, twoOwnersId, "+91" + aMobile)).isEqualTo(StarterRoles.STAFF.permissions().size());
         assertThat(code(a.get("/api/v1/firm-users"))).isEqualTo("OWNER_ONLY");
 
         // B deactivates A: A loses the firm; reactivating gives it back
@@ -432,6 +456,17 @@ class SignInAndFirmSetupIT {
         assertThat(count("SELECT count(*) FROM money_accounts WHERE firm_id = ? AND type = 'cash'", firmId)).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM godowns WHERE firm_id = ? AND is_default AND name = 'Main godown'", firmId)).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM firm_memberships WHERE firm_id = ? AND role = 'owner' AND status = 'active'", firmId)).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT starter_key FROM firm_roles WHERE firm_id = ? ORDER BY id", String.class, firmId))
+                .containsExactly("staff", "buying_agent", "accountant", "godown_keeper");
+        for (StarterRoles.Role starter : StarterRoles.ALL) {
+            assertThat(jdbc.queryForList("""
+                    SELECT p.permission_key FROM firm_role_permissions p JOIN firm_roles r ON r.id = p.firm_role_id
+                    WHERE r.firm_id = ? AND r.starter_key = ?""", String.class, firmId, starter.key()))
+                    .as(starter.key())
+                    .containsExactlyInAnyOrderElementsOf(starter.permissions().stream().map(Permission::key).toList());
+        }
+        assertThat(count("SELECT count(*) FROM firm_membership_permissions p JOIN firm_memberships m ON m.id = p.firm_membership_id WHERE m.firm_id = ?",
+                firmId)).isZero();
         assertThat(count("""
                 SELECT count(*) FROM firm_mandis fm JOIN mandis m ON m.id = fm.mandi_id
                 WHERE fm.firm_id = ? AND fm.is_default AND fm.applied_standard_version = m.standard_settings_version
@@ -666,6 +701,23 @@ class SignInAndFirmSetupIT {
         return browser.send(put(path).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
+    /** An active staff member with the Staff role's ticks, as adding someone in Settings -> Users gives them. */
+    private void addStaff(Long firmId, String mobile) {
+        jdbc.update("""
+                INSERT INTO firm_memberships (firm_id, user_id, role, status)
+                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmId, "+91" + mobile);
+        setTicks(firmId, mobile, StarterRoles.STAFF.permissions());
+    }
+
+    /** Replaces a staff member's ticks. */
+    private void setTicks(Long firmId, String mobile, java.util.Collection<Permission> ticks) {
+        Long membership = jdbc.queryForObject("SELECT m.id FROM firm_memberships m JOIN users u ON u.id = m.user_id"
+                + " WHERE m.firm_id = ? AND u.mobile = ?", Long.class, firmId, "+91" + mobile);
+        jdbc.update("DELETE FROM firm_membership_permissions WHERE firm_membership_id = ?", membership);
+        jdbc.update("INSERT INTO firm_membership_permissions (firm_membership_id, permission_key) SELECT ?, unnest(string_to_array(?, ','))",
+                membership, ticks.stream().map(Permission::key).collect(java.util.stream.Collectors.joining(",")));
+    }
+
     private Long firmIdOf(String publicId) {
         return jdbc.queryForObject("SELECT id FROM firms WHERE public_id = ?::uuid", Long.class, publicId);
     }
@@ -679,7 +731,6 @@ class SignInAndFirmSetupIT {
         MockHttpServletResponse settings = owner.get("/api/v1/firm-settings");
         assertThat(settings.getStatus()).isEqualTo(200);
         assertThat((String) data(settings, ".id")).isEqualTo(firmId);
-        assertThat((String) data(settings, ".myRole")).isEqualTo("OWNER");
         assertThat((String) data(settings, ".stockReceiptMode")).isEqualTo("ON_CONFIRM");
         assertThat((String) data(settings, ".defaultBillLanguage")).isEqualTo("EN");
         assertThat((Integer) data(settings, ".fyStartMonth")).isEqualTo(4);
@@ -773,9 +824,7 @@ class SignInAndFirmSetupIT {
 
         String staffMobile = newMobile();
         Browser staff = registered(staffMobile, "mandi@123");
-        jdbc.update("""
-                INSERT INTO firm_memberships (firm_id, user_id, role, status)
-                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        addStaff(firmIdOf(firmPublicId), staffMobile);
 
         MockHttpServletResponse noFirm = staff.get("/api/v1/firm-settings");
         assertThat(noFirm.getStatus()).isEqualTo(409);
@@ -784,12 +833,11 @@ class SignInAndFirmSetupIT {
         assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
         MockHttpServletResponse read = staff.get("/api/v1/firm-settings");
         assertThat(read.getStatus()).isEqualTo(200);
-        assertThat((String) data(read, ".myRole")).isEqualTo("STAFF");
 
         MockHttpServletResponse refused = putJson(staff, "/api/v1/firm-settings/profile",
                 body("name", "Taken over", "mobile", staffMobile));
         assertThat(refused.getStatus()).isEqualTo(403);
-        assertThat(code(refused)).isEqualTo("OWNER_ONLY");
+        assertThat(code(refused)).isEqualTo("PERMISSION_REQUIRED");
 
         // Removed from the firm: the session still names it, but it is closed to them
         jdbc.update("UPDATE firm_memberships SET status = 'deactivated' WHERE firm_id = ? AND role = 'staff'",
@@ -814,7 +862,6 @@ class SignInAndFirmSetupIT {
 
         MockHttpServletResponse start = owner.get("/api/v1/godowns");
         assertThat(start.getStatus()).isEqualTo(200);
-        assertThat((String) data(start, ".myRole")).isEqualTo("OWNER");
         assertThat((List<String>) data(start, ".godowns[*].name")).containsExactly("Main godown");
         String main = data(start, ".godowns[0].id");
 
@@ -901,17 +948,14 @@ class SignInAndFirmSetupIT {
         String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Staff Godowns", "mobile", ownerMobile)), ".id");
         String staffMobile = newMobile();
         Browser staff = registered(staffMobile, "mandi@123");
-        jdbc.update("""
-                INSERT INTO firm_memberships (firm_id, user_id, role, status)
-                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        addStaff(firmIdOf(firmPublicId), staffMobile);
         putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
 
         MockHttpServletResponse list = staff.get("/api/v1/godowns");
         assertThat(list.getStatus()).isEqualTo(200);
-        assertThat((String) data(list, ".myRole")).isEqualTo("STAFF");
         MockHttpServletResponse refused = staff.post("/api/v1/godowns", body("name", "Staff godown"));
         assertThat(refused.getStatus()).isEqualTo(403);
-        assertThat(code(refused)).isEqualTo("OWNER_ONLY");
+        assertThat(code(refused)).isEqualTo("PERMISSION_REQUIRED");
     }
 
     // ------------------------------------------------------------------ crops
@@ -998,13 +1042,10 @@ class SignInAndFirmSetupIT {
         String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Staff Crops", "mobile", ownerMobile)), ".id");
         String staffMobile = newMobile();
         Browser staff = registered(staffMobile, "mandi@123");
-        jdbc.update("""
-                INSERT INTO firm_memberships (firm_id, user_id, role, status)
-                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        addStaff(firmIdOf(firmPublicId), staffMobile);
         putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
 
-        assertThat((String) data(staff.get("/api/v1/crops"), ".myRole")).isEqualTo("STAFF");
-        assertThat(code(staff.post("/api/v1/crops", json("nameEn", "Staff crop")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post("/api/v1/crops", json("nameEn", "Staff crop")))).isEqualTo("PERMISSION_REQUIRED");
     }
 
     // ------------------------------------------------------------------ mandis and charges
@@ -1163,18 +1204,15 @@ class SignInAndFirmSetupIT {
         String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Staff Mandi", "mobile", ownerMobile)), ".id");
         String staffMobile = newMobile();
         Browser staff = registered(staffMobile, "mandi@123");
-        jdbc.update("""
-                INSERT INTO firm_memberships (firm_id, user_id, role, status)
-                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        addStaff(firmIdOf(firmPublicId), staffMobile);
         putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
 
         String base = "/api/v1/firm-mandis/" + defaultMandi(staff);
         MockHttpServletResponse rules = staff.get(base + "/rules");
-        assertThat((String) data(rules, ".myRole")).isEqualTo("STAFF");
         String today = data(rules, ".today");
         assertThat(code(staff.post(base + "/charges", body("appliesTo", "PURCHASE", "nameEn", "Hamali", "basis", "PER_BAG",
-                "rate", "4", "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", today)))).isEqualTo("OWNER_ONLY");
-        assertThat(code(staff.get(base + "/standard-update"))).isEqualTo("OWNER_ONLY");
+                "rate", "4", "treatment", "DEDUCT_FROM_FARMER", "effectiveFrom", today)))).isEqualTo("PERMISSION_REQUIRED");
+        assertThat(code(staff.get(base + "/standard-update"))).isEqualTo("PERMISSION_REQUIRED");
     }
 
     @Test
@@ -1274,9 +1312,7 @@ class SignInAndFirmSetupIT {
         Long firmId = firmIdOf(firmPublicId);
         String staffMobile = newMobile();
         Browser staff = registered(staffMobile, "mandi@123");
-        jdbc.update("""
-                INSERT INTO firm_memberships (firm_id, user_id, role, status)
-                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmId, "+91" + staffMobile);
+        addStaff(firmId, staffMobile);
         putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
 
         // Staff add a farmer: names and places tidied, the number stored like user numbers
@@ -1442,13 +1478,10 @@ class SignInAndFirmSetupIT {
         // Staff see the lock but cannot change it
         String staffMobile = newMobile();
         Browser staff = registered(staffMobile, "mandi@123");
-        jdbc.update("""
-                INSERT INTO firm_memberships (firm_id, user_id, role, status)
-                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmId, "+91" + staffMobile);
+        addStaff(firmId, staffMobile);
         putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
-        assertThat((String) data(staff.get("/api/v1/lock"), ".myRole")).isEqualTo("STAFF");
-        assertThat(code(putJson(staff, "/api/v1/lock", body("lockDate", "2025-09-30")))).isEqualTo("OWNER_ONLY");
-        assertThat(code(staff.post("/api/v1/lock/close-year", body("financialYear", "2025-26")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(putJson(staff, "/api/v1/lock", body("lockDate", "2025-09-30")))).isEqualTo("PERMISSION_REQUIRED");
+        assertThat(code(staff.post("/api/v1/lock/close-year", body("financialYear", "2025-26")))).isEqualTo("PERMISSION_REQUIRED");
 
         // Never later than today
         assertThat(code(putJson(owner, "/api/v1/lock", body("lockDate", plusDays(today, 1))))).isEqualTo("LOCK_DATE_IN_FUTURE");
@@ -1762,7 +1795,7 @@ class SignInAndFirmSetupIT {
         assertThat(count("SELECT count(*) FROM print_log WHERE firm_id = ? AND document_type = 'purchase_bill'", firmId)).isEqualTo(1);
 
         // Cancelling: owner only, with a reason; everything it did is undone
-        assertThat(code(staff.post("/api/v1/purchases/" + purchase + "/cancel", body("reason", "Wrong farmer")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post("/api/v1/purchases/" + purchase + "/cancel", body("reason", "Wrong farmer")))).isEqualTo("PERMISSION_REQUIRED");
         assertThat(code(owner.post("/api/v1/purchases/" + purchase + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
         MockHttpServletResponse cancelled = owner.post("/api/v1/purchases/" + purchase + "/cancel", body("reason", "Wrong farmer"));
         assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
@@ -1897,7 +1930,7 @@ class SignInAndFirmSetupIT {
 
         // Cancelling a receipt: owner only, with a reason; the purchase goes back to partly received
         String first = data(rest, ".receipts[0].id");
-        assertThat(code(staff.post(receipts + "/" + first + "/cancel", body("reason", "Wrong godown")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(receipts + "/" + first + "/cancel", body("reason", "Wrong godown")))).isEqualTo("PERMISSION_REQUIRED");
         MockHttpServletResponse undone = owner.post(receipts + "/" + first + "/cancel", body("reason", "Wrong godown"));
         assertThat((String) data(undone, ".stockStatus")).isEqualTo("PARTIALLY_RECEIVED");
         assertThat((String) data(undone, ".receipts[0].status")).isEqualTo("CANCELLED");
@@ -2044,7 +2077,7 @@ class SignInAndFirmSetupIT {
 
         // Cancelling: owner only, with a reason; the bills it settled are owed again and the money is back
         String cancel = payments + "/" + secondPayment + "/cancel";
-        assertThat(code(staff.post(cancel, body("reason", "Paid twice")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(cancel, body("reason", "Paid twice")))).isEqualTo("PERMISSION_REQUIRED");
         assertThat(code(owner.post(cancel, body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
         MockHttpServletResponse cancelled = owner.post(cancel, body("reason", "Paid twice"));
         assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
@@ -2495,7 +2528,7 @@ class SignInAndFirmSetupIT {
         assertThat(count("SELECT count(*) FROM print_log WHERE firm_id = ? AND document_type = 'sale_bill'", firmId)).isEqualTo(1);
 
         // Cancelling: owner only, with a reason; the stock comes back at the same cost and everything else is undone
-        assertThat(code(staff.post("/api/v1/sales/" + sale + "/cancel", body("reason", "Mill cancelled")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post("/api/v1/sales/" + sale + "/cancel", body("reason", "Mill cancelled")))).isEqualTo("PERMISSION_REQUIRED");
         MockHttpServletResponse cancelled = owner.post("/api/v1/sales/" + sale + "/cancel", body("reason", "Mill cancelled"));
         assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
         assertThat((String) data(cancelled, ".saleNo")).endsWith("/0001");
@@ -2629,7 +2662,7 @@ class SignInAndFirmSetupIT {
 
         // Cancelling: owner only, with a reason; the bills it settled are owed again and the money is out
         String cancel = receipts + "/" + secondReceipt + "/cancel";
-        assertThat(code(staff.post(cancel, body("reason", "Cheque bounced")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(cancel, body("reason", "Cheque bounced")))).isEqualTo("PERMISSION_REQUIRED");
         MockHttpServletResponse cancelled = owner.post(cancel, body("reason", "Cheque bounced"));
         assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
         assertThat((List<String>) data(cancelled, ".allocations[*].status")).containsExactly("RELEASED", "RELEASED");
@@ -2724,7 +2757,7 @@ class SignInAndFirmSetupIT {
         String adjustments = "/api/v1/stock/adjustments";
         String adjust = """
                 {"adjustmentDate":"%s","godownId":"%s","cropId":"%s","quantityKg":"%s","reason":"%s","notes":%s}""";
-        assertThat(code(staff.post(adjustments, adjust.formatted(today, main, crop, "-100", "MOISTURE_LOSS", "\"Dried\"")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(adjustments, adjust.formatted(today, main, crop, "-100", "MOISTURE_LOSS", "\"Dried\"")))).isEqualTo("PERMISSION_REQUIRED");
         assertThat(code(owner.post(adjustments, adjust.formatted(today, main, crop, "0", "MOISTURE_LOSS", "\"Dried\"")))).isEqualTo("VALIDATION_FAILED");
         assertThat(code(owner.post(adjustments, adjust.formatted(today, main, crop, "-100", "MOISTURE_LOSS", "null")))).isEqualTo("VALIDATION_FAILED");
         assertThat(code(owner.post(adjustments, adjust.formatted(today, main, crop, "-4000.001", "DAMAGE", "\"Rain\"")))).isEqualTo("STOCK_NOT_ENOUGH");
@@ -2759,7 +2792,7 @@ class SignInAndFirmSetupIT {
         // Cancelling a transfer: owner only, with a reason; the grain goes back; refused once the grain has left
         String move2 = data(staff.post(transfers, move.formatted(today, crop, main, back, "200", "null")), ".id");
         owner.post(adjustments, adjust.formatted(today, back, crop, "-1250", "DAMAGE", "\"Flooded\""));
-        assertThat(code(staff.post(transfers + "/" + move2 + "/cancel", body("reason", "Wrong godown")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(transfers + "/" + move2 + "/cancel", body("reason", "Wrong godown")))).isEqualTo("PERMISSION_REQUIRED");
         assertThat(code(owner.post(transfers + "/" + move2 + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
         assertThat(code(owner.post(transfers + "/" + move2 + "/cancel", body("reason", "Wrong godown")))).isEqualTo("STOCK_NOT_ENOUGH");
         assertThat(code(owner.post(transfers + "/" + UUID.randomUUID() + "/cancel", body("reason", "x")))).isEqualTo("STOCK_TRANSFER_NOT_FOUND");
@@ -2930,7 +2963,7 @@ class SignInAndFirmSetupIT {
         assertThat((Integer) data(staff.get(expenses), ".unpaidCount")).isZero();
 
         // Cancelling: owner only, with a reason; not a purchase's charge; the payment goes back
-        assertThat(code(staff.post(expenses + "/" + rentId + "/cancel", body("reason", "Wrong month")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(expenses + "/" + rentId + "/cancel", body("reason", "Wrong month")))).isEqualTo("PERMISSION_REQUIRED");
         assertThat(code(owner.post(expenses + "/" + rentId + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
         assertThat(code(owner.post(expenses + "/" + weighmentExpense + "/cancel", body("reason", "x")))).isEqualTo("EXPENSE_FROM_BILL");
         MockHttpServletResponse rentCancelled = owner.post(expenses + "/" + rentId + "/cancel", body("reason", "Wrong month"));
@@ -2986,7 +3019,7 @@ class SignInAndFirmSetupIT {
         String add = """
                 {"kind":"%s","entryDate":"%s","amount":"%s","moneyAccountId":"%s","mode":"%s","notes":%s}""";
         assertThat(code(staff.post(ownerMoney, add.formatted("OWNER_CAPITAL_IN", today, "500", bank, "NEFT_RTGS", "null"))))
-                .isEqualTo("OWNER_ONLY");
+                .isEqualTo("PERMISSION_REQUIRED");
         assertThat(code(owner.post(ownerMoney, add.formatted("FARMER_PAYMENT", today, "500", bank, "NEFT_RTGS", "null"))))
                 .isEqualTo("VALIDATION_FAILED");
         assertThat(code(owner.post(ownerMoney, add.formatted("OWNER_CAPITAL_IN", plusDays(today, 1), "500", bank, "NEFT_RTGS", "null"))))
@@ -3061,14 +3094,14 @@ class SignInAndFirmSetupIT {
         assertThat(code(staff.get("/api/v1/money-accounts/" + UUID.randomUUID() + "/book"))).isEqualTo("MONEY_ACCOUNT_NOT_FOUND");
 
         // Cancelling: owner only, with a reason, once; reversed on the original date, the record stays
-        assertThat(code(staff.post(transfers + "/" + overdrawn + "/cancel", body("reason", "Wrong way")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(transfers + "/" + overdrawn + "/cancel", body("reason", "Wrong way")))).isEqualTo("PERMISSION_REQUIRED");
         assertThat(code(owner.post(transfers + "/" + overdrawn + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
         MockHttpServletResponse undone = owner.post(transfers + "/" + overdrawn + "/cancel", body("reason", "Wrong way"));
         assertThat((String) data(undone, ".status")).isEqualTo("CANCELLED");
         assertThat((String) data(undone, ".cancelReason")).isEqualTo("Wrong way");
         assertThat(code(owner.post(transfers + "/" + overdrawn + "/cancel", body("reason", "Again")))).isEqualTo("MONEY_TRANSFER_CANCELLED");
         assertThat(code(owner.post(transfers + "/" + capitalId + "/cancel", body("reason", "x")))).isEqualTo("MONEY_TRANSFER_NOT_FOUND");
-        assertThat(code(staff.post(ownerMoney + "/" + drawingId + "/cancel", body("reason", "x")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(ownerMoney + "/" + drawingId + "/cancel", body("reason", "x")))).isEqualTo("PERMISSION_REQUIRED");
         assertThat((String) data(owner.post(ownerMoney + "/" + drawingId + "/cancel", body("reason", "Not taken")), ".status"))
                 .isEqualTo("CANCELLED");
         assertThat(code(owner.post(ownerMoney + "/" + drawingId + "/cancel", body("reason", "Again")))).isEqualTo("OWNER_MONEY_CANCELLED");
@@ -3172,8 +3205,8 @@ class SignInAndFirmSetupIT {
         assertThat((List<String>) data(waiting, ".items[*].id")).containsExactly(wet, bags);
         assertThat((Integer) data(waiting, ".pendingCount")).isEqualTo(2);
         assertThat((String) data(waiting, ".pendingAmount")).isEqualTo("800.00");
-        assertThat(code(staff.post(deductions + "/" + wet + "/approve", "{}"))).isEqualTo("OWNER_ONLY");
-        assertThat(code(staff.post(deductions + "/" + wet + "/reject", "{}"))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(deductions + "/" + wet + "/approve", "{}"))).isEqualTo("PERMISSION_REQUIRED");
+        assertThat(code(staff.post(deductions + "/" + wet + "/reject", "{}"))).isEqualTo("PERMISSION_REQUIRED");
 
         // Approved: posted on its date, settling part of the first purchase
         MockHttpServletResponse approved = owner.post(deductions + "/" + wet + "/approve", body("note", "Checked the lot"));
@@ -3237,7 +3270,7 @@ class SignInAndFirmSetupIT {
 
         // Cancelling: owner only, with a reason; the purchase owes it again and can then be cancelled
         String cancel = deductions + "/" + wet + "/cancel";
-        assertThat(code(staff.post(cancel, body("reason", "Dry after all")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.post(cancel, body("reason", "Dry after all")))).isEqualTo("PERMISSION_REQUIRED");
         assertThat(code(owner.post(cancel, body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
         MockHttpServletResponse cancelled = owner.post(cancel, body("reason", "Dry after all"));
         assertThat((String) data(cancelled, ".status")).isEqualTo("CANCELLED");
@@ -3374,7 +3407,6 @@ class SignInAndFirmSetupIT {
 
         // The dashboard: each figure on its own
         MockHttpServletResponse dashboard = staff.get("/api/v1/dashboard");
-        assertThat((String) data(dashboard, ".myRole")).isEqualTo("STAFF");
         assertThat((Integer) data(dashboard, ".purchasesToday.count")).isEqualTo(1);
         assertThat((String) data(dashboard, ".purchasesToday.amount")).isEqualTo("9900.00");
         assertThat((String) data(dashboard, ".salesToday.amount")).isEqualTo("7500.00");
@@ -3493,18 +3525,930 @@ class SignInAndFirmSetupIT {
         // Staff can't read it; another firm sees only its own
         String staffMobile = newMobile();
         Browser staff = registered(staffMobile, "mandi@123");
-        jdbc.update("""
-                INSERT INTO firm_memberships (firm_id, user_id, role, status)
-                SELECT ?, id, 'staff', 'active' FROM users WHERE mobile = ?""", firmIdOf(firmPublicId), "+91" + staffMobile);
+        addStaff(firmIdOf(firmPublicId), staffMobile);
         assertThat(putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId)).getStatus()).isEqualTo(200);
         MockHttpServletResponse refused = staff.get("/api/v1/audit-log");
         assertThat(refused.getStatus()).isEqualTo(403);
-        assertThat(code(refused)).isEqualTo("OWNER_ONLY");
+        assertThat(code(refused)).isEqualTo("PERMISSION_REQUIRED");
 
         String otherMobile = newMobile();
         Browser other = registered(otherMobile, "mandi@123");
         other.post("/api/v1/firms", body("name", "Other Firm", "mobile", otherMobile));
         MockHttpServletResponse theirs = other.get("/api/v1/audit-log");
         assertThat((List<String>) data(theirs, ".items[*].ref")).doesNotContain("Gurpreet Singh", "Highway godown");
+    }
+
+    // ------------------------------------------------------------------ permissions
+
+    /** Reads any member of the firm may make: the entry screens need them. Amounts in them follow the ticks. */
+    private static final java.util.Set<String> OPEN_TO_ANY_MEMBER = java.util.Set.of(
+            "GET /crops", "GET /firm-settings", "GET /godowns", "GET /firm-mandis", "GET /firm-mandis/{id}/rules",
+            "GET /money-accounts", "GET /opening-balances", "GET /lock", "GET /dashboard", "GET /expense-categories");
+
+    /** Who may do what is the owner's alone: no tick opens these. */
+    private static final String OWNER_ONLY_ENDPOINTS = """
+            GET /firm-users
+            POST /firm-users                  | {"name":"Ravi","mobile":"9876543210"}
+            PUT /firm-users/{id}/role         | {"role":"OWNER"}
+            PUT /firm-users/{id}/permissions  | {"permissions":[]}
+            POST /firm-users/{id}/deactivate
+            POST /firm-users/{id}/reactivate
+            GET /firm-roles
+            POST /firm-roles                  | {"name":"Helper","permissions":[]}
+            PUT /firm-roles/{id}              | {"name":"Helper","permissions":[]}
+            DELETE /firm-roles/{id}
+            POST /firm-roles/{id}/apply       | {"memberIds":["{id}"]}""";
+
+    /** Every other endpoint of a firm, the ticks that open it (any one is enough) and a body that passes the first checks. */
+    private static final String TICKED_ENDPOINTS = """
+            GET /farmers                      | farmer.view purchase.draft purchase.edit_others_drafts farmer_payment.record deduction.request report.party_ledger settings.opening_balances
+            POST /farmers                     | farmer.edit | {"name":"Jagtar Singh"}
+            GET /farmers/{id}                 | farmer.view
+            PUT /farmers/{id}                 | farmer.edit | {"name":"Jagtar Singh"}
+            POST /farmers/{id}/deactivate     | farmer.deactivate
+            POST /farmers/{id}/reactivate     | farmer.deactivate
+            GET /farmers/{id}/statement       | farmer.statement report.party_ledger
+            GET /clients                      | client.view sale.draft sale.edit_others_drafts client_receipt.record report.party_ledger settings.opening_balances
+            POST /clients                     | client.edit | {"name":"Bharat Rice Mill"}
+            GET /clients/{id}                 | client.view
+            PUT /clients/{id}                 | client.edit | {"name":"Bharat Rice Mill"}
+            POST /clients/{id}/deactivate     | client.deactivate
+            POST /clients/{id}/reactivate     | client.deactivate
+            GET /clients/{id}/statement       | client.statement report.party_ledger
+            GET /parties/same-mobile?mobile=9876543210 | farmer.edit client.edit
+            GET /purchases                    | purchase.view report.purchase_register
+            GET /purchases/settings-bundle    | purchase.calculator
+            GET /purchases/settings?mandiId={id} | purchase.draft purchase.edit_others_drafts purchase.confirm purchase.calculator
+            GET /purchases/same-parchi?mandiId={id}&number=17&date=2026-04-01 | purchase.draft purchase.edit_others_drafts purchase.confirm
+            GET /purchases/{id}               | purchase.view
+            POST /purchases                   | purchase.draft
+            PUT /purchases/{id}               | purchase.draft purchase.edit_others_drafts
+            DELETE /purchases/{id}            | purchase.draft purchase.edit_others_drafts
+            POST /purchases/{id}/confirm      | purchase.confirm
+            POST /purchases/{id}/cancel       | purchase.cancel
+            POST /purchases/{id}/receipts     | stock_receipt.receive
+            POST /purchases/{id}/receipts/{id}/cancel | stock_receipt.cancel
+            PUT /purchases/{id}/details       | purchase.draft purchase.confirm
+            POST /purchases/{id}/print        | purchase.print
+            GET /sales                        | sale.view report.sales_register
+            GET /sales/settings               | sale.draft sale.edit_others_drafts sale.confirm
+            GET /sales/{id}                   | sale.view
+            POST /sales                       | sale.draft
+            PUT /sales/{id}                   | sale.draft sale.edit_others_drafts
+            DELETE /sales/{id}                | sale.draft sale.edit_others_drafts
+            POST /sales/{id}/confirm          | sale.confirm
+            POST /sales/{id}/cancel           | sale.cancel
+            PUT /sales/{id}/details           | sale.draft sale.confirm
+            POST /sales/{id}/print            | sale.print
+            GET /farmer-payments              | farmer_payment.view
+            GET /farmer-payments/open-bills?farmerId={id} | farmer_payment.view farmer.view
+            GET /farmer-payments/{id}         | farmer_payment.view
+            POST /farmer-payments             | farmer_payment.record
+            POST /farmer-payments/{id}/cancel | farmer_payment.cancel
+            GET /client-receipts              | client_receipt.view
+            GET /client-receipts/open-bills?clientId={id} | client_receipt.view client.view
+            GET /client-receipts/{id}         | client_receipt.view
+            POST /client-receipts             | client_receipt.record
+            POST /client-receipts/{id}/cancel | client_receipt.cancel
+            GET /farmer-deductions            | deduction.view
+            GET /farmer-deductions/{id}       | deduction.view
+            POST /farmer-deductions           | deduction.request
+            POST /farmer-deductions/{id}/approve | deduction.approve
+            POST /farmer-deductions/{id}/reject | deduction.approve
+            POST /farmer-deductions/{id}/cancel | deduction.cancel
+            GET /expenses                     | expense.view
+            POST /expenses                    | expense.record
+            POST /expenses/{id}/pay           | expense.pay
+            POST /expenses/{id}/cancel        | expense.cancel
+            POST /money-accounts              | money.add_account
+            GET /money-accounts/{id}/book     | money.view
+            GET /money-transfers/{id}         | money.view
+            POST /money-transfers             | money.transfer
+            POST /money-transfers/{id}/cancel | money.cancel_transfer
+            GET /owner-money/{id}             | money.view
+            POST /owner-money                 | money.owner_money
+            POST /owner-money/{id}/cancel     | money.cancel_owner_money
+            GET /stock                        | stock.view report.stock
+            GET /stock/movements              | stock.view report.stock
+            POST /stock/transfers             | stock.transfer
+            POST /stock/transfers/{id}/cancel | stock.cancel_transfer
+            POST /stock/adjustments           | stock.adjust
+            POST /stock/adjustments/{id}/cancel | stock.cancel_adjustment
+            POST /stock/bag-corrections       | stock.adjust
+            POST /stock/bag-corrections/{id}/cancel | stock.cancel_adjustment
+            GET /reports/profit?from=2026-04-01&to=2026-04-30 | report.profit
+            GET /reports/sale-margins?from=2026-04-01&to=2026-04-30 | report.profit
+            GET /reports/charges?side=PURCHASE&from=2026-04-01&to=2026-04-30 | report.profit
+            GET /reports/expenses-by-category?from=2026-04-01&to=2026-04-30 | report.profit
+            GET /financial-overview           | report.financial_overview
+            PUT /firm-settings/profile        | settings.firm | {"name":"Ticks","mobile":"9876543210"}
+            PUT /firm-settings/preferences    | settings.firm | {"stockReceiptMode":"ON_CONFIRM","defaultBillLanguage":"EN","defaultGodownId":"{id}","defaultMandiId":"{id}"}
+            POST /firm-mandis                 | settings.mandis | {"mandiId":"{id}"}
+            PUT /firm-mandis/{id}/default     | settings.mandis
+            PUT /firm-mandis/{id}/options     | settings.mandis | {"amountWeightBasis":"GROSS_WEIGHT","partBagMode":"FROM_KG","partBagMinKg":"10"}
+            POST /firm-mandis/{id}/charges    | settings.mandis | {"appliesTo":"PURCHASE","nameEn":"Fee","basis":"FIXED","rate":"1","treatment":"DEDUCT_FROM_FARMER","effectiveFrom":"2026-04-01"}
+            PUT /firm-mandis/{id}/charges/{id} | settings.mandis | {"nameEn":"Fee","basis":"FIXED","rate":"1","treatment":"DEDUCT_FROM_FARMER","effectiveFrom":"2026-04-01"}
+            POST /firm-mandis/{id}/charges/{id}/end | settings.mandis | {"from":"2026-04-01"}
+            POST /firm-mandis/{id}/weight-rules | settings.mandis | {"basis":"PER_BAG_KG","value":"1","effectiveFrom":"2026-04-01"}
+            PUT /firm-mandis/{id}/weight-rules/{id} | settings.mandis | {"basis":"PER_BAG_KG","value":"1","effectiveFrom":"2026-04-01"}
+            POST /firm-mandis/{id}/weight-rules/{id}/end | settings.mandis | {"from":"2026-04-01"}
+            POST /firm-mandis/{id}/rounding-rules | settings.mandis | {"target":"NET_PAYABLE","precision":"1","mode":"HALF_UP","effectiveFrom":"2026-04-01"}
+            PUT /firm-mandis/{id}/rounding-rules/{id} | settings.mandis | {"precision":"1","mode":"HALF_UP","effectiveFrom":"2026-04-01"}
+            POST /firm-mandis/{id}/rounding-rules/{id}/end | settings.mandis | {"from":"2026-04-01"}
+            PUT /firm-mandis/{id}/bag-weights/{id} | settings.mandis | {"bagWeightKg":"50","effectiveFrom":"2026-04-01"}
+            GET /firm-mandis/{id}/standard-update | settings.mandis
+            POST /firm-mandis/{id}/standard-update | settings.mandis | {"effectiveFrom":"2026-04-01"}
+            POST /crops                       | settings.crops | {"nameEn":"Ticked crop"}
+            PUT /crops/{id}                   | settings.crops | {"nameEn":"Ticked crop"}
+            PUT /crops/{id}/bag-weight        | settings.crops | {"bagWeightKg":"50"}
+            POST /crops/{id}/deactivate       | settings.crops
+            POST /crops/{id}/reactivate       | settings.crops
+            POST /godowns                     | settings.godowns | {"name":"Ticked godown"}
+            PUT /godowns/{id}                 | settings.godowns | {"name":"Ticked godown"}
+            PUT /godowns/{id}/default         | settings.godowns
+            POST /godowns/{id}/deactivate     | settings.godowns
+            POST /godowns/{id}/reactivate     | settings.godowns
+            POST /opening-balances            | settings.opening_balances | {"type":"MONEY_ACCOUNT","amount":"1"}
+            POST /opening-balances/{id}/cancel | settings.opening_balances
+            PUT /lock                         | settings.lock
+            POST /lock/close-year             | settings.lock | {"financialYear":"2020-21"}
+            GET /audit-log                    | settings.audit_log
+            GET /activity                     | settings.audit_log
+            POST /exports                     | report.export""";
+
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mappings;
+
+    /** A new endpoint must be put in one of the lists above, so nobody can add one and forget who may use it. */
+    @Test
+    void everyFirmEndpointIsInThePermissionLists() {
+        java.util.Set<String> served = new java.util.TreeSet<>();
+        mappings.getHandlerMethods().keySet().forEach(m -> m.getPatternValues().stream()
+                .filter(p -> p.startsWith("/api/v1/"))
+                // Signing in, the person's own account, the administrators' side and the public lists have no firm ticks
+                .filter(p -> !p.matches("/api/v1/(auth|me|admin|system|mandis|firms)(/.*)?"))
+                .forEach(p -> m.getMethodsCondition().getMethods().forEach(method ->
+                        served.add(method + " " + p.substring("/api/v1".length()).replaceAll("\\{\\w+}", "{id}")))));
+        java.util.Set<String> listed = new java.util.TreeSet<>(OPEN_TO_ANY_MEMBER);
+        for (String line : (OWNER_ONLY_ENDPOINTS + "\n" + TICKED_ENDPOINTS).split("\n")) {
+            listed.add(line.split("\\|")[0].trim().replaceAll("\\?.*", ""));
+        }
+        assertThat(served).isEqualTo(listed);
+    }
+
+    /**
+     * Each endpoint is refused with every tick but its own, and gets past the check with only one of its own.
+     * The owner, who has no ticks stored, is never refused.
+     */
+    @Test
+    void eachEndpointNeedsItsOwnTick() throws Exception {
+        TickedFirm f = tickedFirm("Ticks");
+        for (String line : TICKED_ENDPOINTS.split("\n")) {
+            String[] parts = line.split("\\|");
+            String call = parts[0].trim();
+            String json = parts.length > 2 ? parts[2].trim() : "{}";
+            java.util.Set<Permission> anyOf = java.util.EnumSet.noneOf(Permission.class);
+            for (String key : parts[1].trim().split(" ")) {
+                anyOf.add(Permission.fromKey(key).orElseThrow());
+            }
+
+            setTicks(f.id, f.staffMobile, java.util.EnumSet.complementOf(java.util.EnumSet.copyOf(anyOf)));
+            MockHttpServletResponse refused = send(f.staff, call, json);
+            assertThat(refused.getStatus()).as("without the tick: " + call).isEqualTo(403);
+            assertThat(code(refused)).as("without the tick: " + call).isEqualTo("PERMISSION_REQUIRED");
+
+            for (Permission one : anyOf) {
+                setTicks(f.id, f.staffMobile, List.of(one));
+                passed(send(f.staff, call, json), call, "with only " + one.key());
+            }
+            passed(send(f.owner, call, json), call, "as the owner");
+        }
+    }
+
+    @Test
+    void someEndpointsNeedNoTickAndSomeAreTheOwnersOnly() throws Exception {
+        TickedFirm f = tickedFirm("No Ticks");
+        setTicks(f.id, f.staffMobile, List.of());
+        for (String call : OPEN_TO_ANY_MEMBER) {
+            passed(send(f.staff, call, "{}"), call, "with no ticks");
+        }
+        setTicks(f.id, f.staffMobile, List.of(Permission.values()));
+        for (String line : OWNER_ONLY_ENDPOINTS.split("\n")) {
+            String[] parts = line.split("\\|");
+            String json = parts.length > 1 ? parts[1].trim() : "{}";
+            MockHttpServletResponse refused = send(f.staff, parts[0].trim(), json);
+            assertThat(refused.getStatus()).as("with every tick: " + line).isEqualTo(403);
+            assertThat(code(refused)).as("with every tick: " + line).isEqualTo("OWNER_ONLY");
+            passed(send(f.owner, parts[0].trim(), json), line, "as the owner");
+        }
+    }
+
+    /** Past the permission check: a list opens, anything else may still be refused for what was sent. */
+    private static void passed(MockHttpServletResponse response, String call, String who) throws Exception {
+        if (call.startsWith("GET ") && !call.contains("{id}")) {
+            assertThat(response.getStatus()).as(who + ": " + call).isEqualTo(200);
+        } else {
+            assertThat(response.getStatus()).as(who + ": " + call).isNotEqualTo(403).isLessThan(500);
+        }
+    }
+
+    /** Sends "METHOD /path" with an unknown id for every {id}. */
+    private MockHttpServletResponse send(Browser who, String call, String json) throws Exception {
+        String[] parts = call.replace("{id}", UUID.randomUUID().toString()).split(" ", 2);
+        String content = json.replace("{id}", UUID.randomUUID().toString());
+        String path = "/api/v1" + parts[1];
+        return switch (parts[0]) {
+            case "GET" -> who.get(path);
+            case "POST" -> who.post(path, content);
+            case "PUT" -> putJson(who, path, content);
+            default -> who.send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path));
+        };
+    }
+
+    /** A firm with its owner and one staff member, both signed in to it. */
+    private final class TickedFirm {
+        String publicId;
+        Long id;
+        Browser owner;
+        Browser staff;
+        String staffMobile;
+        String today;
+        String mandi;
+        String crop;
+        String godown;
+        String cash;
+        final java.util.Set<Permission> done = java.util.EnumSet.noneOf(Permission.class);
+
+        /** The firm's rules: 100 taken from the farmer on a purchase and from the invoice on a sale, nothing else. */
+        void simpleRules() throws Exception {
+            today = data(owner.get("/api/v1/firm-settings"), ".goLiveDate");
+            mandi = defaultMandi(owner);
+            crop = data(owner.get("/api/v1/crops"), ".crops[0].id");
+            godown = data(owner.get("/api/v1/godowns"), ".godowns[0].id");
+            cash = data(owner.get("/api/v1/money-accounts"), ".accounts[0].id");
+            for (String table : List.of("charge_rules", "weight_deduction_rules", "rounding_rules", "mandi_crop_defaults")) {
+                jdbc.update("UPDATE " + table + " SET is_active = false WHERE firm_id = ?", id);
+            }
+            jdbc.update("""
+                    INSERT INTO charge_rules (firm_id, firm_mandi_id, applies_to, name_en, basis, rate, treatment, auto_apply, sort_order, effective_from)
+                    SELECT firm_id, id, side, 'Dharmada', 'fixed', 100, treatment, true, 1, ?::date
+                    FROM firm_mandis, (VALUES ('purchase', 'deduct_from_farmer'), ('sale', 'deduct_from_invoice')) r(side, treatment)
+                    WHERE firm_id = ? AND is_default""", today, id);
+        }
+
+        /** 10 bags of 50 kg at 2000 a quintal: 10000, less the 100. */
+        String purchaseJson(String farmer, String lines) {
+            return """
+                    {"purchaseDate":"%s","mandiId":"%s","farmerId":"%s","cropId":"%s","godownId":"%s","weightMode":"BAGS",
+                     "bagCount":10,"bagWeightKg":"50","rate":"2000","rateUnit":"PER_QUINTAL","vehicleCount":1,"lines":%s}"""
+                    .formatted(today, mandi, farmer, crop, godown, lines);
+        }
+
+        /** 100 kg at 2500 a quintal: 2500, less the 100. */
+        String saleJson(String client, String lines) {
+            return """
+                    {"saleDate":"%s","clientId":"%s","cropId":"%s","godownId":"%s","mandiId":"%s","quantityKg":"100",
+                     "rate":"2500","rateUnit":"PER_QUINTAL","lines":%s}""".formatted(today, client, crop, godown, mandi, lines);
+        }
+
+        /**
+         * The staff member does a job: refused with every tick but {@code tick} (and {@code instead}, which opens it
+         * too), then done with only the tick and the "see" it comes with.
+         */
+        MockHttpServletResponse does(Permission tick, Job job, Permission... instead) throws Exception {
+            java.util.Set<Permission> others = java.util.EnumSet.allOf(Permission.class);
+            others.remove(tick);
+            others.removeAll(List.of(instead));
+            setTicks(id, staffMobile, others);
+            MockHttpServletResponse refused = job.by(staff);
+            assertThat(refused.getStatus()).as("without " + tick.key()).isEqualTo(403);
+            assertThat(code(refused)).as("without " + tick.key()).isEqualTo("PERMISSION_REQUIRED");
+
+            setTicks(id, staffMobile, tick.requires() == null ? List.of(tick) : List.of(tick, tick.requires()));
+            MockHttpServletResponse response = job.by(staff);
+            assertThat(response.getStatus()).as("with only " + tick.key() + ": " + response.getContentAsString()).isBetween(200, 299);
+            done.add(tick);
+            return response;
+        }
+
+        MockHttpServletResponse posts(Permission tick, String path, String json) throws Exception {
+            return does(tick, who -> who.post("/api/v1" + path, json));
+        }
+
+        MockHttpServletResponse puts(Permission tick, String path, String json) throws Exception {
+            return does(tick, who -> putJson(who, "/api/v1" + path, json));
+        }
+
+        MockHttpServletResponse reads(Permission tick, String path, Permission... instead) throws Exception {
+            return does(tick, who -> who.get("/api/v1" + path), instead);
+        }
+    }
+
+    private interface Job {
+        MockHttpServletResponse by(Browser who) throws Exception;
+    }
+
+    private TickedFirm tickedFirm(String name) throws Exception {
+        TickedFirm f = new TickedFirm();
+        String ownerMobile = newMobile();
+        f.owner = registered(ownerMobile, "mandi@123");
+        f.publicId = data(f.owner.post("/api/v1/firms", body("name", name, "mobile", ownerMobile)), ".id");
+        f.id = firmIdOf(f.publicId);
+        f.staffMobile = newMobile();
+        f.staff = registered(f.staffMobile, "mandi@123");
+        addStaff(f.id, f.staffMobile);
+        putJson(f.staff, "/api/v1/me/active-firm", body("firmId", f.publicId));
+        return f;
+    }
+
+    /** Every job in the list, really done by someone with only its tick: nothing else is secretly needed. */
+    @Test
+    void eachTickAloneIsEnoughToDoItsJob() throws Exception {
+        TickedFirm f = tickedFirm("One Tick Each");
+        f.simpleRules();
+        String today = f.today;
+        String why = body("reason", "Entered twice");
+
+        // Farmers and clients
+        String farmer = data(f.posts(Permission.FARMER_EDIT, "/farmers", body("name", "Jagtar Singh")), ".id");
+        f.reads(Permission.FARMER_VIEW, "/farmers/" + farmer);
+        f.reads(Permission.FARMER_STATEMENT, "/farmers/" + farmer + "/statement", Permission.REPORT_PARTY_LEDGER);
+        f.reads(Permission.REPORT_PARTY_LEDGER, "/farmers/" + farmer + "/statement", Permission.FARMER_STATEMENT);
+        String oldFarmer = data(f.owner.post("/api/v1/farmers", body("name", "Gurmeet Kaur")), ".id");
+        f.posts(Permission.FARMER_DEACTIVATE, "/farmers/" + oldFarmer + "/deactivate", "{}");
+        String client = data(f.posts(Permission.CLIENT_EDIT, "/clients", body("name", "Bharat Rice Mill")), ".id");
+        f.reads(Permission.CLIENT_VIEW, "/clients/" + client);
+        f.reads(Permission.CLIENT_STATEMENT, "/clients/" + client + "/statement", Permission.REPORT_PARTY_LEDGER);
+        String oldClient = data(f.owner.post("/api/v1/clients", body("name", "Closed Mill")), ".id");
+        f.posts(Permission.CLIENT_DEACTIVATE, "/clients/" + oldClient + "/deactivate", "{}");
+
+        // Settings
+        String back = data(f.posts(Permission.SETTINGS_GODOWNS, "/godowns", body("name", "Back godown")), ".id");
+        f.posts(Permission.SETTINGS_CROPS, "/crops", body("nameEn", "Local barley"));
+        f.puts(Permission.SETTINGS_FIRM, "/firm-settings/preferences", body("stockReceiptMode", "ON_CONFIRM",
+                "defaultBillLanguage", "HI", "defaultGodownId", f.godown, "defaultMandiId", f.mandi));
+        f.puts(Permission.SETTINGS_MANDIS, "/firm-mandis/" + f.mandi + "/options", body("amountWeightBasis", "GROSS_WEIGHT",
+                "partBagMode", "FROM_KG", "partBagMinKg", "12"));
+        String bank = data(f.posts(Permission.MONEY_ADD_ACCOUNT, "/money-accounts", body("name", "SBI", "type", "BANK")), ".id");
+        f.posts(Permission.SETTINGS_OPENING_BALANCES, "/opening-balances",
+                body("type", "MONEY_ACCOUNT", "moneyAccountId", f.cash, "amount", "50000"));
+
+        // Purchases: one stays, one is cancelled, one is received later
+        f.reads(Permission.PURCHASE_CALCULATOR, "/purchases/settings-bundle");
+        String purchase = data(f.posts(Permission.PURCHASE_DRAFT, "/purchases", f.purchaseJson(farmer, "[]")), ".id");
+        f.reads(Permission.PURCHASE_VIEW, "/purchases/" + purchase);
+        f.posts(Permission.PURCHASE_CONFIRM, "/purchases/" + purchase + "/confirm", body("expectedNetPayable", "9900"));
+        f.posts(Permission.PURCHASE_PRINT, "/purchases/" + purchase + "/print", body("language", "HI", "format", "A4"));
+        String wrong = data(f.owner.post("/api/v1/purchases", f.purchaseJson(farmer, "[]")), ".id");
+        assertThat(f.owner.post("/api/v1/purchases/" + wrong + "/confirm", body("expectedNetPayable", "9900")).getStatus()).isEqualTo(200);
+        f.posts(Permission.PURCHASE_CANCEL, "/purchases/" + wrong + "/cancel", why);
+        jdbc.update("UPDATE firms SET stock_receipt_mode = 'on_receipt' WHERE id = ?", f.id);
+        String later = data(f.owner.post("/api/v1/purchases", f.purchaseJson(farmer, "[]")), ".id");
+        assertThat(f.owner.post("/api/v1/purchases/" + later + "/confirm", body("expectedNetPayable", "9900")).getStatus()).isEqualTo(200);
+        f.posts(Permission.STOCK_RECEIPT_RECEIVE, "/purchases/" + later + "/receipts",
+                body("receiptDate", today, "godownId", f.godown, "quantityKg", "200"));
+        String receipt = data(f.owner.get("/api/v1/purchases/" + later), ".receipts[0].id");
+        f.posts(Permission.STOCK_RECEIPT_CANCEL, "/purchases/" + later + "/receipts/" + receipt + "/cancel", why);
+
+        // Sales
+        String sale = data(f.posts(Permission.SALE_DRAFT, "/sales", f.saleJson(client, "[]")), ".id");
+        f.reads(Permission.SALE_VIEW, "/sales/" + sale);
+        f.posts(Permission.SALE_CONFIRM, "/sales/" + sale + "/confirm", body("expectedNetReceivable", "2400"));
+        f.posts(Permission.SALE_PRINT, "/sales/" + sale + "/print", body("language", "EN", "format", "A4"));
+        String wrongSale = data(f.owner.post("/api/v1/sales", f.saleJson(client, "[]")), ".id");
+        assertThat(f.owner.post("/api/v1/sales/" + wrongSale + "/confirm", body("expectedNetReceivable", "2400")).getStatus()).isEqualTo(200);
+        f.posts(Permission.SALE_CANCEL, "/sales/" + wrongSale + "/cancel", why);
+
+        // Money with farmers and clients
+        String payment = data(f.posts(Permission.FARMER_PAYMENT_RECORD, "/farmer-payments", body("farmerId", farmer,
+                "paymentDate", today, "amount", "1000", "moneyAccountId", f.cash, "mode", "CASH")), ".id");
+        f.reads(Permission.FARMER_PAYMENT_VIEW, "/farmer-payments/" + payment);
+        f.posts(Permission.FARMER_PAYMENT_CANCEL, "/farmer-payments/" + payment + "/cancel", why);
+        String received = data(f.posts(Permission.CLIENT_RECEIPT_RECORD, "/client-receipts", body("clientId", client,
+                "receiptDate", today, "amount", "500", "moneyAccountId", f.cash, "mode", "CASH")), ".id");
+        f.reads(Permission.CLIENT_RECEIPT_VIEW, "/client-receipts/" + received);
+        f.posts(Permission.CLIENT_RECEIPT_CANCEL, "/client-receipts/" + received + "/cancel", why);
+        String deduction = data(f.posts(Permission.DEDUCTION_REQUEST, "/farmer-deductions", body("farmerId", farmer,
+                "requestDate", today, "amount", "50", "reason", "Wet paddy", "purchaseId", purchase)), ".id");
+        f.reads(Permission.DEDUCTION_VIEW, "/farmer-deductions/" + deduction);
+        f.posts(Permission.DEDUCTION_APPROVE, "/farmer-deductions/" + deduction + "/approve", body("effectiveDate", today));
+        f.posts(Permission.DEDUCTION_CANCEL, "/farmer-deductions/" + deduction + "/cancel", why);
+
+        // Expenses, cash and bank
+        String category = data(f.owner.get("/api/v1/expense-categories"), ".categories[0].id");
+        String expense = data(f.posts(Permission.EXPENSE_RECORD, "/expenses", """
+                {"expenseDate":"%s","categoryId":"%s","amount":"200","payeeName":"Hamal","paidNow":false}""".formatted(today, category)), ".id");
+        f.reads(Permission.EXPENSE_VIEW, "/expenses");
+        f.posts(Permission.EXPENSE_PAY, "/expenses/" + expense + "/pay", body("paymentDate", today, "moneyAccountId", f.cash, "mode", "CASH"));
+        f.posts(Permission.EXPENSE_CANCEL, "/expenses/" + expense + "/cancel", why);
+        f.reads(Permission.MONEY_VIEW, "/money-accounts/" + f.cash + "/book");
+        String put = data(f.posts(Permission.MONEY_OWNER_MONEY, "/owner-money", body("kind", "OWNER_CAPITAL_IN", "entryDate", today,
+                "amount", "5000", "moneyAccountId", f.cash, "mode", "CASH")), ".id");
+        f.posts(Permission.MONEY_CANCEL_OWNER_MONEY, "/owner-money/" + put + "/cancel", why);
+        String moved = data(f.posts(Permission.MONEY_TRANSFER, "/money-transfers", body("transferDate", today, "fromAccountId", f.cash,
+                "toAccountId", bank, "amount", "1000", "mode", "CASH")), ".id");
+        f.posts(Permission.MONEY_CANCEL_TRANSFER, "/money-transfers/" + moved + "/cancel", why);
+
+        // Stock
+        f.reads(Permission.STOCK_VIEW, "/stock", Permission.REPORT_STOCK);
+        String shifted = data(f.posts(Permission.STOCK_TRANSFER, "/stock/transfers", body("transferDate", today, "cropId", f.crop,
+                "fromGodownId", f.godown, "toGodownId", back, "quantityKg", "50")), ".id");
+        f.posts(Permission.STOCK_CANCEL_TRANSFER, "/stock/transfers/" + shifted + "/cancel", why);
+        String loss = data(f.posts(Permission.STOCK_ADJUST, "/stock/adjustments", body("adjustmentDate", today, "godownId", f.godown,
+                "cropId", f.crop, "quantityKg", "-5", "reason", "DAMAGE", "notes", "Rain")), ".id");
+        f.posts(Permission.STOCK_CANCEL_ADJUSTMENT, "/stock/adjustments/" + loss + "/cancel", why);
+        int bags = data(f.owner.get("/api/v1/stock?godownId=" + f.godown + "&cropId=" + f.crop), ".holdings[0].bagCount");
+        String recount = data(f.posts(Permission.STOCK_ADJUST, "/stock/bag-corrections", """
+                {"godownId":"%s","cropId":"%s","countedBags":%d,"expectedBags":%d,"reason":"MERGED"}"""
+                .formatted(f.godown, f.crop, bags + 1, bags)), ".id");
+        f.posts(Permission.STOCK_CANCEL_ADJUSTMENT, "/stock/bag-corrections/" + recount + "/cancel", why);
+
+        // Reports, the audit log, and the lock date last: it closes the days above
+        f.reads(Permission.REPORT_PURCHASE_REGISTER, "/purchases", Permission.PURCHASE_VIEW);
+        f.reads(Permission.REPORT_SALES_REGISTER, "/sales", Permission.SALE_VIEW);
+        f.reads(Permission.REPORT_STOCK, "/stock/movements", Permission.STOCK_VIEW);
+        f.reads(Permission.REPORT_PROFIT, "/reports/profit");
+        f.reads(Permission.REPORT_FINANCIAL_OVERVIEW, "/financial-overview");
+        f.reads(Permission.SETTINGS_AUDIT_LOG, "/audit-log");
+        f.posts(Permission.REPORT_EXPORT, "/exports", "{\"report\":\"PROFIT\",\"format\":\"XLSX\",\"rows\":9}");
+        f.puts(Permission.SETTINGS_LOCK, "/lock", body("lockDate", today, "reason", "Month checked"));
+
+        // The rest change what another job may do (the next tests)
+        assertThat(java.util.EnumSet.complementOf(java.util.EnumSet.copyOf(f.done))).containsExactlyInAnyOrder(
+                Permission.PURCHASE_OVERRIDE_CHARGE, Permission.PURCHASE_EDIT_OTHERS_DRAFTS, Permission.SALE_OVERRIDE_CHARGE,
+                Permission.SALE_EDIT_OTHERS_DRAFTS, Permission.REPORT_DASHBOARD_MONEY);
+    }
+
+    @Test
+    void changingACalculatedChargeNeedsItsTick() throws Exception {
+        TickedFirm f = tickedFirm("Overrides");
+        f.simpleRules();
+        String farmer = data(f.owner.post("/api/v1/farmers", body("name", "Jagtar Singh")), ".id");
+        String client = data(f.owner.post("/api/v1/clients", body("name", "Bharat Rice Mill")), ".id");
+        checkOverrides(f, "/api/v1/purchases", lines -> f.purchaseJson(farmer, lines), Permission.PURCHASE_DRAFT, Permission.PURCHASE_OVERRIDE_CHARGE);
+        checkOverrides(f, "/api/v1/sales", lines -> f.saleJson(client, lines), Permission.SALE_DRAFT, Permission.SALE_OVERRIDE_CHARGE);
+    }
+
+    private void checkOverrides(TickedFirm f, String path, java.util.function.UnaryOperator<String> withLines, Permission draft,
+                                Permission override) throws Exception {
+        java.util.Set<Permission> without = java.util.EnumSet.complementOf(java.util.EnumSet.of(override));
+        setTicks(f.id, f.staffMobile, without);
+        MockHttpServletResponse saved = f.staff.post(path, withLines.apply("[]"));
+        assertThat(saved.getStatus()).as(path + saved.getContentAsString()).isEqualTo(201);
+        String bill = path + "/" + data(saved, ".id");
+        String key = data(saved, ".lines[0].key");
+        String line = "[{\"ruleId\":\"" + key + "\",\"removed\":%s,\"overrideAmount\":%s,\"overrideReason\":\"Agreed\"}]";
+        String changed = withLines.apply(line.formatted("false", "\"80\""));
+        String removed = withLines.apply(line.formatted("true", "null"));
+
+        // Changing or removing the charge: refused on a new bill and on a saved one, and nothing is changed
+        for (String json : List.of(changed, removed)) {
+            assertThat(code(f.staff.post(path, json))).as(path).isEqualTo("PERMISSION_REQUIRED");
+            assertThat(code(putJson(f.staff, bill, json))).as(path).isEqualTo("PERMISSION_REQUIRED");
+        }
+        assertThat((String) data(f.staff.get(bill), ".lines[0].finalAmount")).isEqualTo("100.00");
+
+        // With the tick it is saved; without it the saved change may stay, not become another, and go back
+        setTicks(f.id, f.staffMobile, List.of(draft, draft.requires(), override));
+        MockHttpServletResponse done = putJson(f.staff, bill, changed);
+        assertThat(done.getStatus()).as(path + done.getContentAsString()).isEqualTo(200);
+        assertThat((String) data(done, ".lines[0].finalAmount")).isEqualTo("80.00");
+        setTicks(f.id, f.staffMobile, without);
+        assertThat(putJson(f.staff, bill, changed).getStatus()).as(path).isEqualTo(200);
+        assertThat(code(putJson(f.staff, bill, withLines.apply(line.formatted("false", "\"70\""))))).as(path).isEqualTo("PERMISSION_REQUIRED");
+        MockHttpServletResponse undone = putJson(f.staff, bill, withLines.apply("[]"));
+        assertThat((String) data(undone, ".lines[0].finalAmount")).isEqualTo("100.00");
+    }
+
+    @Test
+    void otherPeoplesDraftsNeedTheirTick() throws Exception {
+        TickedFirm f = tickedFirm("Others' Drafts");
+        f.simpleRules();
+        String farmer = data(f.owner.post("/api/v1/farmers", body("name", "Jagtar Singh")), ".id");
+        String client = data(f.owner.post("/api/v1/clients", body("name", "Bharat Rice Mill")), ".id");
+        checkOthersDrafts(f, "/api/v1/purchases", f.purchaseJson(farmer, "[]"), "expectedNetPayable", Permission.PURCHASE_EDIT_OTHERS_DRAFTS);
+        checkOthersDrafts(f, "/api/v1/sales", f.saleJson(client, "[]"), "expectedNetReceivable", Permission.SALE_EDIT_OTHERS_DRAFTS);
+    }
+
+    private void checkOthersDrafts(TickedFirm f, String path, String json, String expected, Permission others) throws Exception {
+        String bill = path + "/" + data(f.owner.post(path, json), ".id");
+        setTicks(f.id, f.staffMobile, java.util.EnumSet.complementOf(java.util.EnumSet.of(others)));
+        MockHttpServletRequestBuilder delete = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(bill);
+        assertThat(f.staff.get(bill).getStatus()).isEqualTo(200);
+        assertThat(code(putJson(f.staff, bill, json))).as(path).isEqualTo("DRAFT_NOT_YOURS");
+        assertThat(code(f.staff.post(bill + "/confirm", body(expected, "1")))).as(path).isEqualTo("DRAFT_NOT_YOURS");
+        assertThat(code(f.staff.send(delete))).as(path).isEqualTo("DRAFT_NOT_YOURS");
+
+        setTicks(f.id, f.staffMobile, List.of(others, others.requires()));
+        assertThat(putJson(f.staff, bill, json).getStatus()).as(path).isEqualTo(200);
+        assertThat(f.staff.send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(bill)).getStatus())
+                .as(path).isEqualTo(204);
+        assertThat(code(f.staff.post(path, json))).as(path).isEqualTo("PERMISSION_REQUIRED");
+    }
+
+    /** Correcting the bag count changes bags only: never the weight, value, average cost or books. */
+    @Test
+    void theBagCountIsCorrectedWithoutTouchingWeightOrMoney() throws Exception {
+        TickedFirm f = tickedFirm("Bags");
+        f.simpleRules();
+        String farmer = data(f.owner.post("/api/v1/farmers", body("name", "Karnail Singh")), ".id");
+        String purchase = data(f.owner.post("/api/v1/purchases", f.purchaseJson(farmer, "[]")), ".id");
+        assertThat(f.owner.post("/api/v1/purchases/" + purchase + "/confirm", body("expectedNetPayable", "9900")).getStatus()).isEqualTo(200);
+        String stock = "/api/v1/stock?godownId=" + f.godown + "&cropId=" + f.crop;
+        MockHttpServletResponse start = f.owner.get(stock);
+        int bags = data(start, ".holdings[0].bagCount");
+        String kg = data(start, ".holdings[0].quantityKg");
+        String value = data(start, ".holdings[0].value");
+        String cost = data(start, ".holdings[0].avgCostPerKg");
+        int entries = count("SELECT count(*) FROM journal_entries WHERE firm_id = ?", f.id);
+        String url = "/api/v1/stock/bag-corrections";
+        String json = "{\"godownId\":\"%s\",\"cropId\":\"%s\",\"countedBags\":%s,\"expectedBags\":%s,\"reason\":\"%s\"}";
+
+        // Refused: no tick, nothing typed, below zero, no change, an old count, another crop, another firm's godown
+        assertThat(code(f.staff.post(url, json.formatted(f.godown, f.crop, bags + 1, bags, "MERGED")))).isEqualTo("PERMISSION_REQUIRED");
+        assertThat(code(f.owner.post(url, "{}"))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(f.owner.post(url, json.formatted(f.godown, f.crop, -1, bags, "TORN")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(f.owner.post(url, json.formatted(f.godown, f.crop, bags, bags, "MERGED")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(f.owner.post(url, json.formatted(f.godown, f.crop, bags + 1, bags - 1, "MERGED")))).isEqualTo("BAG_COUNT_CHANGED");
+        String empty = data(f.owner.post("/api/v1/godowns", body("name", "Empty godown")), ".id");
+        assertThat(code(f.owner.post(url, json.formatted(empty, f.crop, 5, 0, "MERGED")))).isEqualTo("BAG_CORRECTION_NO_STOCK");
+        TickedFirm other = tickedFirm("Bags Two");
+        other.simpleRules();
+        assertThat(code(f.owner.post(url, json.formatted(other.godown, f.crop, bags + 1, bags, "MERGED")))).isEqualTo("GODOWN_NOT_FOUND");
+
+        // Merged into one more full bag; a double tap corrects once
+        String merge = json.formatted(f.godown, f.crop, bags + 1, bags, "MERGED");
+        MockHttpServletResponse merged = f.owner.post(url, merge, "bags-tap-1");
+        assertThat(merged.getStatus()).isEqualTo(201);
+        assertThat(f.owner.post(url, merge, "bags-tap-1").getHeader("Idempotent-Replayed")).isEqualTo("true");
+        String mergedId = data(merged, ".id");
+        assertThat((String) data(merged, ".correctionDate")).isEqualTo(f.today);
+        assertThat((Integer) data(merged, ".oldCount")).isEqualTo(bags);
+        assertThat((Integer) data(merged, ".newCount")).isEqualTo(bags + 1);
+        assertBags(f.owner.get(stock), bags + 1, kg, value, cost);
+
+        // Torn: down to none while the grain is still there, then cancelled after a later movement
+        MockHttpServletResponse torn = f.owner.post(url, json.formatted(f.godown, f.crop, 0, bags + 1, "TORN"));
+        assertThat(torn.getStatus()).isEqualTo(201);
+        assertBags(f.owner.get(stock), 0, kg, value, cost);
+        // The bag the first correction added is gone, so it cannot be taken back now
+        assertThat(code(f.owner.post(url + "/" + mergedId + "/cancel", body("reason", "Wrong")))).isEqualTo("BAG_COUNT_BELOW_ZERO");
+        String tornId = data(torn, ".id");
+        assertThat(code(f.staff.post(url + "/" + tornId + "/cancel", body("reason", "Wrong")))).isEqualTo("PERMISSION_REQUIRED");
+        assertThat(code(f.owner.post(url + "/" + tornId + "/cancel", body("reason", " ")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(f.owner.post(url + "/" + UUID.randomUUID() + "/cancel", body("reason", "x")))).isEqualTo("BAG_CORRECTION_NOT_FOUND");
+        assertThat((String) data(f.owner.post(url + "/" + tornId + "/cancel", body("reason", "Wrong godown")), ".status")).isEqualTo("CANCELLED");
+        assertThat(code(f.owner.post(url + "/" + tornId + "/cancel", body("reason", "Again")))).isEqualTo("BAG_CORRECTION_CANCELLED");
+        assertBags(f.owner.get(stock), bags + 1, kg, value, cost);
+
+        // Cancelling takes back the difference, not the old count: a transfer of 1 bag since then still counts
+        f.owner.post("/api/v1/stock/transfers", """
+                {"transferDate":"%s","cropId":"%s","fromGodownId":"%s","toGodownId":"%s","quantityKg":"10","bagCount":1}"""
+                .formatted(f.today, f.crop, f.godown, empty));
+        assertThat(f.owner.post(url + "/" + mergedId + "/cancel", body("reason", "Counted again")).getStatus()).isEqualTo(200);
+        assertThat((Integer) data(f.owner.get(stock), ".holdings[0].bagCount")).isEqualTo(bags - 1);
+
+        // The register: bags with no weight or value, the reason, and what can still be cancelled
+        MockHttpServletResponse register = f.owner.get("/api/v1/stock/movements?type=BAG_CORRECTION");
+        assertThat((List<Integer>) data(register, ".items[*].bagCount")).containsExactly(-(bags + 1), 1);
+        assertThat((List<String>) data(register, ".items[*].quantityKg")).containsExactly("0.000", "0.000");
+        assertThat((List<String>) data(register, ".items[*].value")).containsExactly("0.00", "0.00");
+        assertThat((List<String>) data(register, ".items[*].bagReason")).containsExactly("TORN", "MERGED");
+        assertThat((List<String>) data(register, ".items[*].sourceKind")).containsExactly("BAG_CORRECTION", "BAG_CORRECTION");
+        assertThat((List<String>) data(register, ".items[*].sourceStatus")).containsExactly("CANCELLED", "CANCELLED");
+        assertThat(count("SELECT count(*) FROM stock_movements WHERE firm_id = ? AND source_type = 'stock_bag_correction'", f.id)).isEqualTo(4);
+
+        // Nothing in the books; everything in the audit log, and the weights still add up to the balances
+        assertThat(count("SELECT count(*) FROM journal_entries WHERE firm_id = ?", f.id)).isEqualTo(entries);
+        MockHttpServletResponse log = f.owner.get("/api/v1/audit-log?type=STOCK");
+        assertThat((List<String>) data(log, ".items[?(@.entity == 'stock_bag_correction')].action")).hasSize(4);
+        assertThat(count("""
+                SELECT count(*) FROM stock_balances b JOIN LATERAL
+                  (SELECT sum(m.quantity_kg) AS kg, sum(m.total_cost) AS value FROM stock_movements m
+                    WHERE m.firm_id = b.firm_id AND m.godown_id = b.godown_id AND m.crop_id = b.crop_id) s ON true
+                 WHERE b.firm_id = ? AND (b.quantity_kg <> s.kg OR b.total_value <> s.value)""", f.id)).isZero();
+
+        // Everything sold or moved out: a correction on a holding that is now empty leaves it empty
+        MockHttpServletResponse last = f.owner.post(url, json.formatted(f.godown, f.crop, bags - 2, bags - 1, "COUNTING_MISTAKE"));
+        assertThat(last.getStatus()).isEqualTo(201);
+        String left = data(f.owner.get(stock), ".holdings[0].quantityKg");
+        f.owner.post("/api/v1/stock/transfers", """
+                {"transferDate":"%s","cropId":"%s","fromGodownId":"%s","toGodownId":"%s","quantityKg":"%s"}"""
+                .formatted(f.today, f.crop, f.godown, empty, left));
+        assertThat(f.owner.post(url + "/" + data(last, ".id") + "/cancel", body("reason", "Not needed")).getStatus()).isEqualTo(200);
+        assertThat(count("SELECT sum(bag_count) FROM stock_balances b JOIN godowns g ON g.id = b.godown_id WHERE b.firm_id = ? AND b.quantity_kg = 0", f.id)).isZero();
+
+        // Locked today: neither recorded nor cancelled
+        int there = data(f.owner.get("/api/v1/stock?godownId=" + empty), ".holdings[0].bagCount");
+        String open = data(f.owner.post(url, json.formatted(empty, f.crop, there + 2, there, "SPLIT")), ".id");
+        putJson(f.owner, "/api/v1/lock", body("lockDate", f.today));
+        assertThat(code(f.owner.post(url, json.formatted(empty, f.crop, there, there + 2, "SPLIT")))).isEqualTo("DATE_LOCKED");
+        assertThat(code(f.owner.post(url + "/" + open + "/cancel", body("reason", "x")))).isEqualTo("DATE_LOCKED");
+    }
+
+    /** An export has every row that matches, needs both ticks, refuses a file that is too long and is recorded. */
+    /** Settings → Activity: every number is the number of entries the audit log opens for it, and values leave out what was cancelled. */
+    @Test
+    void activityCountsWhatEachPersonDid() throws Exception {
+        TickedFirm f = tickedFirm("Activity");
+        f.simpleRules();
+        String farmer = data(f.owner.post("/api/v1/farmers", body("name", "Karnail Singh", "villageCity", "Khanna")), ".id");
+        setTicks(f.id, f.staffMobile, StarterRoles.STAFF.permissions());
+        // Staff: two purchases confirmed and a payment. The owner cancels one of the purchases.
+        String cancelled = null;
+        for (int i = 0; i < 2; i++) {
+            cancelled = data(f.staff.post("/api/v1/purchases", f.purchaseJson(farmer, "[]")), ".id");
+            assertThat(f.staff.post("/api/v1/purchases/" + cancelled + "/confirm", body("expectedNetPayable", "9900")).getStatus()).isEqualTo(200);
+        }
+        assertThat(f.staff.post("/api/v1/farmer-payments", body("farmerId", farmer, "paymentDate", f.today, "amount", "10",
+                "moneyAccountId", f.cash, "mode", "CASH")).getStatus()).isLessThan(300);
+        assertThat(f.owner.post("/api/v1/purchases/" + cancelled + "/cancel", body("reason", "Entered twice")).getStatus()).isEqualTo(200);
+
+        MockHttpServletResponse seen = f.owner.get("/api/v1/activity");
+        assertThat(seen.getStatus()).isEqualTo(200);
+        List<java.util.Map<String, Object>> people = data(seen, ".people");
+        assertThat(people).hasSize(2);
+        assertThat(people.get(0).get("role")).isEqualTo("OWNER");
+        java.util.Map<String, java.util.Map<String, Object>> staff = counts(people.get(1));
+        assertThat(staff.get("PURCHASE_DRAFTED").get("count")).isEqualTo(2);
+        assertThat(staff.get("PURCHASE_CONFIRMED").get("count")).isEqualTo(2);
+        assertThat(String.valueOf(staff.get("PURCHASE_CONFIRMED").get("value"))).isEqualTo("9900.00");
+        assertThat(String.valueOf(staff.get("FARMER_PAID").get("value"))).isEqualTo("10.00");
+        assertThat(staff).doesNotContainKey("CANCELLED");
+        java.util.Map<String, java.util.Map<String, Object>> owner = counts(people.get(0));
+        assertThat(owner.get("CANCELLED").get("count")).isEqualTo(1);
+        assertThat(owner).containsKeys("PARTY_CHANGED", "SETTINGS_CHANGED").doesNotContainKey("PURCHASE_CONFIRMED");
+
+        // Each count opens exactly that many entries, and together they are all of the person's entries
+        for (var person : people) {
+            String log = "/api/v1/audit-log?from=" + f.today + "&to=" + f.today + "&memberId=" + person.get("memberId");
+            int all = 0;
+            for (var count : counts(person).entrySet()) {
+                int n = (Integer) count.getValue().get("count");
+                assertThat((Integer) data(f.owner.get(log + "&activity=" + count.getKey()), ".total")).as(count.getKey()).isEqualTo(n);
+                all += n;
+            }
+            assertThat((Integer) data(f.owner.get(log), ".total")).isEqualTo(all);
+            assertThat(person.get("latestEntry")).isNotNull();
+        }
+
+        // Another period and another firm have none of it; staff need the audit log tick
+        List<java.util.Map<String, Object>> before = data(f.owner.get("/api/v1/activity?from=2020-01-01&to=2020-01-31"), ".people");
+        assertThat(before).hasSize(2).allSatisfy(p -> assertThat((List<?>) p.get("counts")).isEmpty());
+        List<java.util.Map<String, Object>> others = data(tickedFirm("Activity Two").owner.get("/api/v1/activity"), ".people");
+        assertThat(others).allSatisfy(p -> assertThat(counts(p)).doesNotContainKeys("PURCHASE_CONFIRMED", "FARMER_PAID"));
+        assertThat(code(f.staff.get("/api/v1/activity"))).isEqualTo("PERMISSION_REQUIRED");
+        setTicks(f.id, f.staffMobile, List.of(Permission.SETTINGS_AUDIT_LOG));
+        assertThat(f.staff.get("/api/v1/activity").getStatus()).isEqualTo(200);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<String, java.util.Map<String, Object>> counts(java.util.Map<String, Object> person) {
+        return ((List<java.util.Map<String, Object>>) person.get("counts")).stream()
+                .collect(java.util.stream.Collectors.toMap(c -> (String) c.get("activity"), c -> c));
+    }
+
+    @Test
+    void exportsHaveEveryMatchingRowAndAreRecorded() throws Exception {
+        TickedFirm f = tickedFirm("Exports");
+        f.simpleRules();
+        String farmer = data(f.owner.post("/api/v1/farmers", body("name", "Karnail Singh", "villageCity", "Khanna")), ".id");
+        String client = data(f.owner.post("/api/v1/clients", body("name", "Bharat Rice Mill")), ".id");
+        for (int i = 0; i < 2; i++) {
+            String purchase = data(f.owner.post("/api/v1/purchases", f.purchaseJson(farmer, "[]")), ".id");
+            assertThat(f.owner.post("/api/v1/purchases/" + purchase + "/confirm", body("expectedNetPayable", "9900")).getStatus()).isEqualTo(200);
+            f.owner.post("/api/v1/sales", f.saleJson(client, "[]"));
+            f.owner.post("/api/v1/farmer-payments", body("farmerId", farmer, "paymentDate", f.today, "amount", "10",
+                    "moneyAccountId", f.cash, "mode", "CASH"));
+        }
+        java.util.Map<String, Permission> registers = java.util.Map.of("/purchases", Permission.PURCHASE_VIEW,
+                "/sales", Permission.SALE_VIEW, "/farmer-payments", Permission.FARMER_PAYMENT_VIEW,
+                "/client-receipts", Permission.CLIENT_RECEIPT_VIEW, "/farmer-deductions", Permission.DEDUCTION_VIEW,
+                "/expenses", Permission.EXPENSE_VIEW, "/stock/movements", Permission.STOCK_VIEW);
+        for (var register : registers.entrySet()) {
+            String path = "/api/v1" + register.getKey();
+            // Neither the page nor the size limits an export; the filters do
+            MockHttpServletResponse all = f.owner.get(path + "?export=true&size=1&page=2");
+            assertThat(all.getStatus()).as(path).isEqualTo(200);
+            int total = data(all, ".total");
+            assertThat((List<?>) data(all, ".items")).as(path).hasSize(total);
+            // Each date filter works alone and with the other, on the page and in the export
+            for (String mode : List.of("?", "?export=true&")) {
+                assertThat((Integer) data(f.owner.get(path + mode + "to=2000-01-01"), ".total")).as(path).isZero();
+                assertThat((Integer) data(f.owner.get(path + mode + "from=2099-01-01"), ".total")).as(path).isZero();
+                assertThat((Integer) data(f.owner.get(path + mode + "from=2000-01-01&to=2099-01-01"), ".total")).as(path).isEqualTo(total);
+            }
+            // Seeing it is not enough, and neither is the export tick alone
+            setTicks(f.id, f.staffMobile, List.of(register.getValue()));
+            assertThat(f.staff.get(path).getStatus()).as(path).isEqualTo(200);
+            assertThat(code(f.staff.get(path + "?export=true"))).as(path).isEqualTo("PERMISSION_REQUIRED");
+            setTicks(f.id, f.staffMobile, List.of(Permission.REPORT_EXPORT));
+            assertThat(code(f.staff.get(path + "?export=true"))).as(path).isEqualTo("PERMISSION_REQUIRED");
+            setTicks(f.id, f.staffMobile, List.of(Permission.REPORT_EXPORT, register.getValue()));
+            assertThat(f.staff.get(path + "?export=true").getStatus()).as(path).isEqualTo(200);
+        }
+        MockHttpServletResponse purchases = f.owner.get("/api/v1/purchases?export=true");
+        assertThat((List<?>) data(purchases, ".items")).hasSize(2);
+        assertThat((String) data(purchases, ".items[0].farmer.villageCity")).isEqualTo("Khanna");
+        assertThat((Integer) data(purchases, ".items[0].bagCount")).isEqualTo(10);
+        assertThat((String) data(purchases, ".items[0].grossWeightKg")).isEqualTo("500.000");
+
+        // Another firm's rows never come along
+        assertThat((Integer) data(tickedFirm("Exports Two").owner.get("/api/v1/purchases?export=true"), ".total")).isZero();
+
+        // 10,000 rows are given, one more is refused: never cut off silently
+        jdbc.update("""
+                INSERT INTO purchases (firm_id, firm_mandi_id, purchase_date, created_by)
+                SELECT p.firm_id, p.firm_mandi_id, p.purchase_date, p.created_by FROM (SELECT * FROM purchases WHERE firm_id = ? LIMIT 1) p,
+                       generate_series(1, 9998)""", f.id);
+        assertThat((List<?>) data(f.owner.get("/api/v1/purchases?export=true"), ".items")).hasSize(10_000);
+        jdbc.update("INSERT INTO purchases (firm_id, firm_mandi_id, purchase_date, created_by) SELECT firm_id, firm_mandi_id, purchase_date, created_by FROM purchases WHERE firm_id = ? LIMIT 1", f.id);
+        assertThat(code(f.owner.get("/api/v1/purchases?export=true"))).isEqualTo("EXPORT_TOO_LARGE");
+        assertThat((List<?>) data(f.owner.get("/api/v1/purchases?export=true&status=CONFIRMED"), ".items")).hasSize(2);
+
+        // Recorded: who, what, whose, the dates, the kind of file and how many rows
+        assertThat(code(f.owner.post("/api/v1/exports", "{}"))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(f.owner.post("/api/v1/exports", "{\"report\":\"EXPENSE_REGISTER\",\"format\":\"CSV\",\"rows\":10001}"))).isEqualTo("EXPORT_TOO_LARGE");
+        assertThat(f.owner.post("/api/v1/exports", """
+                {"report":"FARMER_STATEMENT","format":"XLSX","name":"Karnail Singh","from":"2026-04-01","to":"2026-12-25","rows":7}""")
+                .getStatus()).isEqualTo(204);
+        MockHttpServletResponse log = f.owner.get("/api/v1/audit-log?type=EXPORT&action=EXPORT");
+        assertThat((Integer) data(log, ".total")).isEqualTo(1);
+        assertThat((String) data(log, ".items[0].entity")).isEqualTo("export");
+        assertThat((String) data(log, ".items[0].ref")).isEqualTo("Karnail Singh");
+        assertThat((List<String>) data(log, ".items[0].changes[*].after"))
+                .containsExactlyInAnyOrder("farmer_statement", "Karnail Singh", "2026-04-01", "2026-12-25", "xlsx", "7");
+    }
+
+    private static void assertBags(MockHttpServletResponse stock, int bags, String kg, String value, String cost) throws Exception {
+        assertThat((Integer) data(stock, ".holdings[0].bagCount")).isEqualTo(bags);
+        assertThat((String) data(stock, ".holdings[0].quantityKg")).isEqualTo(kg);
+        assertThat((String) data(stock, ".holdings[0].value")).isEqualTo(value);
+        assertThat((String) data(stock, ".holdings[0].avgCostPerKg")).isEqualTo(cost);
+    }
+
+    /** The Boli Parchi No.: optional, listed, searched, and a warning (never a refusal) when it is used twice. */
+    @Test
+    void theBoliParchiNumberIsListedSearchedAndWarnsWhenUsedTwice() throws Exception {
+        TickedFirm f = tickedFirm("Parchi");
+        f.simpleRules();
+        jdbc.update("UPDATE firms SET stock_receipt_mode = 'on_receipt' WHERE id = ?", f.id);
+        String farmer = data(f.owner.post("/api/v1/farmers", body("name", "Jagtar Singh")), ".id");
+        String plain = f.purchaseJson(farmer, "[]");
+        String withParchi = plain.replaceFirst("\\{", "{\"lotRef\":\" ab-0017 \",");
+        String first = data(f.owner.post("/api/v1/purchases", withParchi), ".id");
+        String same = "/api/v1/purchases/same-parchi?mandiId=" + f.mandi + "&date=" + f.today + "&number=";
+
+        // A draft counts, capitals and outer spaces do not; its own number does not warn
+        MockHttpServletResponse found = f.staff.get(same + " AB-0017 ");
+        assertThat((List<String>) data(found, ".purchases[*].id")).containsExactly(first);
+        assertThat((String) data(found, ".purchases[0].farmerName")).isEqualTo("Jagtar Singh");
+        assertThat((List<Object>) data(f.staff.get(same + "AB-0017&exceptId=" + first), ".purchases")).isEmpty();
+        assertThat((List<Object>) data(f.staff.get(same + "AB-001"), ".purchases")).isEmpty();
+        assertThat((List<Object>) data(f.staff.get(same + " "), ".purchases")).isEmpty();
+        // The next financial year starts its numbers again, and another mandi or firm has its own
+        assertThat((List<Object>) data(f.staff.get(same.replace(f.today, plusDays(f.today, 366)) + "AB-0017"), ".purchases")).isEmpty();
+        assertThat((List<Object>) data(f.staff.get(same.replace(f.mandi, UUID.randomUUID().toString()) + "AB-0017"), ".purchases")).isEmpty();
+        Long mandiRow = jdbc.queryForObject("INSERT INTO mandis (name_en, name_hi, state) VALUES (?, 'दूसरी मंडी', 'Punjab') RETURNING id",
+                Long.class, "Other mandi " + UUID.randomUUID());
+        String otherMandi = jdbc.queryForObject("SELECT public_id::text FROM mandis WHERE id = ?", String.class, mandiRow);
+        assertThat(f.owner.post("/api/v1/firm-mandis", body("mandiId", otherMandi)).getStatus()).isEqualTo(201);
+        assertThat((List<Object>) data(f.staff.get(same.replace(f.mandi, otherMandi) + "AB-0017"), ".purchases")).isEmpty();
+        TickedFirm other = tickedFirm("Parchi Two");
+        other.simpleRules();
+        assertThat((List<Object>) data(other.owner.get("/api/v1/purchases/same-parchi?mandiId=" + other.mandi + "&date="
+                + other.today + "&number=AB-0017"), ".purchases")).isEmpty();
+
+        // Shown in the register, found by the search, and beside the bill in stock, dues and the statement
+        assertThat(f.owner.post("/api/v1/purchases/" + first + "/confirm", body("expectedNetPayable", "9900")).getStatus()).isEqualTo(200);
+        MockHttpServletResponse searched = f.staff.get("/api/v1/purchases?q=B-0017");
+        assertThat((List<String>) data(searched, ".items[*].lotRef")).containsExactly("ab-0017");
+        assertThat((List<Object>) data(f.staff.get("/api/v1/purchases?q=B-0018"), ".items")).isEmpty();
+        assertThat((String) data(f.staff.get("/api/v1/stock"), ".awaiting[0].lotRef")).isEqualTo("ab-0017");
+        assertThat((String) data(f.staff.get("/api/v1/farmer-payments/open-bills?farmerId=" + farmer), ".bills[0].lotRef")).isEqualTo("ab-0017");
+        assertThat((String) data(f.staff.get("/api/v1/farmers/" + farmer + "/statement"), ".entries[0].lotRef")).isEqualTo("ab-0017");
+
+        // The same number again is saved, not refused; it can be added after confirming too
+        String second = data(f.owner.post("/api/v1/purchases", plain), ".id");
+        assertThat(f.owner.post("/api/v1/purchases/" + second + "/confirm", body("expectedNetPayable", "9900")).getStatus()).isEqualTo(200);
+        MockHttpServletResponse added = putJson(f.staff, "/api/v1/purchases/" + second + "/details", body("lotRef", "AB-0017"));
+        assertThat((String) data(added, ".lotRef")).isEqualTo("AB-0017");
+        assertThat((List<Object>) data(f.staff.get(same + "ab-0017"), ".purchases")).hasSize(2);
+
+        // A cancelled purchase does not warn
+        f.owner.post("/api/v1/purchases/" + first + "/cancel", body("reason", "Entered twice"));
+        assertThat((List<String>) data(f.staff.get(same + "ab-0017"), ".purchases[*].id")).containsExactly(second);
+    }
+
+    @Test
+    void dashboardRupeesNeedTheirTick() throws Exception {
+        TickedFirm f = tickedFirm("Dashboard");
+        f.simpleRules();
+        String farmer = data(f.owner.post("/api/v1/farmers", body("name", "Jagtar Singh")), ".id");
+        String purchase = data(f.owner.post("/api/v1/purchases", f.purchaseJson(farmer, "[]")), ".id");
+        assertThat(f.owner.post("/api/v1/purchases/" + purchase + "/confirm", body("expectedNetPayable", "9900")).getStatus()).isEqualTo(200);
+
+        setTicks(f.id, f.staffMobile, java.util.EnumSet.complementOf(java.util.EnumSet.of(Permission.REPORT_DASHBOARD_MONEY)));
+        MockHttpServletResponse hidden = f.staff.get("/api/v1/dashboard");
+        assertThat((Integer) data(hidden, ".purchasesToday.count")).isEqualTo(1);
+        assertThat((Object) data(hidden, ".purchasesToday.amount")).isNull();
+        assertThat((Object) data(hidden, ".farmerPayables")).isNull();
+        assertThat((Object) data(hidden, ".totalMoney")).isNull();
+        assertThat((List<Object>) data(hidden, ".accounts")).isEmpty();
+
+        setTicks(f.id, f.staffMobile, List.of(Permission.REPORT_DASHBOARD_MONEY));
+        MockHttpServletResponse money = f.staff.get("/api/v1/dashboard");
+        assertThat((String) data(money, ".farmerPayables")).isEqualTo("9900.00");
+        assertThat((Object) data(money, ".purchasesToday")).isNull();
+        assertThat((Object) data(f.owner.get("/api/v1/dashboard"), ".purchasesToday.amount")).isNotNull();
+    }
+
+    @Test
+    void amountsAreLeftOutForThoseWhoMayNotSeeThem() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Hidden Money", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        owner.post("/api/v1/farmers", body("name", "Gurpreet Singh"));
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        addStaff(firmId, staffMobile);
+        putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
+
+        assertThat((Object) data(staff.get("/api/v1/money-accounts"), ".accounts[0].balance")).isEqualTo("0.00");
+        assertThat((Object) data(staff.get("/api/v1/farmers"), ".parties[0].balance")).isEqualTo("0.00");
+        assertThat((Object) data(staff.get("/api/v1/dashboard"), ".totalMoney")).isNotNull();
+
+        // Picks an account and a farmer, sees no balance; the dashboard shows only what the ticks allow
+        setTicks(firmId, staffMobile, List.of(Permission.PURCHASE_VIEW, Permission.PURCHASE_DRAFT));
+        assertThat(staff.get("/api/v1/money-accounts").getContentAsString()).contains("\"name\"").doesNotContain("\"0.00\"");
+        assertThat(staff.get("/api/v1/farmers").getContentAsString()).contains("Gurpreet Singh").doesNotContain("\"0.00\"");
+        MockHttpServletResponse dashboard = staff.get("/api/v1/dashboard");
+        assertThat(dashboard.getStatus()).isEqualTo(200);
+        assertThat((Integer) data(dashboard, ".purchasesToday.count")).isZero();
+        assertThat((List<Object>) data(dashboard, ".accounts")).isEmpty();
+        assertThat(dashboard.getContentAsString()).doesNotContain("\"0.00\"");
+    }
+
+    @Test
+    void ownerManagesRolesAndEachPersonsTicks() throws Exception {
+        String ownerMobile = newMobile();
+        Browser owner = registered(ownerMobile, "mandi@123");
+        String firmPublicId = data(owner.post("/api/v1/firms", body("name", "Roles", "mobile", ownerMobile)), ".id");
+        Long firmId = firmIdOf(firmPublicId);
+        String staffMobile = newMobile();
+        Browser staff = registered(staffMobile, "mandi@123");
+        MockHttpServletResponse roles = owner.get("/api/v1/firm-roles");
+        assertThat((List<String>) data(roles, ".roles[*].starterKey")).containsExactly("staff", "buying_agent", "accountant", "godown_keeper");
+        assertThat((List<Object>) data(roles, ".catalogue")).hasSize(Permission.values().length);
+        String agentRole = data(roles, ".roles[1].id");
+
+        // Added with a chosen role: its ticks are copied, and "who am I" gives them
+        MockHttpServletResponse added = owner.post("/api/v1/firm-users", body("name", "Ravi", "mobile", staffMobile, "firmRoleId", agentRole));
+        assertThat((String) data(added, ".firmRole.starterKey")).isEqualTo("buying_agent");
+        assertThat((Boolean) data(added, ".customised")).isFalse();
+        String ravi = data(added, ".id");
+        assertThat((List<String>) data(owner.get("/api/v1/me"), ".permissions")).hasSize(Permission.values().length);
+        putJson(staff, "/api/v1/me/active-firm", body("firmId", firmPublicId));
+        assertThat((List<String>) data(staff.get("/api/v1/me"), ".permissions")).contains("purchase.confirm").doesNotContain("sale.view");
+        assertThat(code(staff.get("/api/v1/sales"))).isEqualTo("PERMISSION_REQUIRED");
+
+        // Ticking for one person works from their next action, without signing in again
+        String ticks = "{\"firmRoleId\":\"" + agentRole + "\",\"permissions\":[%s]}";
+        String path = "/api/v1/firm-users/" + ravi + "/permissions";
+        MockHttpServletResponse saved = putJson(owner, path, ticks.formatted("\"sale.view\""));
+        assertThat((Boolean) data(saved, ".customised")).isTrue();
+        assertThat((List<String>) data(saved, ".permissions")).containsExactly("sale.view");
+        assertThat(staff.get("/api/v1/sales").getStatus()).isEqualTo(200);
+        assertThat(code(staff.get("/api/v1/purchases"))).isEqualTo("PERMISSION_REQUIRED");
+        assertThat(code(putJson(owner, path, ticks.formatted("\"sale.cancel\"")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(putJson(owner, path, ticks.formatted("\"sale.fly\"")))).isEqualTo("VALIDATION_FAILED");
+        assertThat(code(putJson(staff, path, ticks.formatted("\"sale.view\"")))).isEqualTo("OWNER_ONLY");
+        assertThat(code(staff.get("/api/v1/firm-roles"))).isEqualTo("OWNER_ONLY");
+        String me = data(owner.get("/api/v1/firm-users"), ".members[0].id");
+        assertThat(code(putJson(owner, "/api/v1/firm-users/" + me + "/permissions", ticks.formatted("")))).isEqualTo("MEMBER_IS_YOU");
+
+        // Changing the role leaves Ravi alone until it is applied
+        String rolePath = "/api/v1/firm-roles/" + agentRole;
+        MockHttpServletResponse changed = putJson(owner, rolePath, "{\"name\":\"Buyer\",\"permissions\":[\"purchase.view\"]}");
+        assertThat((String) data(changed, ".starterKey")).isEqualTo("buying_agent");
+        assertThat((Integer) data(changed, ".users")).isEqualTo(1);
+        assertThat((List<String>) data(staff.get("/api/v1/me"), ".permissions")).containsExactly("sale.view");
+        assertThat(owner.post(rolePath + "/apply", "{\"memberIds\":[\"" + ravi + "\"]}").getStatus()).isEqualTo(200);
+        assertThat((List<String>) data(staff.get("/api/v1/me"), ".permissions")).containsExactly("purchase.view");
+        assertThat(code(owner.post(rolePath + "/apply", "{\"memberIds\":[\"" + me + "\"]}"))).isEqualTo("CONFLICT");
+
+        // Add, a name used twice, delete: the ticks stay and the role is gone
+        String own = "{\"name\":\"%s\",\"permissions\":[]}";
+        assertThat(owner.post("/api/v1/firm-roles", own.formatted("Helper")).getStatus()).isEqualTo(201);
+        assertThat(code(owner.post("/api/v1/firm-roles", own.formatted("helper")))).isEqualTo("ROLE_NAME_TAKEN");
+        assertThat(owner.send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(rolePath)).getStatus()).isEqualTo(204);
+        assertThat(code(putJson(owner, path, ticks.formatted("")))).isEqualTo("ROLE_NOT_FOUND");
+        assertThat((List<String>) data(staff.get("/api/v1/me"), ".permissions")).containsExactly("purchase.view");
+        MockHttpServletResponse after = owner.get("/api/v1/firm-users");
+        assertThat((Object) data(after, ".members[1].firmRole")).isNull();
+        assertThat(count("SELECT count(*) FROM audit_log WHERE firm_id = ? AND entity_type = 'firm_role'", firmId)).isEqualTo(3);
+        assertThat(owner.get("/api/v1/audit-log?type=USER").getStatus()).isEqualTo(200);
     }
 }

@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import com.mandi.application.port.out.UserSessionsPort;
 
 /**
- * Ends sessions stored by Spring Session (sql/v1/15_session.sql). A session's principal name is
+ * Ends sessions stored by Spring Session (db/migration/V1_15__session.sql). A session's principal name is
  * the user's internal id (see {@code api.support.session.SessionAuth}).
  *
  * <p>The session store exists only when the app serves HTTP. Without it (a test or job that

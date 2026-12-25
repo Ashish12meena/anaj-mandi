@@ -187,6 +187,7 @@ SUPPORT             attachments   audit_log   print_log
 | role | `owner` \| `staff` |
 | status | `invited` \| `active` \| `deactivated` |
 | invited_by, invited_at | For staff added by an owner |
+| firm_role_id | The role whose permissions were last applied; empty for owners and "No role" (added 24 December 2026) |
 
 Rules:
 
@@ -198,6 +199,20 @@ Rules:
 - If a user already has that mobile, an `invited` membership is
   created for the existing user.
 - A firm must always have at least one active owner.
+
+**Roles and permissions** (added 24 December 2026, PRD §4.6)
+
+| Table | Holds |
+|---|---|
+| firm_roles | A firm's saved presets: name (unique in the firm), `starter_key` on the four every firm starts with |
+| firm_role_permissions | The permissions of a role |
+| firm_membership_permissions | The permissions of one staff member; **this is what the server checks** |
+
+- Choosing a role copies its permissions to the member; changing the role
+  later does not change the member.
+- Owners have every permission and no rows here.
+- A permission is a fixed key such as `purchase.cancel`; the list is in the
+  backend. Details: `sql/v1/README.md` §11.
 
 ### 3.4 platform_admins (PRD §4.8)
 
@@ -441,11 +456,11 @@ lines have no money effect.
 | Field | Notes |
 |---|---|
 | godown_id, crop_id, movement_date | |
-| movement_type | `purchase_receipt` \| `sale_dispatch` \| `transfer_out` \| `transfer_in` \| `adjustment` \| `opening` \| `reversal` |
-| quantity_kg | Signed: + in, − out |
-| bag_count | Optional, signed |
+| movement_type | `purchase_receipt` \| `sale_dispatch` \| `transfer_out` \| `transfer_in` \| `adjustment` \| `opening` \| `reversal` \| `bag_correction` |
+| quantity_kg | Signed: + in, − out; 0 only for a bag correction |
+| bag_count | Optional, signed; required for a bag correction |
 | cost_per_kg, total_cost | In: source cost. Out: current average |
-| source_type, source_id | Receipt, sale, transfer, adjustment, opening entry |
+| source_type, source_id | Receipt, sale, transfer, adjustment, opening entry, bag correction |
 | reverses_movement_id | For reversals |
 
 **stock_balances** — cache per `firm_id + godown_id + crop_id`:
@@ -462,6 +477,11 @@ Creates a `transfer_out` at the source's average cost and a matching
 godown_id, crop_id, quantity_kg (signed), reason (moisture_loss | damage |
 count_correction | other), notes, status`. Valued at current average
 cost.
+
+**stock_bag_corrections** (PRD §11.5) — `correction_date, godown_id,
+crop_id, old_count, new_count, reason (merged | split | torn |
+counting_mistake), notes, status`. Changes only `bag_count`: no weight,
+value or journal entry.
 
 ### 7.7 payments (PRD §12.2, §13, §14.6)
 
@@ -669,7 +689,7 @@ mime_type, size_bytes, uploaded_by`.
 **audit_log** — `firm_id (null for administrator actions), user_id,
 entity_type, entity_id, action (create, update, confirm, cancel, approve,
 reject, override, remove_line, lock, unlock, year_close, apply_standard,
-print, login_blocked, admin_change), before (json), after (json),
+print, export, login_blocked, admin_change), before (json), after (json),
 reason, at`. Append-only. OTP codes and passwords are never logged.
 
 **print_log** (PRD §10.3) — `firm_id, document_type (purchase_bill |
@@ -789,6 +809,6 @@ date (not locked) → firm rules closed/created as in 5.8 →
 - Document numbers unique per firm + type + financial year; assigned only
   on confirmation; never reused.
 - User mobile unique; unverified users cannot log in.
-- Owner-only actions per PRD §4.6 checked on the server, not only hidden
+- Permissions per PRD §4.6 checked on the server, not only hidden
   in the screen.
 - Platform administrators cannot read or write firm-owned records.

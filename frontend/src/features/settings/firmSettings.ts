@@ -2,11 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { apiGet, apiSend } from '@/services/api/client'
-import type { Role } from '@/features/auth/session'
 import { normaliseMobile } from '@/utils/mobile'
 import { demoActiveGodowns, demoSetDefaultGodown } from '@/features/stock/godowns'
 import { demoMandiOptions, demoSetDefaultMandi } from './mandis'
-import { currentUser, FINANCIAL_YEAR, firms as demoFirms } from '@/mocks/data'
+import { FINANCIAL_YEAR, firms as demoFirms } from '@/mocks/data'
 import { firmProfile } from '@/mocks/settings'
 
 /**
@@ -43,7 +42,6 @@ export type FirmSettings = {
   goLiveDate: string
   fyStartMonth: number
   lockDate: string | null
-  myRole: Role
   godowns: { id: string; name: string; isDefault: boolean }[]
   mandis: { id: string; name_en: string; name_hi: string | null; isDefault: boolean }[]
   financialYear: string
@@ -104,7 +102,7 @@ type SettingsWire = {
   id: string; name: string; ownerName: string | null; mobile: string; email: string | null; address: string | null
   city: string | null; district: string | null; state: string | null; pincode: string | null; businessInfo: string | null
   stockReceiptMode: 'ON_CONFIRM' | 'ON_RECEIPT'; defaultBillLanguage: 'EN' | 'HI'; goLiveDate: string
-  fyStartMonth: number; lockDate: string | null; myRole: 'OWNER' | 'STAFF'
+  fyStartMonth: number; lockDate: string | null
   godowns: { id: string; name: string; isDefault: boolean }[]
   mandis: { id: string; nameEn: string; nameHi: string | null; isDefault: boolean }[]
   financialYear: string
@@ -123,7 +121,6 @@ function fromWire(w: SettingsWire): FirmSettings {
     stockReceiptMode: w.stockReceiptMode === 'ON_RECEIPT' ? 'on_receipt' : 'on_confirm',
     defaultBillLanguage: w.defaultBillLanguage === 'HI' ? 'hi' : 'en',
     goLiveDate: w.goLiveDate, fyStartMonth: w.fyStartMonth, lockDate: w.lockDate,
-    myRole: w.myRole === 'OWNER' ? 'owner' : 'staff',
     godowns: w.godowns,
     mandis: w.mandis.map((m) => ({ id: m.id, name_en: m.nameEn, name_hi: m.nameHi, isDefault: m.isDefault })),
     financialYear: w.financialYear,
@@ -167,7 +164,7 @@ function demoSettings(firmId: string): FirmSettings {
     email: firm.id === 'f1' ? firmProfile.email : '',
     ...(DEMO_PLACES[firm.id] ?? { address: firm.address, city: firm.city, district: '', state: '', pincode: '' }),
     businessInfo: firm.businessInfo, stockReceiptMode: firm.stockReceiptMode, defaultBillLanguage: firm.defaultBillLanguage,
-    goLiveDate: firm.goLiveDate, fyStartMonth: 4, lockDate: firm.lockDate, myRole: currentUser.role,
+    goLiveDate: firm.goLiveDate, fyStartMonth: 4, lockDate: firm.lockDate,
     godowns: demoActiveGodowns(firmId),
     mandis: demoMandiOptions(firmId),
     financialYear: FINANCIAL_YEAR,

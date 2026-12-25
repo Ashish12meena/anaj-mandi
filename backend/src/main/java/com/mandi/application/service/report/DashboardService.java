@@ -40,8 +40,8 @@ import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.entity.stock.StockBalance;
 import com.mandi.domain.enums.ExpensePaymentStatus;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.PaymentKind;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.RecordStatus;
 
 /**
@@ -82,7 +82,7 @@ class DashboardService implements GetDashboardUseCase {
     @Transactional(readOnly = true)
     public DashboardResult get(DashboardQuery q) {
         long firmId = q.firmId();
-        MembershipRole role = access.roleOf(firmId, q.actorUserId());
+        FirmAccess.Member me = access.member(firmId, q.actorUserId());
         LocalDate today = books.today();
         ReportRepositoryPort.DocumentTotals bought = reports.purchaseTotals(firmId, today, today);
         ReportRepositoryPort.DocumentTotals sold = reports.saleTotals(firmId, today, today);
@@ -98,13 +98,26 @@ class DashboardService implements GetDashboardUseCase {
                 ExpensePaymentStatus.UNPAID, RecordStatus.ACTIVE, 0, 1));
         DeductionPage pending = deductions.search(firmId, new DeductionSearchCriteria(null, null, null, null, null, null, 0, 1));
 
-        return new DashboardResult(role, today, totals(bought), totals(sold), p.farmerPayables(), p.farmerAdvances(),
-                p.clientReceivables(), p.clientAdvances(), stock(firmId), p.notReceivedValue(), accounts, p.cashTotal(),
-                unpaid.unpaidCount(), unpaid.unpaidAmount(), pending.pendingCount(), pending.pendingAmount(), recent(firmId));
+        // Each part needs the tick of its area, and every rupee figure needs report.dashboard_money too.
+        boolean money = me.can(Permission.REPORT_DASHBOARD_MONEY);
+        boolean seesExpenses = me.can(Permission.EXPENSE_VIEW);
+        boolean seesDeductions = me.can(Permission.DEDUCTION_VIEW);
+        List<DashboardResult.Stock> held = !me.canAny(Permission.STOCK_VIEW, Permission.REPORT_STOCK) ? List.of()
+                : money ? stock(firmId)
+                : stock(firmId).stream().map(s -> new DashboardResult.Stock(s.cropId(), s.nameEn(), s.nameHi(), s.quantityKg(), null)).toList();
+        return new DashboardResult(today,
+                me.canAny(Permission.PURCHASE_VIEW, Permission.REPORT_PURCHASE_REGISTER) ? totals(bought, money) : null,
+                me.canAny(Permission.SALE_VIEW, Permission.REPORT_SALES_REGISTER) ? totals(sold, money) : null,
+                money ? p.farmerPayables() : null, money ? p.farmerAdvances() : null,
+                money ? p.clientReceivables() : null, money ? p.clientAdvances() : null,
+                held, money ? p.notReceivedValue() : null, money ? accounts : List.of(), money ? p.cashTotal() : null,
+                seesExpenses ? unpaid.unpaidCount() : 0, money && seesExpenses ? unpaid.unpaidAmount() : null,
+                seesDeductions ? pending.pendingCount() : 0, money && seesDeductions ? pending.pendingAmount() : null,
+                recent(firmId, me));
     }
 
-    private static DashboardResult.Totals totals(ReportRepositoryPort.DocumentTotals t) {
-        return new DashboardResult.Totals(t.count(), t.weightKg(), t.amount());
+    private static DashboardResult.Totals totals(ReportRepositoryPort.DocumentTotals t, boolean money) {
+        return new DashboardResult.Totals(t.count(), t.weightKg(), money ? t.amount() : null);
     }
 
     /** What all godowns hold, per crop, by crop name. */
@@ -128,12 +141,15 @@ class DashboardService implements GetDashboardUseCase {
         }).sorted(Comparator.comparing(DashboardResult.Stock::nameEn, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
     }
 
-    /** The latest of each kind, merged by when they were entered, newest first. */
-    private List<DashboardResult.Recent> recent(long firmId) {
-        List<Purchase> purchases = reports.latestPurchases(firmId, RECENT);
-        List<Sale> sales = reports.latestSales(firmId, RECENT);
-        List<Payment> payments = reports.latestPartyMoney(firmId, RECENT);
-        List<Expense> expenses = reports.latestExpenses(firmId, RECENT);
+    /** The latest of each kind this member may see, merged by when they were entered, newest first. */
+    private List<DashboardResult.Recent> recent(long firmId, FirmAccess.Member me) {
+        List<Purchase> purchases = me.can(Permission.PURCHASE_VIEW) ? reports.latestPurchases(firmId, RECENT) : List.of();
+        List<Sale> sales = me.can(Permission.SALE_VIEW) ? reports.latestSales(firmId, RECENT) : List.of();
+        List<Payment> payments = reports.latestPartyMoney(firmId, RECENT).stream()
+                .filter(x -> me.can(x.getKind() == PaymentKind.FARMER_PAYMENT ? Permission.FARMER_PAYMENT_VIEW
+                        : Permission.CLIENT_RECEIPT_VIEW))
+                .toList();
+        List<Expense> expenses = me.can(Permission.EXPENSE_VIEW) ? reports.latestExpenses(firmId, RECENT) : List.of();
         Set<Long> partyIds = new HashSet<>();
         purchases.forEach(x -> partyIds.add(x.getFarmerId()));
         sales.forEach(x -> partyIds.add(x.getClientId()));

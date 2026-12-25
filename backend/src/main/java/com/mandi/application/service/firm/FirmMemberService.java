@@ -7,7 +7,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -20,12 +22,14 @@ import com.mandi.application.port.in.ChangeMemberRoleUseCase;
 import com.mandi.application.port.in.DeactivateMemberUseCase;
 import com.mandi.application.port.in.ListFirmMembersUseCase;
 import com.mandi.application.port.in.ReactivateMemberUseCase;
+import com.mandi.application.port.in.SetMemberPermissionsUseCase;
 import com.mandi.application.port.in.dto.AddFirmMemberCommand;
 import com.mandi.application.port.in.dto.ChangeMemberRoleCommand;
 import com.mandi.application.port.in.dto.FirmMemberCommand;
 import com.mandi.application.port.in.dto.FirmMemberListResult;
 import com.mandi.application.port.in.dto.FirmMemberResult;
 import com.mandi.application.port.in.dto.FirmMembersQuery;
+import com.mandi.application.port.in.dto.SetMemberPermissionsCommand;
 import com.mandi.application.port.out.FirmRepositoryPort;
 import com.mandi.application.port.out.UserRepositoryPort;
 import com.mandi.application.service.audit.AuditRecorder;
@@ -33,12 +37,15 @@ import com.mandi.common.error.ApiException;
 import com.mandi.common.error.FieldErrorCode;
 import com.mandi.common.error.FieldViolation;
 import com.mandi.common.error.MandiErrorCode;
+import com.mandi.domain.entity.firm.FirmRole;
 import com.mandi.domain.entity.identity.FirmMembership;
 import com.mandi.domain.entity.identity.User;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MembershipStatus;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.MobileNumber;
+import com.mandi.domain.policy.StarterRoles;
 
 /**
  * Settings -> Users (PRD 4.1 "Adding staff", 4.6). Only an owner sees and changes the list.
@@ -52,7 +59,7 @@ import com.mandi.domain.policy.MobileNumber;
  */
 @Service
 class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase, ChangeMemberRoleUseCase,
-        DeactivateMemberUseCase, ReactivateMemberUseCase {
+        DeactivateMemberUseCase, ReactivateMemberUseCase, SetMemberPermissionsUseCase {
 
     private static final String ENTITY = "firm_membership";
     private static final int MAX_NAME = 100;
@@ -79,8 +86,9 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
         List<FirmMembership> memberships = firms.findMemberships(query.firmId());
         Map<Long, User> people = users.findAllById(memberships.stream().map(FirmMembership::getUserId).toList())
                 .stream().collect(Collectors.toMap(User::getId, Function.identity()));
+        List<FirmRole> roles = firms.findRoles(query.firmId());
         List<FirmMemberResult> members = memberships.stream()
-                .map(m -> toResult(m, people.get(m.getUserId()), query.actorUserId()))
+                .map(m -> toResult(m, people.get(m.getUserId()), query.actorUserId(), roles))
                 .sorted(Comparator.comparing((FirmMemberResult r) -> r.status() == MembershipStatus.DEACTIVATED)
                         .thenComparing(r -> r.role() != MembershipRole.OWNER)
                         .thenComparing(r -> r.name().toLowerCase()))
@@ -93,7 +101,7 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
     public FirmMemberResult add(AddFirmMemberCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        lockForOwner(firmId, actor);
+        access.lockForOwner(firmId, actor);
 
         List<FieldViolation> violations = new ArrayList<>();
         String mobile = MobileNumber.normalise(command.mobile()).orElse(null);
@@ -135,6 +143,15 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
         membership.setInvitedBy(actor);
         membership.setInvitedAt(now);
         membership.setCreatedBy(actor);
+        if (role == MembershipRole.STAFF) {
+            if (command.firmRoleId() == null) {
+                applyStaffRole(membership);
+            } else {
+                FirmRole chosen = role(firmId, command.firmRoleId());
+                membership.setFirmRoleId(chosen.getId());
+                membership.setPermissions(chosen.getPermissions());
+            }
+        }
         membership = firms.saveMembership(membership);
 
         Map<String, Object> after = new LinkedHashMap<>();
@@ -142,8 +159,11 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
         after.put("name", user.getName());
         after.put("role", role.name());
         after.put("status", membership.getStatus().name());
+        if (role == MembershipRole.STAFF) {
+            after.put("permissions", Ticks.text(membership.getPermissions()));
+        }
         audit.record(firmId, actor, ENTITY, membership.getId(), AuditAction.CREATE, null, after, null);
-        return toResult(membership, user, actor);
+        return toResult(membership, user, actor, firms.findRoles(firmId));
     }
 
     @Override
@@ -151,7 +171,7 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
     public FirmMemberResult changeRole(ChangeMemberRoleCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        lockForOwner(firmId, actor);
+        access.lockForOwner(firmId, actor);
         if (command.role() == null) {
             throw ApiException.invalid(List.of(new FieldViolation("role", FieldErrorCode.REQUIRED, "Choose owner or staff.")));
         }
@@ -161,7 +181,51 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
         }
         MembershipRole before = m.getRole();
         m.setRole(command.role());
+        if (command.role() == MembershipRole.OWNER) {
+            // Owners have everything: no ticks and no role are kept for them.
+            m.setFirmRoleId(null);
+            m.setPermissions(List.of());
+        } else {
+            applyStaffRole(m);
+        }
         return save(m, actor, Map.of("role", before.name()), Map.of("role", command.role().name()));
+    }
+
+    /** The role's name and the ticks are saved together; the ticks are what the server checks. */
+    @Override
+    @Transactional
+    public FirmMemberResult setPermissions(SetMemberPermissionsCommand command) {
+        Long firmId = command.firmId();
+        Long actor = command.actorUserId();
+        access.lockForOwner(firmId, actor);
+        FirmMembership m = changeable(firmId, actor, command.memberId());
+        if (m.getRole() == MembershipRole.OWNER) {
+            throw ApiException.of(MandiErrorCode.MEMBER_IS_OWNER);
+        }
+        List<FieldViolation> problems = new ArrayList<>();
+        Set<Permission> ticks = Ticks.read(command.permissions(), problems);
+        if (!problems.isEmpty()) {
+            throw ApiException.invalid(problems);
+        }
+        FirmRole role = command.firmRoleId() == null ? null : role(firmId, command.firmRoleId());
+        Long roleId = role == null ? null : role.getId();
+
+        Map<String, Object> before = new LinkedHashMap<>();
+        Map<String, Object> after = new LinkedHashMap<>();
+        if (!Objects.equals(m.getFirmRoleId(), roleId)) {
+            before.put("firmRole", roleName(m));
+            after.put("firmRole", role == null ? null : role.getName());
+        }
+        if (!m.getPermissions().equals(ticks)) {
+            before.put("permissions", Ticks.text(m.getPermissions()));
+            after.put("permissions", Ticks.text(ticks));
+        }
+        if (after.isEmpty()) {
+            return withUser(m, actor);
+        }
+        m.setFirmRoleId(roleId);
+        m.setPermissions(ticks);
+        return save(m, actor, before, after);
     }
 
     @Override
@@ -169,7 +233,7 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
     public FirmMemberResult deactivate(FirmMemberCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        lockForOwner(firmId, actor);
+        access.lockForOwner(firmId, actor);
         FirmMembership m = changeable(firmId, actor, command.memberId());
         if (m.getStatus() == MembershipStatus.DEACTIVATED) {
             return withUser(m, actor);
@@ -184,7 +248,7 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
     public FirmMemberResult reactivate(FirmMemberCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        lockForOwner(firmId, actor);
+        access.lockForOwner(firmId, actor);
         FirmMembership m = changeable(firmId, actor, command.memberId());
         if (m.getStatus() != MembershipStatus.DEACTIVATED) {
             return withUser(m, actor);
@@ -202,11 +266,24 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
 
     // ------------------------------------------------------------------ helpers
 
-    /** Owner check, then the firm row lock, then the check again: it may have changed while waiting. */
-    private void lockForOwner(Long firmId, Long actor) {
-        access.requireOwner(firmId, actor);
-        firms.lockFirm(firmId).orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
-        access.requireOwner(firmId, actor);
+    /**
+     * A new staff member, or an owner made staff, gets the firm's Staff role ticks: what staff could
+     * do before permissions existed. If the owner deleted that role, the starter ticks are used and
+     * no role is recorded ("No role").
+     */
+    private void applyStaffRole(FirmMembership m) {
+        Optional<FirmRole> staff = firms.findStarterRole(m.getFirmId(), StarterRoles.STAFF.key());
+        m.setFirmRoleId(staff.map(FirmRole::getId).orElse(null));
+        m.setPermissions(staff.map(FirmRole::getPermissions).orElse(StarterRoles.STAFF.permissions()));
+    }
+
+    private FirmRole role(Long firmId, UUID roleId) {
+        return firms.findRole(firmId, roleId).orElseThrow(() -> ApiException.of(MandiErrorCode.ROLE_NOT_FOUND));
+    }
+
+    private String roleName(FirmMembership m) {
+        return firms.findRoles(m.getFirmId()).stream().filter(r -> r.getId().equals(m.getFirmRoleId()))
+                .map(FirmRole::getName).findFirst().orElse(null);
     }
 
     private FirmMembership changeable(Long firmId, Long actor, UUID memberId) {
@@ -234,11 +311,14 @@ class FirmMemberService implements ListFirmMembersUseCase, AddFirmMemberUseCase,
     }
 
     private FirmMemberResult withUser(FirmMembership m, Long actor) {
-        return toResult(m, users.findById(m.getUserId()).orElse(null), actor);
+        return toResult(m, users.findById(m.getUserId()).orElse(null), actor, firms.findRoles(m.getFirmId()));
     }
 
-    private static FirmMemberResult toResult(FirmMembership m, User user, Long actor) {
+    private static FirmMemberResult toResult(FirmMembership m, User user, Long actor, List<FirmRole> roles) {
+        FirmRole role = roles.stream().filter(r -> r.getId().equals(m.getFirmRoleId())).findFirst().orElse(null);
         return new FirmMemberResult(m.getPublicId(), user == null ? "" : user.getName(), user == null ? "" : user.getMobile(),
-                m.getRole(), m.getStatus(), m.getInvitedAt(), m.getLastActiveAt(), m.getUserId().equals(actor));
+                m.getRole(), m.getStatus(), m.getInvitedAt(), m.getLastActiveAt(), m.getUserId().equals(actor),
+                role == null ? null : new FirmMemberResult.FirmRoleRef(role.getPublicId(), role.getName(), role.getStarterKey()),
+                role != null && !role.getPermissions().equals(m.getPermissions()), m.getPermissions());
     }
 }

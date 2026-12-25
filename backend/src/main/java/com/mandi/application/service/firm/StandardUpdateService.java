@@ -45,7 +45,7 @@ import com.mandi.domain.entity.settings.RoundingRule;
 import com.mandi.domain.entity.settings.WeightDeductionRule;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.ExpenseCategoryKey;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 
 /**
  * "Updated standard charges available" (PRD 5.1; Data Model 5.8, 12.6). The platform publishes
@@ -94,7 +94,7 @@ class StandardUpdateService implements GetStandardUpdateUseCase, ApplyStandardUp
     @Override
     @Transactional(readOnly = true)
     public StandardUpdateResult get(StandardUpdateQuery query) {
-        access.requireOwner(query.firmId(), query.actorUserId());
+        access.require(query.firmId(), query.actorUserId(), Permission.SETTINGS_MANDIS);
         FirmMandi firmMandi = mandiAccess.firmMandi(query.firmId(), query.mandiId());
         Mandi mandi = mandi(firmMandi);
         Plan plan = plan(query.firmId(), firmMandi, mandi, null, null);
@@ -127,7 +127,7 @@ class StandardUpdateService implements GetStandardUpdateUseCase, ApplyStandardUp
     public MandiRulesResult apply(ApplyStandardUpdateCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        FirmMandi firmMandi = mandiAccess.lockForOwner(firmId, actor, command.mandiId());
+        FirmMandi firmMandi = mandiAccess.lockForChange(firmId, actor, command.mandiId());
         Mandi mandi = mandi(firmMandi);
         int from = firmMandi.getAppliedStandardVersion();
         int to = mandi.getStandardSettingsVersion();
@@ -187,7 +187,7 @@ class StandardUpdateService implements GetStandardUpdateUseCase, ApplyStandardUp
         after.put("roundingRules", plan.roundings().size());
         after.put("bagWeights", plan.bagWeights().size());
         audit.record(firmId, actor, "firm_mandi", firmMandi.getId(), AuditAction.APPLY_STANDARD, before, after, null);
-        return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+        return mandiAccess.rules(firmId, firmMandi);
     }
 
     /**

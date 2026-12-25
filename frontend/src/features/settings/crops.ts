@@ -3,8 +3,6 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
-import type { Role } from '@/features/auth/session'
-import { currentUser } from '@/mocks/data'
 import { cropSettings } from '@/mocks/settings'
 import { stockBalances } from '@/mocks/stock'
 
@@ -26,7 +24,7 @@ export type Crop = {
   /** Decimal string in kg, e.g. "37.5"; null when the firm has no default. */
   bagWeightKg: string | null
 }
-export type CropList = { myRole: Role; crops: Crop[] }
+export type CropList = { crops: Crop[] }
 export type CropInput = { nameEn: string; nameHi: string; bagWeightKg: string }
 
 const key = (firmId: string | undefined) => ['crops', firmId] as const
@@ -80,8 +78,8 @@ const orNull = (v: string) => (v.trim() === '' ? null : v.trim())
 
 const backend: Source = {
   list: async () => {
-    const wire = await apiGet<{ myRole: 'OWNER' | 'STAFF'; crops: CropWire[] }>('/api/v1/crops')
-    return { myRole: wire.myRole === 'OWNER' ? 'owner' : 'staff', crops: wire.crops.map(fromWire) }
+    const wire = await apiGet<{ crops: CropWire[] }>('/api/v1/crops')
+    return { crops: wire.crops.map(fromWire) }
   },
   create: async (_f, i) => fromWire(await apiSend<CropWire>('POST', '/api/v1/crops', {
     nameEn: i.nameEn.trim(), nameHi: orNull(i.nameHi), bagWeightKg: bagWeightValue(i.bagWeightKg),
@@ -143,7 +141,7 @@ function demoBagWeight(typed: string): string | null {
 }
 
 const demo: Source = {
-  list: async (firmId) => ({ myRole: currentUser.role, crops: sorted(demoCrops(firmId)) }),
+  list: async (firmId) => ({ crops: sorted(demoCrops(firmId)) }),
   create: async (firmId, i) => {
     const crop: Crop = {
       id: `c${Date.now()}`, name_en: demoName(firmId, i.nameEn, null), name_hi: i.nameHi.trim() || null,

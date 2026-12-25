@@ -7,8 +7,7 @@ the committed template is `.env.example`.
 
 ```powershell
 cd D:\Project\mandi\backend
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,db-init"   # first time: creates the tables
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"           # normal run, http://localhost:8080
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"   # http://localhost:8080; creates or upgrades the tables by itself
 ```
 
 Full documentation: [docs/README.md](docs/README.md)

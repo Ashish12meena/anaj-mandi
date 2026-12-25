@@ -16,9 +16,11 @@ import com.mandi.application.port.out.StockMovementPage;
 import com.mandi.application.port.out.StockMovementView;
 import com.mandi.application.port.out.StockRecordRepositoryPort;
 import com.mandi.domain.entity.stock.StockAdjustment;
+import com.mandi.domain.entity.stock.StockBagCorrection;
 import com.mandi.domain.entity.stock.StockBalance;
 import com.mandi.domain.entity.stock.StockTransfer;
 import com.mandi.infrastructure.persistence.jpa.StockAdjustmentCommandRepository;
+import com.mandi.infrastructure.persistence.jpa.StockBagCorrectionCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.StockQueryRepository;
 import com.mandi.infrastructure.persistence.jpa.StockTransferCommandRepository;
 
@@ -31,12 +33,14 @@ class StockRecordRepositoryAdapter implements StockRecordRepositoryPort {
 
     private final StockTransferCommandRepository transfers;
     private final StockAdjustmentCommandRepository adjustments;
+    private final StockBagCorrectionCommandRepository bagCorrections;
     private final StockQueryRepository queries;
 
     StockRecordRepositoryAdapter(StockTransferCommandRepository transfers, StockAdjustmentCommandRepository adjustments,
-                                 StockQueryRepository queries) {
+                                 StockBagCorrectionCommandRepository bagCorrections, StockQueryRepository queries) {
         this.transfers = transfers;
         this.adjustments = adjustments;
+        this.bagCorrections = bagCorrections;
         this.queries = queries;
     }
 
@@ -70,6 +74,22 @@ class StockRecordRepositoryAdapter implements StockRecordRepositoryPort {
     @Override
     public List<StockAdjustment> findAdjustmentsById(long firmId, Collection<Long> ids) {
         return ids.isEmpty() ? List.of() : queries.findAdjustmentsById(firmId, ids);
+    }
+
+    @Override
+    public StockBagCorrection saveBagCorrection(StockBagCorrection correction) {
+        Objects.requireNonNull(correction.getFirmId(), "firmId");
+        return bagCorrections.saveAndFlush(correction);
+    }
+
+    @Override
+    public Optional<StockBagCorrection> lockBagCorrection(long firmId, UUID publicId) {
+        return queries.lockBagCorrection(firmId, publicId);
+    }
+
+    @Override
+    public List<StockBagCorrection> findBagCorrectionsById(long firmId, Collection<Long> ids) {
+        return ids.isEmpty() ? List.of() : queries.findBagCorrectionsById(firmId, ids);
     }
 
     @Override

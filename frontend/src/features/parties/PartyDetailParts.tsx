@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Loader2, MapPin, Phone, type LucideIcon } from 'lucide-react'
 import type { UseQueryResult } from '@tanstack/react-query'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -40,7 +40,7 @@ export function PartyQueryState({ query, title, notFound, backTo, icon, children
         <Panel>
           {missing ? (
             <EmptyState icon={icon} message={notFound}
-              action={<Link to={backTo} className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} />
+              action={<ActionLink to={backTo} className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</ActionLink>} />
           ) : (
             <div className="space-y-3 px-5 py-6">
               <p className="text-sm text-danger" role="alert">{errorText(t, query.error)}</p>
@@ -71,13 +71,13 @@ export function PartyDeactivatedNote({ text }: { text: string }) {
   return <p role="status" className="rounded-lg border border-line bg-surface-muted px-5 py-3 text-sm text-ink-secondary">{text}</p>
 }
 
-/** Every contact detail, with "Deactivate" in the panel header while the record is active. */
-export function PartyContactPanel({ party, villageLabel, onDeactivate }: { party: Party; villageLabel: string; onDeactivate: () => void }) {
+/** Every contact detail, with "Deactivate" in the panel header while the record is active and the person may do it. */
+export function PartyContactPanel({ party, villageLabel, onDeactivate }: { party: Party; villageLabel: string; onDeactivate?: () => void }) {
   const { t } = useTranslation()
   return (
     <Panel>
       <PanelHeader title={t('parties.contact')}
-        actions={party.isActive && <Button size="sm" variant="ghost" onClick={onDeactivate}>{t('parties.deactivate')}</Button>} />
+        actions={party.isActive && onDeactivate && <Button size="sm" variant="ghost" onClick={onDeactivate}>{t('parties.deactivate')}</Button>} />
       <PanelBody className="grid gap-3 text-sm sm:grid-cols-3">
         <Detail label={t('parties.form.name')} value={party.name} />
         <Detail label={villageLabel} value={party.village} />

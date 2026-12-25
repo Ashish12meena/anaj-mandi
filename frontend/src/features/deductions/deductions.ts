@@ -3,6 +3,7 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { pageOf, pageParams, type PageNo } from '@/services/api/paging'
 import { farmers as sampleFarmers } from '@/mocks/data'
 import { deductionRequests, purchases as samplePurchases } from '@/mocks/transactions'
 
@@ -95,6 +96,9 @@ async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
 }
 
 /** Each takes an idempotency key (`newActionKey()`), made once per user action and sent again on a retry. */
+/** Every deduction that matches, for a file. */
+export const loadAllDeductions = async (filters: DeductionFilters) => (await source.list(filters, 'all', 0)).items
+
 export const deductionsApi = {
   /** Any member: it waits for the owner. */
   request: (firmId: string, input: DeductionInput, key: string) => changed(firmId, source.request(input, key)),
@@ -108,7 +112,7 @@ export const deductionsApi = {
 }
 
 type Source = {
-  list(f: DeductionFilters, page: number, size: number): Promise<DeductionList>
+  list(f: DeductionFilters, page: PageNo, size: number): Promise<DeductionList>
   request(input: DeductionInput, key: string): Promise<Deduction>
   approve(id: string, effectiveDate: string | null, note: string, key: string): Promise<Deduction>
   reject(id: string, note: string, key: string): Promise<Deduction>
@@ -134,8 +138,8 @@ export const deductionFromWire = (w: DeductionWire): Deduction => ({
   cancelledBy: w.cancelledBy ?? '', cancelReason: w.cancelReason ?? '',
 })
 
-export const listQuery = (f: DeductionFilters, page: number, size: number) => {
-  const p = new URLSearchParams({ page: String(page), size: String(size) })
+export const listQuery = (f: DeductionFilters, page: PageNo, size: number) => {
+  const p = pageParams(page, size)
   if (f.from) p.set('from', f.from)
   if (f.to) p.set('to', f.to)
   if (f.farmer) p.set('farmerId', f.farmer)
@@ -188,7 +192,7 @@ const demo: Source = {
       && (!q || [d.farmer?.name ?? '', d.reason].some((x) => x.toLowerCase().includes(q))))
       .sort((a, b) => b.date.localeCompare(a.date))
     const pending = demoRows.filter((d) => d.status === 'pending')
-    return { items: found.slice((page - 1) * size, page * size), total: found.length, pendingCount: pending.length,
+    return { items: pageOf(found, page, size), total: found.length, pendingCount: pending.length,
       pendingAmount: pending.reduce((s, d) => s.plus(d.amount), new Decimal(0)) }
   },
   // Design preview: nothing is stored; the dialogs say so.

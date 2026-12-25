@@ -9,7 +9,7 @@ import { BalanceCell, type BalanceWords } from './PartyBalance'
 import { cn } from '@/utils/cn'
 import { formatDate, formatRupees } from '@/utils/format'
 
-export type PickerParty = { id: string; name: string; village: string; mobile: string; balance?: Decimal }
+export type PickerParty = { id: string; name: string; village: string; mobile: string; balance?: Decimal | null }
 /** An unpaid bill of a party (payment / receipt screens). `ref` is already display text. */
 export type PickerBill = { id: string; ref: string; date: string; outstanding: Decimal }
 
@@ -31,8 +31,8 @@ type PickerProps = {
   addLabel: string
   /** Shown beside each party when balances are known ("Firm owes farmer" / "Advance"). */
   balanceWords?: BalanceWords
-  /** Renders the add dialog; receives the typed search text and a callback for the new id. */
-  renderAdd: (props: { open: boolean; onOpenChange: (o: boolean) => void; initialName: string; onAdded: (p: { id: string }) => void }) => ReactNode
+  /** Renders the add dialog; receives the typed search text and a callback for the new id. Left out: no "Add new". */
+  renderAdd?: (props: { open: boolean; onOpenChange: (o: boolean) => void; initialName: string; onAdded: (p: { id: string }) => void }) => ReactNode
   id?: string
   'aria-invalid'?: boolean
   'aria-describedby'?: string
@@ -150,7 +150,7 @@ export const PartyPicker = forwardRef<HTMLButtonElement, PickerProps>(function P
     </ul>
   )
 
-  const addButton = (className: string) => (
+  const addButton = (className: string) => renderAdd && (
     <button type="button" onClick={startAdding}
       className={cn('flex w-full items-center gap-2 border-t border-line text-sm font-medium text-primary hover:bg-surface-muted', className)}>
       <Plus className="size-4" aria-hidden="true" /> {addLabel}
@@ -193,7 +193,7 @@ export const PartyPicker = forwardRef<HTMLButtonElement, PickerProps>(function P
           </Popover.Portal>
         </Popover.Root>
       )}
-      {renderAdd({ open: adding, onOpenChange: setAdding, initialName: query, onAdded: (p) => onChange(p.id) })}
+      {renderAdd?.({ open: adding, onOpenChange: setAdding, initialName: query, onAdded: (p) => onChange(p.id) })}
     </>
   )
 })

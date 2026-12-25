@@ -5,10 +5,9 @@ import java.util.List;
 import java.util.UUID;
 
 import com.mandi.application.port.in.dto.DashboardResult;
-import com.mandi.domain.enums.MembershipRole;
 
 /** Today's figures (PRD 19.1), each separate. */
-public record DashboardResponse(MembershipRole myRole, LocalDate today, Totals purchasesToday, Totals salesToday,
+public record DashboardResponse(LocalDate today, Totals purchasesToday, Totals salesToday,
                                 String farmerPayables, String farmerAdvances, String clientReceivables, String clientAdvances,
                                 List<Stock> stock, String notReceivedValue, List<Account> accounts, String totalMoney,
                                 long unpaidExpenseCount, String unpaidExpenses, long pendingDeductionCount,

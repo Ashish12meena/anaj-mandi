@@ -17,7 +17,7 @@ import type { SalePreview } from '../calculation/saleCalculation'
  * RECEIVABLE -> cost of goods -> firm-paid -> SALE MARGIN -> stock left. "Other party" lines are
  * shown for information with no money effect (PRD 14.3).
  */
-export function SaleCalculationPanel({ id, preview, rate, rateUnit, avgCostPerKg, optionalRules, actions, onOverride, onToggleRemove, onAdd, onAddOneOff }: {
+export function SaleCalculationPanel({ id, preview, rate, rateUnit, avgCostPerKg, optionalRules, actions, onOverride, onToggleRemove, canOverride, onAdd, onAddOneOff }: {
   id?: string
   preview: SalePreview
   rate?: string
@@ -27,6 +27,8 @@ export function SaleCalculationPanel({ id, preview, rate, rateUnit, avgCostPerKg
   actions: ReactNode
   onOverride: (line: ChargeLineResult) => void
   onToggleRemove: (line: ChargeLineResult) => void
+  /** The person may change or remove a calculated charge. */
+  canOverride: boolean
   onAdd: (ruleId: string) => void
   onAddOneOff: () => void
 }) {
@@ -35,7 +37,7 @@ export function SaleCalculationPanel({ id, preview, rate, rateUnit, avgCostPerKg
   const qtl = t('common.qtl')
   const lineRow = (line: ChargeLineResult) => (
     <ChargeRow key={line.rule.id} line={line} name={pickName({ name_en: line.rule.nameEn, name_hi: line.rule.nameHi }, i18n.language)}
-      basis={chargeBasisText(line, t)} onOverride={() => onOverride(line)} onToggleRemove={() => onToggleRemove(line)} />
+      basis={chargeBasisText(line, t)} canOverride={canOverride} onOverride={() => onOverride(line)} onToggleRemove={() => onToggleRemove(line)} />
   )
   const q = preview.quantityKg
 

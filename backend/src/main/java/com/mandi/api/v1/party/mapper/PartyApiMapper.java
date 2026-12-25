@@ -33,8 +33,8 @@ public class PartyApiMapper {
 
     public PartyResponse toResponse(PartyResult p) {
         return new PartyResponse(p.id(), p.type().name(), p.name(), p.mobile(), p.email(), p.villageCity(), p.address(),
-                p.district(), p.state(), p.notes(), p.isActive(), p.balance().toPlainString(), p.lastActivityOn(),
-                p.createdAt());
+                p.district(), p.state(), p.notes(), p.isActive(),
+                p.balance() == null ? null : p.balance().toPlainString(), p.lastActivityOn(), p.createdAt());
     }
 
     public SameMobileResponse toResponse(SameMobileResult result) {

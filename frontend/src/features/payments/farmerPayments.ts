@@ -3,6 +3,7 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { pageOf, pageParams, type PageNo } from '@/services/api/paging'
 import { firms, moneyAccounts as sampleAccounts, openingPartyBalances } from '@/mocks/data'
 import { farmerLedger, farmerPayments as samplePayments, purchases as samplePurchases } from '@/mocks/transactions'
 import { allFarmers } from '@/mocks/farmerStore'
@@ -25,6 +26,8 @@ export type FarmerBill = {
   kind: BillKind
   /** Bill number; '' for an opening balance. */
   ref: string
+  /** Boli Parchi No.; '' when none. */
+  parchi: string
   date: string
   amount: Decimal
   paid: Decimal
@@ -60,7 +63,7 @@ export type FarmerPaymentInput = {
 }
 
 export type StatementSource = 'purchase' | 'payment' | 'opening' | 'deduction'
-export type FarmerStatementEntry = { date: string; source: StatementSource; cancelled: boolean; ref: string; sourceId: string | null; change: Decimal }
+export type FarmerStatementEntry = { date: string; source: StatementSource; cancelled: boolean; ref: string; parchi: string; sourceId: string | null; change: Decimal }
 export type FarmerStatement = { balance: Decimal; entries: FarmerStatementEntry[] }
 
 export const PAYMENTS_PAGE_SIZE = 50
@@ -103,6 +106,9 @@ async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
   return value
 }
 
+/** Every payment that matches, for a file. */
+export const loadAllFarmerPayments = async (filters: FarmerPaymentFilters) => (await source.list(filters, 'all', 0)).items
+
 export const farmerPaymentsApi = {
   /** Takes an idempotency key (`newActionKey()`), made once per user action and sent again on a retry. */
   record: (firmId: string, input: FarmerPaymentInput, key: string) => changed(firmId, source.record(input, key)),
@@ -111,7 +117,7 @@ export const farmerPaymentsApi = {
 }
 
 type Source = {
-  list(f: FarmerPaymentFilters, page: number, size: number): Promise<FarmerPaymentPage>
+  list(f: FarmerPaymentFilters, page: PageNo, size: number): Promise<FarmerPaymentPage>
   openBills(farmerId?: string): Promise<FarmerBill[]>
   statement(farmerId: string): Promise<FarmerStatement>
   record(input: FarmerPaymentInput, key: string): Promise<FarmerPaymentRecord>
@@ -131,8 +137,8 @@ type PaymentWire = {
   allocations: { billId: string; billKind: string; billRef: string | null; billDate: string; amount: string; status: string }[]
   cancelReason: string | null
 }
-type BillWire = { id: string; kind: string; ref: string | null; date: string; amount: string; paid: string; outstanding: string; farmer: PartyWire }
-type StatementWire = { balance: string; entries: { date: string; source: string; cancelled: boolean; ref: string | null; sourceId: string | null; change: string }[] }
+type BillWire = { id: string; kind: string; ref: string | null; lotRef: string | null; date: string; amount: string; paid: string; outstanding: string; farmer: PartyWire }
+type StatementWire = { balance: string; entries: { date: string; source: string; cancelled: boolean; ref: string | null; lotRef: string | null; sourceId: string | null; change: string }[] }
 
 const party = (w: PartyWire | null): PartyRef => ({ id: w?.id ?? '', name: w?.name ?? '', village: w?.village ?? '' })
 const kind = (w: string): BillKind => (w === 'OPENING_BALANCE' ? 'opening' : 'purchase')
@@ -147,7 +153,7 @@ const paymentFromWire = (w: PaymentWire): FarmerPaymentRecord => ({
 })
 
 const billFromWire = (w: BillWire): FarmerBill => ({
-  id: w.id, kind: kind(w.kind), ref: w.ref ?? '', date: w.date, amount: new Decimal(w.amount), paid: new Decimal(w.paid),
+  id: w.id, kind: kind(w.kind), ref: w.ref ?? '', parchi: w.lotRef ?? '', date: w.date, amount: new Decimal(w.amount), paid: new Decimal(w.paid),
   outstanding: new Decimal(w.outstanding), farmer: party(w.farmer),
 })
 
@@ -155,8 +161,8 @@ const SOURCES: Record<string, StatementSource> = {
   PURCHASE: 'purchase', PAYMENT: 'payment', OPENING_BALANCE_ENTRY: 'opening', FARMER_ADJUSTMENT_REQUEST: 'deduction',
 }
 
-const listQuery = (f: FarmerPaymentFilters, page: number, size: number) => {
-  const p = new URLSearchParams({ page: String(page), size: String(size) })
+const listQuery = (f: FarmerPaymentFilters, page: PageNo, size: number) => {
+  const p = pageParams(page, size)
   if (f.from) p.set('from', f.from)
   if (f.to) p.set('to', f.to)
   if (f.q.trim()) p.set('q', f.q.trim())
@@ -180,7 +186,7 @@ const backend: Source = {
     return {
       balance: new Decimal(w.balance),
       entries: w.entries.map((e) => ({ date: e.date, source: SOURCES[e.source] ?? 'deduction', cancelled: e.cancelled, ref: e.ref ?? '',
-        sourceId: e.sourceId, change: new Decimal(e.change) })),
+        parchi: e.lotRef ?? '', sourceId: e.sourceId, change: new Decimal(e.change) })),
     }
   },
   record: async (i, key) => paymentFromWire(await apiSend<PaymentWire>('POST', '/api/v1/farmer-payments', {
@@ -201,10 +207,10 @@ const farmerRef = (id: string): PartyRef => {
 
 const demoBills = (farmerId?: string): FarmerBill[] => [
   ...openingPartyBalances.filter((o) => o.kind === 'farmer' && (!farmerId || o.partyId === farmerId) && Number(o.amount) > 0)
-    .map((o) => ({ id: o.id, kind: 'opening' as const, ref: '', date: firms[0].goLiveDate, amount: new Decimal(o.amount), paid: ZERO,
+    .map((o) => ({ id: o.id, kind: 'opening' as const, ref: '', parchi: '', date: firms[0].goLiveDate, amount: new Decimal(o.amount), paid: ZERO,
       outstanding: new Decimal(o.amount), farmer: farmerRef(o.partyId) })),
   ...samplePurchases.filter((p) => (!farmerId || p.farmerId === farmerId) && p.status === 'confirmed' && p.outstanding.gt(0))
-    .map((p) => ({ id: p.id, kind: 'purchase' as const, ref: p.billNo!, date: p.date, amount: p.netPayable, paid: p.paidAmount,
+    .map((p) => ({ id: p.id, kind: 'purchase' as const, ref: p.billNo!, parchi: p.details?.lotRef ?? '', date: p.date, amount: p.netPayable, paid: p.paidAmount,
       outstanding: p.outstanding, farmer: farmerRef(p.farmerId) })),
 ].sort((a, b) => Number(a.kind !== 'opening') - Number(b.kind !== 'opening') || a.date.localeCompare(b.date))
 
@@ -231,12 +237,13 @@ const demo: Source = {
         && (!f.mode || r.mode === f.mode) && (!f.farmer || r.farmer.id === f.farmer)
         && (!q || r.farmer.name.toLowerCase().includes(q) || r.voucherNo.toLowerCase().includes(q)))
       .sort((a, b) => b.date.localeCompare(a.date) || b.voucherNo.localeCompare(a.voucherNo))
-    return { items: found.slice((page - 1) * size, page * size), total: found.length, page, size,
+    return { items: pageOf(found, page, size), total: found.length, page: page === 'all' ? 1 : page, size,
       totalAmount: found.reduce((s, r) => s.plus(r.amount), ZERO) }
   },
   openBills: async (farmerId) => demoBills(farmerId),
   statement: async (farmerId) => {
     const entries = farmerLedger(farmerId).map((e) => ({ date: e.date, source: e.kind, cancelled: false, ref: e.ref,
+      parchi: (e.kind === 'purchase' && samplePurchases.find((p) => p.id === e.linkId)?.details?.lotRef) || '',
       sourceId: e.linkId ?? null, change: e.change }))
     return { balance: entries.reduce((s, e) => s.plus(e.change), ZERO), entries }
   },

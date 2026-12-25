@@ -22,7 +22,7 @@ import com.mandi.domain.enums.RecordStatus;
 /**
  * An opening balance on the go-live date (PRD 16).
  *
- * <p>Table {@code opening_balance_entries} - sql/v1/10_opening.sql. The database enforces that file's
+ * <p>Table {@code opening_balance_entries} - db/migration/V1_10__opening.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

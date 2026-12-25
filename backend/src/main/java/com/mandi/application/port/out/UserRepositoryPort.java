@@ -6,7 +6,7 @@ import java.util.Optional;
 
 import com.mandi.domain.entity.identity.User;
 
-/** Users (sql/v1/01_identity.sql). Not firm-owned: login happens before a firm is chosen. */
+/** Users (db/migration/V1_01__identity.sql). Not firm-owned: login happens before a firm is chosen. */
 public interface UserRepositoryPort {
 
     Optional<User> findById(long userId);

@@ -19,10 +19,11 @@ public record FarmerStatementResult(UUID farmerId, BigDecimal balance, List<Entr
      * @param source    what posted it: PURCHASE, PAYMENT, OPENING_BALANCE_ENTRY, FARMER_ADJUSTMENT_REQUEST
      * @param cancelled true for the entry a cancellation posted
      * @param ref       the bill or voucher number (null for an opening balance)
+     * @param lotRef    a purchase's Boli Parchi No. (null for anything else)
      * @param sourceId  the record's id, to link to it
      * @param change    + the firm owes more, - less
      */
-    public record Entry(LocalDate date, JournalSourceType source, boolean cancelled, String ref, UUID sourceId,
+    public record Entry(LocalDate date, JournalSourceType source, boolean cancelled, String ref, String lotRef, UUID sourceId,
                         BigDecimal change) {
     }
 }

@@ -153,6 +153,10 @@ export const stockTransfers = [
 export const stockAdjustments = [
   { id: 'ad1', date: '2026-11-28', godownId: 'g1', cropId: 'c2', kg: '-120', reason: 'moisture_loss' as const, note: 'Drying loss after rain' },
 ]
+/** Bag counts corrected after counting: `bags` is the difference; the weight does not change. */
+export const stockBagCorrections = [
+  { id: 'bc1', date: '2026-11-28', godownId: 'g1', cropId: 'c1', bags: 1, reason: 'merged' as const },
+]
 
 
 /**

@@ -1,9 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, Building2, Info, RotateCcw } from 'lucide-react'
 import Decimal from 'decimal.js'
 import { toast } from 'sonner'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
+import { ParchiNote } from '@/components/data-display/ParchiNote'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -112,12 +114,13 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
 
   const s = summarizeAllocation(v.amount, bills, allocation)
   const amount = s.amount
-  const balance = party?.balance ?? new Decimal(0)
+  const balance = party?.balance ?? new Decimal(0)   // whoever may record sees it
   const balanceAfter = amount ? balance.minus(amount) : balance
   const account = accounts.find((a) => a.id === accountId)
-  const accountBalance = account?.balance ?? new Decimal(0)
-  const accountAfter = amount ? accountBalance.plus(amount.times(cfg.moneySign)) : accountBalance
-  const goesNegative = accountAfter.isNegative()
+  // Null for a person who may record payments but not see what the accounts hold.
+  const accountBalance = account?.balance ?? null
+  const accountAfter = accountBalance && (amount ? accountBalance.plus(amount.times(cfg.moneySign)) : accountBalance)
+  const goesNegative = accountAfter?.isNegative() ?? false
   const excess = amount && balance.gt(0) && amount.gt(balance) ? amount.minus(balance) : null
   const allAdvance = Boolean(amount && party && !balance.gt(0))
   const words = cfg.words(t)
@@ -167,7 +170,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
             <Building2 className="size-4 text-primary" aria-hidden="true" />{t('newPurchase.firmContext', { firm: firm.name })}
           </span>
         }
-        actions={<Link to={cfg.basePath} className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t(`${ns}.title`)}</Link>}
+        actions={<ActionLink to={cfg.basePath} className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t(`${ns}.title`)}</ActionLink>}
       />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
@@ -192,7 +195,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
                 <Input inputMode="decimal" unit="₹" value={v.amount} onChange={set('amount')} />
               </Field>
               <Field label={t('money.fields.account')} required error={show('account')}
-                helper={account ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined}>
+                helper={accountBalance ? `${t('money.summary.balanceNow')}: ${formatRupees(accountBalance)}` : undefined}>
                 <Select value={accountId} onChange={set('accountId')}>
                   {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </Select>
@@ -243,7 +246,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
                     const err = s.lineErrors[b.id]
                     return (
                       <Tr key={b.id}>
-                        <Td primary className="whitespace-nowrap"><Link to={b.to} className="font-medium text-primary hover:underline">{b.ref === OPENING_REF ? t('openingBalances.item') : b.ref}</Link></Td>
+                        <Td primary className="whitespace-nowrap"><RecordLink to={b.to} className="font-medium text-primary hover:underline">{b.ref === OPENING_REF ? t('openingBalances.item') : b.ref}</RecordLink><ParchiNote number={b.parchi} /></Td>
                         <Td className="whitespace-nowrap">{formatDate(b.date)}</Td>
                         <Td numeric>{formatRupees(b.amount)}</Td>
                         <Td numeric>{formatRupees(b.outstanding)}</Td>
@@ -291,10 +294,10 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
             </Block>
             <Block>
               <p className="text-xs text-ink-secondary">{t(`${ns}.moneyDirection`)} {account?.name ?? '–'}</p>
-              <Line label={t('money.summary.accountNow', { account: account?.name ?? '' })} value={formatRupees(accountBalance)} />
-              <Line label={t('money.summary.accountAfter', { account: account?.name ?? '' })} value={formatRupees(accountAfter)} strong tone={goesNegative ? 'danger' : undefined} />
+              {accountBalance && <Line label={t('money.summary.accountNow', { account: account?.name ?? '' })} value={formatRupees(accountBalance)} />}
+              {accountAfter && <Line label={t('money.summary.accountAfter', { account: account?.name ?? '' })} value={formatRupees(accountAfter)} strong tone={goesNegative ? 'danger' : undefined} />}
             </Block>
-            {account && <NegativeBalanceCheck accountName={account.name} after={accountAfter} checked={negativeOk} onChange={setNegativeOk} className="rounded-none px-5" />}
+            {account && accountAfter && <NegativeBalanceCheck accountName={account.name} after={accountAfter} checked={negativeOk} onChange={setNegativeOk} className="rounded-none px-5" />}
             <p className="px-5 py-3 text-xs text-ink-secondary">{t('money.recordOnly')}</p>
           </dl>
           <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-4">
@@ -322,7 +325,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
             <p className="text-sm font-semibold text-ink">{t('money.effectsTitle')}</p>
             <ul className="space-y-2 text-sm text-ink">
               <Effect>{t(`${ns}.effects.balance`, { name: party.name, before: balanceInWords(balance, words), after: balanceInWords(balanceAfter, words) })}</Effect>
-              <Effect>{t(`${ns}.effects.money`, { account: account.name, before: formatRupees(accountBalance), after: formatRupees(accountAfter) })}</Effect>
+              {accountBalance && accountAfter && <Effect>{t(`${ns}.effects.money`, { account: account.name, before: formatRupees(accountBalance), after: formatRupees(accountAfter) })}</Effect>}
               {appliedBills.length > 0 && <Effect>{t(`${ns}.effects.applied`, { bills: appliedBills.map((b) => `${b.ref === OPENING_REF ? t('openingBalances.item') : b.ref} ${formatRupees(allocation[b.id])}`).join(', ') })}</Effect>}
               {s.advance.gt(0) && <Effect>{t(`${ns}.effects.advance`, { amount: formatRupees(s.advance), name: party.name })}</Effect>}
             </ul>

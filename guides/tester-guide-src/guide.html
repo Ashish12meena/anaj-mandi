@@ -105,7 +105,7 @@
     </table>
   </div>
 
-  <div class="foot">Version: design preview, 1 December 2026 · The app uses <b>sample data only</b>. Nothing you enter is saved or sent anywhere.</div>
+  <div class="foot">Version: design preview, 25 December 2026 · The app uses <b>sample data only</b>. Nothing you enter is saved or sent anywhere.</div>
 </section>
 
 <!-- ================= CONTENTS ================= -->
@@ -272,19 +272,31 @@
   <table class="grid">
     <tr><th style="width:40mm">Screen (menu)</th><th>What to try</th></tr>
     <tr><td><b>Sales</b> → <span class="btn">New Sale</span></td><td>Choose a mill (e.g. Shree Ganesh Flour Mill), crop and godown. The available stock is shown before you enter the quantity. Enter quantity and rate and read the calculation and margin. Try selling more than is in stock: the app should stop you.</td></tr>
-    <tr><td><b>Stock</b></td><td>How much of each crop is in each godown, in quintal and kg, with value. Try <span class="btn">Transfer Stock</span> between godowns and <span class="btn">Stock Adjustment</span> (owner only).</td></tr>
+    <tr><td><b>Stock</b></td><td>How much of each crop is in each godown, in quintal and kg, with value. Try <span class="btn">Transfer Stock</span> between godowns and <span class="btn">Stock Adjustment</span> (the owner, or staff the owner allows). <span class="btn">Correct Bag Count</span> changes only the number of bags, never the weight or value; it shows in Stock Movements, where it can be cancelled.</td></tr>
     <tr><td><b>Stock Movements</b></td><td>Every bag in and out, with the running balance.</td></tr>
     <tr><td><b>Client Receipts</b></td><td>Money received from mills, applied to their bills.</td></tr>
     <tr><td><b>Expenses</b></td><td>Labour, transport, electricity… paid or unpaid. Some are created automatically from purchase charges.</td></tr>
     <tr><td><b>Cash &amp; Bank</b></td><td>Each cash or bank book with every entry and balance. These are only books: the app never moves real money.</td></tr>
-    <tr><td><b>Reports</b></td><td>Profit, margin per sale, farmer and client balances, charges, expenses. Each can be printed or downloaded as a spreadsheet (CSV).</td></tr>
+    <tr><td><b>Reports</b></td><td>Profit, margin per sale, farmer and client balances, charges, expenses. Each can be printed.</td></tr>
+    <tr><td><b>Export</b></td><td>On every list, report and statement, <span class="btn">Export</span> makes an Excel, CSV or PDF file of everything that matches the filters. For PDF, choose "Save as PDF" in the print window.</td></tr>
+    <tr><td><b>Activity</b></td><td>Under Settings, for the owner: what each person did today, this week or this month. Press a number to see the entries behind it.</td></tr>
     <tr><td><b>Financial Overview</b></td><td>What the firm has and owes on any date.</td></tr>
-    <tr><td><b>Settings</b></td><td>Firm details, mandis and charges, crops, users, opening balances, lock date, audit log (owner only).</td></tr>
+    <tr><td><b>Settings</b></td><td>Firm details, mandis and charges, crops, users and what each may do, opening balances, lock date, audit log. Changing these is for the owner, or staff the owner allows; users are always the owner's only.</td></tr>
   </table>
   <div class="two">
     <figure><img src="img/d-stock.png" alt="Stock screen"><figcaption>Stock by godown and crop.</figcaption></figure>
     <figure><img src="img/d-reports.png" alt="Reports"><figcaption>The Reports screen.</figcaption></figure>
   </div>
+
+  <h3>Decide what each staff member may do</h3>
+  <ol class="steps">
+    <li>Open <b>Settings</b> → <span class="btn">Users</span>. Each person has a role: Staff, Buying agent, Accountant or Godown keeper.</li>
+    <li>On a staff member's row tap <span class="btn">Permissions</span>.</li>
+    <li>Choose another <b>role</b> to fill in its ticks, or tick and untick single jobs. Tap <span class="btn">Save permissions</span>. The person then shows as <b>Customised</b>.</li>
+    <li>Open the <span class="btn">Roles</span> tab to see, change or add roles. Changing a role changes nobody until you tap <span class="btn">Apply to users</span>.</li>
+  </ol>
+  <figure><img src="img/d-permissions.png" alt="Permissions of a staff member"><figcaption>What Pawan Munshi can do: tick or untick each job, then save.</figcaption></figure>
+  <div class="note"><b>In this demo you are always the owner</b> You see every screen. In the real app a staff member does not see the buttons and pages the owner has not allowed.</div>
 </section>
 
 <!-- ================= 9 ================= -->
@@ -318,7 +330,7 @@
 <!-- ================= 10 ================= -->
 <section class="chapter newpage">
   <h2>10. Testing checklist</h2>
-  <p>Tick <b>OK</b> if it worked and felt clear, <b>Problem</b> if something was wrong or confusing. Write a word or two in Notes.<br><span class="muted">Tested on: ☐ Computer &nbsp; ☐ Android phone &nbsp; ☐ iPhone &nbsp; &nbsp; Phone / browser: ____________________</span></p>
+  <p>Tick <b>OK</b> if it worked and felt clear, <b>Problem</b> if not. Add a word or two in Notes.<br><span class="muted">Tested on: ☐ Computer &nbsp; ☐ Android phone &nbsp; ☐ iPhone &nbsp; &nbsp; Phone / browser: ____________________</span></p>
   <table class="grid check">
     <tr><th style="width:8mm">#</th><th>Try this</th><th class="c">OK</th><th class="c">Problem</th><th style="width:34mm">Notes</th></tr>
     <tr><td>1</td><td>Log in with <span class="btn">Fill demo details</span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
@@ -335,13 +347,14 @@
     <tr><td>12</td><td>New Sale: try to sell more than the stock. Does the app stop you?</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
     <tr><td>13</td><td>Stock: transfer between godowns</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
     <tr><td>14</td><td>Add an expense and mark it paid</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
-    <tr><td>15</td><td>Open the Profit report and download a CSV</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>15</td><td>Open Purchases, choose <span class="btn">Export</span> and download the Excel file</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>16</td><td>Users: change what a staff member may do. Is it clear?</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
     <tr><td colspan="5" style="background:#f5f7f6"><b>On a phone</b></td></tr>
-    <tr><td>16</td><td>Everything readable without zooming; no page moves sideways</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
-    <tr><td>17</td><td>Bottom bar and <span class="btn">Menu</span> take you to every screen</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
-    <tr><td>18</td><td>Choosing a farmer with the full-screen list is easy</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
-    <tr><td>19</td><td>While typing numbers, the keyboard never hides the field</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
-    <tr><td>20</td><td>Turn the phone sideways and back: the screen still looks right</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>17</td><td>Everything readable without zooming; no page moves sideways</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>18</td><td>Bottom bar and <span class="btn">Menu</span> take you to every screen</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>19</td><td>Choosing a farmer with the full-screen list is easy</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>20</td><td>While typing numbers, the keyboard never hides the field</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
+    <tr><td>21</td><td>Turn the phone sideways and back: the screen still looks right</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td></td></tr>
   </table>
 </section>
 

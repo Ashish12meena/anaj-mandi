@@ -272,7 +272,8 @@ class AccountService implements UpdateMyProfileUseCase, ChangeMyPasswordUseCase,
     }
 
     private CurrentUserResult current(User user, Long activeFirmId) {
-        return IdentityResultMapper.toCurrentUser(user, firms.findOpenableFirms(user.getId()), activeFirmId);
+        return IdentityResultMapper.toCurrentUser(user, firms.findOpenableFirms(user.getId()), activeFirmId,
+                firmId -> firms.findPermissions(firmId, user.getId()));
     }
 
     private static String requireMobile(String input) {

@@ -16,7 +16,7 @@ import java.time.Instant;
 /**
  * Users who maintain supported mandis, standard settings and system crops (PRD 4.8).
  *
- * <p>Table {@code platform_admins} - sql/v1/01_identity.sql. The database enforces that file's
+ * <p>Table {@code platform_admins} - db/migration/V1_01__identity.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

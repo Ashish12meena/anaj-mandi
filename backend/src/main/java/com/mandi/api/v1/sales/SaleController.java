@@ -54,8 +54,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Sales of the active firm (PRD 14, 19.4, 20). Any member drafts, confirms, edits record-only
- * details and prints; a draft is changed or deleted by its creator or an owner; only an owner cancels.
+ * Sales of the active firm (PRD 14, 19.4, 20). Each action needs its permission.
  */
 @RestController
 @RequestMapping(SaleController.PATH)
@@ -108,7 +107,7 @@ public class SaleController {
     }
 
     @GetMapping
-    @Operation(summary = "One page of the sale register, newest first, filtered")
+    @Operation(summary = "One page of the sale register, newest first, filtered; export=true: every row that matches (at most 10,000)")
     public ResponseEntity<ApiEnvelope<SaleListResponse>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -117,10 +116,11 @@ public class SaleController {
             @RequestParam(required = false) DocumentStatus status,
             @RequestParam(required = false) PaymentStatus paymentStatus,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "false") boolean export,
             HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(list.list(new SalesQuery(session.activeFirmId(http), userId, from, to,
-                cropId, godownId, clientId, q, status, paymentStatus, page, size))));
+                cropId, godownId, clientId, q, status, paymentStatus, page, size, export))));
     }
 
     @GetMapping("/{id}")
@@ -169,7 +169,7 @@ public class SaleController {
 
     @PostMapping("/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel a confirmed sale with a reason, reversing everything it did (owner only)")
+    @Operation(summary = "Cancel a confirmed sale with a reason, reversing everything it did")
     public ResponseEntity<ApiEnvelope<SaleResponse>> cancel(@PathVariable UUID id,
                                                             @Valid @RequestBody CancelSaleRequest request,
                                                             HttpServletRequest http) {

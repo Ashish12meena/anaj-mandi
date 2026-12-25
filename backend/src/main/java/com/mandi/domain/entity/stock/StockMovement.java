@@ -21,7 +21,7 @@ import com.mandi.domain.enums.StockSourceType;
 /**
  * One stock movement. Source of truth for quantity; append-only (Data Model 7.6).
  *
- * <p>Table {@code stock_movements} - sql/v1/09_stock.sql. The database enforces that file's
+ * <p>Table {@code stock_movements} - db/migration/V1_09__stock.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

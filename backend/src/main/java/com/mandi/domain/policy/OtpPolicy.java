@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * OTP rules (PRD 4.1, sql/v1/01_identity.sql): 6 digits, valid 10 minutes, single use,
+ * OTP rules (PRD 4.1, db/migration/V1_01__identity.sql): 6 digits, valid 10 minutes, single use,
  * at most 5 wrong attempts, 30 seconds between sends, at most 5 per mobile per hour.
  * The OTP itself is never stored or logged, only its hash.
  */

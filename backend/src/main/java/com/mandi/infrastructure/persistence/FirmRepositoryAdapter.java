@@ -1,9 +1,11 @@
 package com.mandi.infrastructure.persistence;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -12,16 +14,19 @@ import com.mandi.application.port.out.FirmRepositoryPort;
 import com.mandi.application.port.out.UserFirmView;
 import com.mandi.domain.entity.firm.DocumentSequence;
 import com.mandi.domain.entity.firm.Firm;
+import com.mandi.domain.entity.firm.FirmRole;
 import com.mandi.domain.entity.identity.FirmMembership;
 import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.MembershipStatus;
+import com.mandi.domain.enums.Permission;
 import com.mandi.infrastructure.persistence.jpa.DocumentSequenceCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.DocumentSequenceQueryRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmMembershipCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmMembershipQueryRepository;
 import com.mandi.infrastructure.persistence.jpa.FirmQueryRepository;
+import com.mandi.infrastructure.persistence.jpa.FirmRoleCommandRepository;
 
 @Component
 class FirmRepositoryAdapter implements FirmRepositoryPort {
@@ -32,11 +37,14 @@ class FirmRepositoryAdapter implements FirmRepositoryPort {
     private final DocumentSequenceQueryRepository sequenceQuery;
     private final DocumentSequenceCommandRepository sequences;
     private final FirmQueryRepository firmQuery;
+    private final FirmRoleCommandRepository roles;
 
     FirmRepositoryAdapter(FirmCommandRepository firms, FirmMembershipCommandRepository memberships,
                           FirmMembershipQueryRepository membershipQuery, DocumentSequenceQueryRepository sequenceQuery,
-                          DocumentSequenceCommandRepository sequences, FirmQueryRepository firmQuery) {
+                          DocumentSequenceCommandRepository sequences, FirmQueryRepository firmQuery,
+                          FirmRoleCommandRepository roles) {
         this.firms = firms;
+        this.roles = roles;
         this.sequences = sequences;
         this.firmQuery = firmQuery;
         this.memberships = memberships;
@@ -53,6 +61,32 @@ class FirmRepositoryAdapter implements FirmRepositoryPort {
     public FirmMembership saveMembership(FirmMembership membership) {
         Objects.requireNonNull(membership.getFirmId(), "firmId");
         return memberships.save(membership);
+    }
+
+    @Override
+    public FirmRole saveRole(FirmRole role) {
+        Objects.requireNonNull(role.getFirmId(), "firmId");
+        return roles.save(role);
+    }
+
+    @Override
+    public List<FirmRole> findRoles(long firmId) {
+        return roles.findByFirmIdOrderByIdAsc(firmId);
+    }
+
+    @Override
+    public Optional<FirmRole> findRole(long firmId, UUID rolePublicId) {
+        return roles.findByFirmIdAndPublicId(firmId, Objects.requireNonNull(rolePublicId, "rolePublicId"));
+    }
+
+    @Override
+    public void deleteRole(FirmRole role) {
+        roles.delete(role);
+    }
+
+    @Override
+    public Optional<FirmRole> findStarterRole(long firmId, String starterKey) {
+        return roles.findByFirmIdAndStarterKey(firmId, Objects.requireNonNull(starterKey, "starterKey"));
     }
 
     @Override
@@ -109,6 +143,12 @@ class FirmRepositoryAdapter implements FirmRepositoryPort {
     @Override
     public Optional<MembershipRole> findActiveRole(long firmId, long userId) {
         return membershipQuery.findRole(firmId, userId, MembershipStatus.ACTIVE);
+    }
+
+    @Override
+    public Set<Permission> findPermissions(long firmId, long userId) {
+        List<Permission> ticks = membershipQuery.findPermissions(firmId, userId);
+        return ticks.isEmpty() ? EnumSet.noneOf(Permission.class) : EnumSet.copyOf(ticks);
     }
 
     @Override

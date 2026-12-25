@@ -37,15 +37,13 @@ import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.masters.Mandi;
 import com.mandi.domain.entity.settings.FirmMandi;
 import com.mandi.domain.enums.AuditAction;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.PartBagMode;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
- * The mandis a firm works in (PRD 5.1-5.3). Any member sees them; only an owner adds one (with
- * a copy of its standard settings), picks the default, or changes the firm-level options:
- * the weight used for the amount and the part-filled bag rule.
+ * The mandis a firm works in (PRD 5.1-5.3). Any member reads; each change needs its permission.
  */
 @Service
 class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, SetDefaultFirmMandiUseCase,
@@ -81,7 +79,7 @@ class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, Se
     @Override
     @Transactional(readOnly = true)
     public FirmMandiListResult list(FirmMandisQuery query) {
-        MembershipRole role = access.roleOf(query.firmId(), query.actorUserId());
+        access.roleOf(query.firmId(), query.actorUserId());
         List<FirmMandi> all = settings.findFirmMandis(query.firmId());
         Map<Long, Mandi> byId = mandis.findAllById(all.stream().map(FirmMandi::getMandiId).toList()).stream()
                 .collect(Collectors.toMap(Mandi::getId, Function.identity()));
@@ -95,7 +93,7 @@ class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, Se
                 .map(m -> new SupportedMandiResult(m.getPublicId(), m.getNameEn(), m.getNameHi(), m.getDistrict(),
                         m.getState(), m.isAppDefault()))
                 .toList();
-        return new FirmMandiListResult(role, mine, available);
+        return new FirmMandiListResult(mine, available);
     }
 
     @Override
@@ -103,7 +101,7 @@ class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, Se
     public FirmMandiResult add(AddFirmMandiCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.SETTINGS_MANDIS);
         Mandi mandi = mandis.findActiveByPublicId(command.mandiId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.MANDI_NOT_FOUND));
         if (settings.findFirmMandis(firmId).stream().anyMatch(fm -> fm.getMandiId().equals(mandi.getId()))) {
@@ -127,7 +125,7 @@ class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, Se
     public FirmMandiResult setDefault(FirmMandiCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        FirmMandi firmMandi = mandiAccess.lockForOwner(firmId, actor, command.mandiId());
+        FirmMandi firmMandi = mandiAccess.lockForChange(firmId, actor, command.mandiId());
         if (!firmMandi.isDefault()) {
             Long firmMandiId = firmMandi.getId();
             settings.makeDefaultFirmMandi(firmId, firmMandiId, actor, clock.instant());
@@ -142,7 +140,7 @@ class FirmMandiService implements ListFirmMandisUseCase, AddFirmMandiUseCase, Se
     public FirmMandiResult updateOptions(UpdateFirmMandiOptionsCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        FirmMandi firmMandi = mandiAccess.lockForOwner(firmId, actor, command.mandiId());
+        FirmMandi firmMandi = mandiAccess.lockForChange(firmId, actor, command.mandiId());
         if (command.amountWeightBasis() == null || command.partBagMode() == null) {
             throw ApiException.invalid(List.of(new FieldViolation(command.amountWeightBasis() == null ? "amountWeightBasis" : "partBagMode",
                     FieldErrorCode.REQUIRED, "Choose an option.")));

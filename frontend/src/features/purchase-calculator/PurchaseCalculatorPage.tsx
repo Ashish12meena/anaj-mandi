@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 import { Calculator, CloudOff, Info, Loader2, RotateCcw, Wifi } from 'lucide-react'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { errorText } from '@/services/api/errorText'
 import { Input, Select } from '@/components/ui/input'
@@ -35,9 +35,9 @@ const NO_RULES: PurchaseSettings = { bagWeightDefault: null, weightDeductions: [
  * (settingsBundle.ts), which are downloaded again whenever the app is online.
  */
 export function PurchaseCalculatorPage() {
-  const { firm, role } = useFirm()
+  const { firm } = useFirm()
   const { bundle, downloading, failed, error, retry } = useSettingsBundle(firm.id)
-  return <CalculatorScreen bundle={bundle} download={{ downloading, failed, error, retry, isOwner: role === 'owner' }} />
+  return <CalculatorScreen bundle={bundle} download={{ downloading, failed, error, retry }} />
 }
 
 /**
@@ -48,7 +48,7 @@ export function OfflineCalculatorPage() {
   return <CalculatorScreen bundle={storedBundle()} />
 }
 
-type Download = { downloading: boolean; failed: boolean; error: unknown; retry: () => void; isOwner: boolean }
+type Download = { downloading: boolean; failed: boolean; error: unknown; retry: () => void }
 
 function CalculatorScreen({ bundle, download }: { bundle: SettingsBundle | undefined; download?: Download }) {
   const { t } = useTranslation()
@@ -73,12 +73,8 @@ function NotReady({ bundle, download }: { bundle: SettingsBundle | undefined; do
     const noMandis = bundle.mandis.length === 0
     const noCrops = bundle.crops.length === 0
     const message = t(noMandis && noCrops ? 'calculator.noMandisNoCrops' : noMandis ? 'calculator.noMandis' : 'calculator.noCrops')
-    const action = download?.isOwner
-      ? <Link to={noMandis ? '/settings/mandis' : '/settings/crops'} className={buttonVariants({ variant: 'secondary' })}>
-          {t(noMandis ? 'calculator.openMandis' : 'calculator.openCrops')}
-        </Link>
-      : download && <p className="text-sm text-ink-secondary">{t('calculator.askOwner')}</p>
-    return <EmptyState icon={Calculator} message={message} action={action} />
+    // Offline nobody is signed in, so there is no one to send to the settings.
+    return <EmptyState icon={Calculator} message={message} action={download && <FixSettings missing={noMandis ? 'mandis' : 'crops'} />} />
   }
   if (download?.downloading) {
     return (
@@ -96,6 +92,19 @@ function NotReady({ bundle, download }: { bundle: SettingsBundle | undefined; do
     )
   }
   return <EmptyState icon={Calculator} message={t('calculator.noSettings')} />
+}
+
+/** A link to the settings that are missing, or who to ask when the person may not change them. */
+function FixSettings({ missing }: { missing: 'mandis' | 'crops' }) {
+  const { t } = useTranslation()
+  const { canOpen } = useFirm()
+  const to = `/settings/${missing}`
+  if (!canOpen(to)) return <p className="text-sm text-ink-secondary">{t('calculator.askOwner')}</p>
+  return (
+    <ActionLink to={to} className={buttonVariants({ variant: 'secondary' })}>
+      {t(missing === 'mandis' ? 'calculator.openMandis' : 'calculator.openCrops')}
+    </ActionLink>
+  )
 }
 
 function CalculatorForm({ bundle }: { bundle: SettingsBundle }) {

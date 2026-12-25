@@ -34,7 +34,7 @@ import com.mandi.domain.enums.WeightInputMode;
 /**
  * A purchase from a farmer: draft, then confirmed (numbered, posted) or cancelled (PRD 9).
  *
- * <p>Table {@code purchases} - sql/v1/07_purchase.sql. The database enforces that file's
+ * <p>Table {@code purchases} - db/migration/V1_07__purchase.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  *
  * <p>The number, the statuses and who confirmed or cancelled change only through

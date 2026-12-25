@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
-import type { Role } from '@/features/auth/session'
 import { currentUser, firms as demoFirms, TODAY } from '@/mocks/data'
 import { lockHistory } from '@/mocks/settings'
 import { deductionRequests, purchases } from '@/mocks/transactions'
@@ -55,7 +54,6 @@ export type FinancialYear = {
 }
 
 export type LockStatus = {
-  myRole: Role
   /** Business date in India: the latest possible lock date. */
   today: string
   goLiveDate: string
@@ -101,7 +99,7 @@ type Source = {
 // ====================================================================== backend
 
 type StatusWire = {
-  myRole: 'OWNER' | 'STAFF'; today: string; goLiveDate: string; lockDate: string | null
+  today: string; goLiveDate: string; lockDate: string | null
   years: {
     financialYear: string; from: string; to: string; ended: boolean; closed: boolean; closedAt: string | null
     closedBy: string | null; changedAfterClose: boolean; openItems: OpenItems
@@ -114,7 +112,7 @@ type StatusWire = {
 
 function fromWire(w: StatusWire): LockStatus {
   return {
-    myRole: w.myRole === 'OWNER' ? 'owner' : 'staff', today: w.today, goLiveDate: w.goLiveDate, lockDate: w.lockDate,
+    today: w.today, goLiveDate: w.goLiveDate, lockDate: w.lockDate,
     years: w.years,
     history: w.history.map((h) => ({
       type: h.type.toLowerCase() as LockChangeType, from: h.oldLockDate, to: h.newLockDate, financialYear: h.financialYear,
@@ -176,7 +174,7 @@ function demoStatus(firmId: string): LockStatus {
       },
     })
   }
-  return { myRole: currentUser.role, today: TODAY, goLiveDate: firm.goLiveDate, lockDate: firm.lockDate, years, history: b.history }
+  return { today: TODAY, goLiveDate: firm.goLiveDate, lockDate: firm.lockDate, years, history: b.history }
 }
 
 function demoRecord(firmId: string, change: Omit<LockChange, 'user' | 'at'>) {

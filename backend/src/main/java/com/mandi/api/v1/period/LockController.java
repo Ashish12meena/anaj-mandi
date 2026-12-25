@@ -26,7 +26,7 @@ import com.mandi.common.response.ApiEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Lock date and financial year closing of the active firm (PRD 20.4). Any member reads; owners change. */
+/** Lock date and financial year closing of the active firm (PRD 20.4). Any member reads; each change needs its permission. */
 @RestController
 @RequestMapping("/api/v1/lock")
 @Tag(name = "Lock date")
@@ -55,7 +55,7 @@ public class LockController {
     }
 
     @PutMapping
-    @Operation(summary = "Lock the books up to a date, or unlock (earlier date or none) with a reason (owner only)")
+    @Operation(summary = "Lock the books up to a date, or unlock (earlier date or none) with a reason")
     public ResponseEntity<ApiEnvelope<LockStatusResponse>> set(@Valid @RequestBody SetLockDateRequest request,
                                                                HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -63,7 +63,7 @@ public class LockController {
     }
 
     @PostMapping("/close-year")
-    @Operation(summary = "Close an ended financial year: the books lock up to its last day (owner only)")
+    @Operation(summary = "Close an ended financial year: the books lock up to its last day")
     public ResponseEntity<ApiEnvelope<LockStatusResponse>> closeYear(@Valid @RequestBody CloseYearRequest request,
                                                                      HttpServletRequest http) {
         long userId = session.requireUserId();

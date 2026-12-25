@@ -8,7 +8,7 @@ import java.util.UUID;
 import com.mandi.domain.entity.masters.Crop;
 import com.mandi.domain.entity.settings.FirmCropDefault;
 
-/** Crops (sql/v1/03_masters.sql) and a firm's bag weight per crop (firm_crop_defaults, 06_settings.sql). */
+/** Crops (db/migration/V1_03__masters.sql) and a firm's bag weight per crop (firm_crop_defaults, 06_settings.sql). */
 public interface CropRepositoryPort {
 
     /**

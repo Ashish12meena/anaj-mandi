@@ -59,10 +59,15 @@ export function storedBundle(firmId?: string): SettingsBundle | undefined {
   return all.sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt))[0]
 }
 
-/** Logging out removes the calculator settings from the device (PRD 9.10). */
-export function clearCalculatorSettings() {
+/**
+ * Removes the calculator settings from the device: every firm's on logging out (PRD 9.10), or one
+ * firm's when the person may no longer use the calculator there.
+ */
+export function clearCalculatorSettings(firmId?: string) {
   try {
-    localStorage.removeItem(STORE)
+    const kept = firmId === undefined ? [] : Object.entries(readAll()).filter(([id]) => id !== firmId)
+    if (kept.length > 0) localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(kept)))
+    else localStorage.removeItem(STORE)
   } catch {
     // storage unavailable: nothing was kept
   }

@@ -40,13 +40,14 @@ import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.PartyType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
  * Additional deductions from a farmer with the owner's approval (PRD 12.4-12.6), each in one transaction.
  *
- * <p><b>Requesting</b> (any member): the date is not after today and not locked, the farmer is active and a
+ * <p><b>Requesting</b>: the date is not after today and not locked, the farmer is active and a
  * reason is given. A deduction may name one of the farmer's confirmed purchases: it then settles part of that
  * bill and may not be more than the bill still owes. Without one it only lowers what the firm owes the farmer.
  * Nothing is posted yet.
@@ -100,7 +101,7 @@ class FarmerDeductionService implements RequestDeductionUseCase, ApproveDeductio
     public DeductionResult request(RequestDeductionCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.DEDUCTION_REQUEST);
 
         List<FieldViolation> problems = new ArrayList<>();
         LocalDate today = today();
@@ -163,7 +164,7 @@ class FarmerDeductionService implements RequestDeductionUseCase, ApproveDeductio
     public DeductionResult approve(ApproveDeductionCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.DEDUCTION_APPROVE);
         List<FieldViolation> problems = new ArrayList<>();
         String note = FarmerPaymentService.text(problems, "note", c.note(), MAX_TEXT, false);
         FarmerPaymentService.throwIfAny(problems);
@@ -213,7 +214,7 @@ class FarmerDeductionService implements RequestDeductionUseCase, ApproveDeductio
     public DeductionResult reject(RejectDeductionCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.DEDUCTION_APPROVE);
         List<FieldViolation> problems = new ArrayList<>();
         String note = FarmerPaymentService.text(problems, "note", c.note(), MAX_TEXT, false);
         FarmerPaymentService.throwIfAny(problems);
@@ -235,7 +236,7 @@ class FarmerDeductionService implements RequestDeductionUseCase, ApproveDeductio
     public DeductionResult cancel(CancelDeductionCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.DEDUCTION_CANCEL);
         String reason = OwnerMoneyService.reason(c.reason());
 
         FarmerAdjustmentRequest r = deductions.lock(firmId, c.deductionId())

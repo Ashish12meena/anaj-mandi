@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
+import com.mandi.application.port.in.dto.BagCorrectionResult;
 import com.mandi.application.port.in.dto.StockAdjustmentResult;
 import com.mandi.application.port.in.dto.StockResult;
 import com.mandi.application.port.in.dto.StockTransferResult;
@@ -16,6 +17,7 @@ import com.mandi.application.port.out.StockRepositoryPort;
 import com.mandi.domain.entity.firm.Godown;
 import com.mandi.domain.entity.masters.Crop;
 import com.mandi.domain.entity.stock.StockAdjustment;
+import com.mandi.domain.entity.stock.StockBagCorrection;
 import com.mandi.domain.entity.stock.StockMovement;
 import com.mandi.domain.entity.stock.StockTransfer;
 import com.mandi.domain.enums.MovementType;
@@ -62,6 +64,12 @@ class StockViews {
         return new StockAdjustmentResult(a.getPublicId(), a.getAdjustmentDate(), godowns(firmId).get(a.getGodownId()),
                 crop(a.getCropId()), a.getQuantityKg(), a.getCostPerKg(), a.getValue(), a.getReason(), a.getNotes(),
                 a.getStatus(), a.getCreatedAt(), a.getCancelledAt(), a.getCancelReason());
+    }
+
+    BagCorrectionResult bagCorrection(long firmId, StockBagCorrection b) {
+        return new BagCorrectionResult(b.getPublicId(), b.getCorrectionDate(), godowns(firmId).get(b.getGodownId()),
+                crop(b.getCropId()), b.getOldCount(), b.getNewCount(), b.getReason(), b.getNotes(), b.getStatus(),
+                b.getCreatedAt(), b.getCancelledAt(), b.getCancelReason());
     }
 
     private StockResult.Crop crop(long cropId) {

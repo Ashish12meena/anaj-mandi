@@ -25,8 +25,8 @@ public interface FarmerAdjustmentRequestQueryRepository extends Repository<Farme
     String FILTER = """
             from FarmerAdjustmentRequest r join Party f on f.id = r.farmerId and f.firmId = r.firmId
             where r.firmId = :firmId
-              and (:from is null or r.requestDate >= :from)
-              and (:to is null or r.requestDate <= :to)
+              and (cast(:from as LocalDate) is null or r.requestDate >= :from)
+              and (cast(:to as LocalDate) is null or r.requestDate <= :to)
               and (:farmerId is null or r.farmerId = :farmerId)
               and (:purchaseId is null or r.purchaseId = :purchaseId)
               and (:status is null or r.status = :status)

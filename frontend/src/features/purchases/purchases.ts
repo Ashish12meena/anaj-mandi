@@ -3,6 +3,7 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { pageOf, pageParams, type PageNo } from '@/services/api/paging'
 import { crops as sampleCrops, currentUser, TODAY, godowns as sampleGodowns, mandis as sampleMandis, purchaseSettings as sampleSettings,
   type DocumentStatus, type PaymentStatus, type StockStatus } from '@/mocks/data'
 import { farmerPayments, findPurchase, purchases as samplePurchases, type Purchase as SamplePurchase } from '@/mocks/transactions'
@@ -91,6 +92,11 @@ export type PurchaseForm = {
   rate: string; rateUnit: 'per_quintal' | 'per_kg'; vehicleCount: string
   variety: string; moisture: string; quality: string; lotRef: string; vehicleNo: string; weighmentRef: string; notes: string
 }
+/** The record-only details that may still change after confirming. */
+export type PurchaseDetailsInput = Pick<PurchaseForm, 'variety' | 'quality' | 'lotRef' | 'vehicleNo' | 'weighmentRef' | 'notes'>
+/** Is this Boli Parchi No. on another purchase of the mandi in that financial year? `exceptId`: the one being edited. */
+export type ParchiCheck = { number: string; mandiId: string; date: string; exceptId: string | null }
+export type SameParchi = { id: string; billNo: string | null; date: string; farmerName: string | null }
 export type PurchaseChoices = PurchaseRecord['choices']
 export type ConfirmInput = { expectedNetPayable: string; expenseAccountId: string | null }
 
@@ -98,6 +104,7 @@ const keys = {
   list: (firmId: string | undefined, f: PurchaseFilters, page: number) => ['purchases', firmId, 'list', f, page] as const,
   one: (firmId: string | undefined, id: string | undefined) => ['purchases', firmId, 'one', id] as const,
   settings: (firmId: string | undefined, mandiId: string, cropId: string, date: string) => ['purchase-settings', firmId, mandiId, cropId, date] as const,
+  parchi: (firmId: string | undefined, c: ParchiCheck) => ['purchases', firmId, 'same-parchi', c] as const,
 }
 
 export const PAGE_SIZE = 25
@@ -108,7 +115,7 @@ export const businessToday = () => (USE_BACKEND ? new Date().toLocaleDateString(
 export function usePurchases(firmId: string | undefined, filters: PurchaseFilters, page: number) {
   return useQuery({
     queryKey: keys.list(firmId, filters, page),
-    queryFn: () => source.list(filters, page),
+    queryFn: () => loadPurchases(filters, page),
     enabled: firmId !== undefined,
     placeholderData: (previous) => previous,
   })
@@ -129,6 +136,18 @@ export function usePurchaseSettings(firmId: string | undefined, mandiId: string,
   })
 }
 
+export const loadPurchases = (filters: PurchaseFilters, page: PageNo) => source.list(filters, page)
+export const findSameParchi = (check: ParchiCheck) => source.sameParchi(check)
+
+/** Other purchases (not cancelled) with the same Boli Parchi No.; asks nothing until there is a number. */
+export function useSameParchi(firmId: string | undefined, check: ParchiCheck) {
+  return useQuery({
+    queryKey: keys.parchi(firmId, check),
+    queryFn: () => findSameParchi(check),
+    enabled: firmId !== undefined && check.number.trim() !== '' && check.mandiId !== '' && /^\d{4}-\d{2}-\d{2}$/.test(check.date),
+  })
+}
+
 async function changed<T>(firmId: string, result: Promise<T>): Promise<T> {
   const value = await result
   await queryClient.invalidateQueries({ queryKey: ['purchases', firmId] })
@@ -145,6 +164,12 @@ export const purchasesApi = {
   confirm: (firmId: string, id: string, input: ConfirmInput, key: string) => changed(firmId, source.confirm(id, input, key)),
   cancel: (firmId: string, id: string, reason: string, key: string) => changed(firmId, source.cancel(id, reason, key)),
   remove: (firmId: string, id: string) => changed(firmId, source.remove(id)),
+  /** The details that change no amount, on a confirmed purchase. The stock and payment lists show the parchi number. */
+  details: async (firmId: string, id: string, input: PurchaseDetailsInput) => {
+    const saved = await changed(firmId, source.details(id, input))
+    await Promise.all(['farmer-payments', 'stock'].map((k) => queryClient.invalidateQueries({ queryKey: [k, firmId] })))
+    return saved
+  },
   /** PRD 11.2: grain of a confirmed purchase arriving in a godown, in full or in part. */
   receive: (firmId: string, id: string, input: ReceiveInput, key: string) => changed(firmId, source.receive(id, input, key)),
   /** Owner only, with a reason: the receipt's stock goes back out. */
@@ -155,13 +180,15 @@ export const purchasesApi = {
 }
 
 type Source = {
-  list(f: PurchaseFilters, page: number): Promise<PurchasePage>
+  list(f: PurchaseFilters, page: PageNo): Promise<PurchasePage>
   get(id: string): Promise<PurchaseRecord>
   settings(mandiId: string, cropId: string, date: string): Promise<PurchaseSettings>
   save(id: string | null, form: PurchaseForm, choices: PurchaseChoices, key: string): Promise<PurchaseRecord>
   confirm(id: string, input: ConfirmInput, key: string): Promise<PurchaseRecord>
   cancel(id: string, reason: string, key: string): Promise<PurchaseRecord>
   remove(id: string): Promise<void>
+  details(id: string, input: PurchaseDetailsInput): Promise<PurchaseRecord>
+  sameParchi(check: ParchiCheck): Promise<SameParchi[]>
   receive(id: string, input: ReceiveInput, key: string): Promise<PurchaseRecord>
   cancelReceipt(id: string, receiptId: string, reason: string, key: string): Promise<PurchaseRecord>
   printed(id: string, language: 'en' | 'hi', format: 'a4' | 'receipt'): Promise<void>
@@ -328,8 +355,8 @@ function toWire(f: PurchaseForm, c: PurchaseChoices) {
   }
 }
 
-const query = (f: PurchaseFilters, page: number) => {
-  const p = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) })
+const query = (f: PurchaseFilters, page: PageNo) => {
+  const p = pageParams(page, PAGE_SIZE)
   if (f.from) p.set('from', f.from)
   if (f.to) p.set('to', f.to)
   if (f.mandi) p.set('mandiId', f.mandi)
@@ -343,14 +370,16 @@ const query = (f: PurchaseFilters, page: number) => {
 }
 
 const listItem = (w: {
-  id: string; purchaseNo: string | null; purchaseDate: string; status: string; paymentStatus: string; stockStatus: string
+  id: string; purchaseNo: string | null; lotRef: string | null; purchaseDate: string; status: string; paymentStatus: string; stockStatus: string
   mandi: Ref | null; farmer: PurchaseWire['farmer']; crop: Ref | null; netWeightKg: string | null; rate: string | null
   rateUnit: string | null; grossAmount: string | null; farmerDeductionsTotal: string | null; netPayable: string | null
   outstanding: string | null; editable: boolean
+  variety: string | null; bagCount: number | null; grossWeightKg: string | null; weightDeductionKg: string | null
 }): PurchaseRecord => fromWire({
-  ...w, godown: null, variety: null, moisturePercent: null, qualityNote: null, lotRef: null, vehicleNo: null, vehicleCount: 1,
-  weighmentRef: null, notes: null, weightMode: 'BAGS', bagCount: null, bagWeightKg: null, bagWeightSource: null, extraWeightKg: null,
-  actualWeightKg: null, grossWeightKg: null, weightDeductionKg: null,
+  ...w, godown: null, moisturePercent: null, qualityNote: null, vehicleNo: null, vehicleCount: 1,
+  weighmentRef: null, notes: null, weightMode: 'BAGS', bagWeightKg: null, bagWeightSource: null, extraWeightKg: null,
+  actualWeightKg: null, grossWeightKg: w.grossWeightKg === null ? null : { unrounded: w.grossWeightKg, value: w.grossWeightKg },
+  weightDeductionKg: w.weightDeductionKg === null ? null : { unrounded: w.weightDeductionKg, value: w.weightDeductionKg },
   netWeightKg: w.netWeightKg === null ? null : { unrounded: w.netWeightKg, value: w.netWeightKg }, amountWeightKg: null,
   grossAmount: w.grossAmount === null ? null : { unrounded: w.grossAmount, value: w.grossAmount }, firmChargesTotal: null,
   netPayable: w.netPayable === null ? null : { unrounded: w.netPayable, value: w.netPayable }, partBagCounted: false,
@@ -377,6 +406,17 @@ const backend: Source = {
   cancel: async (id, reason, key) =>
     fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/cancel`, { reason }, { idempotencyKey: key })),
   remove: async (id) => { await apiSend<void>('DELETE', `/api/v1/purchases/${id}`) },
+  details: async (id, i) => fromWire(await apiSend<PurchaseWire>('PUT', `/api/v1/purchases/${id}/details`, {
+    variety: orNull(i.variety), qualityNote: orNull(i.quality), lotRef: orNull(i.lotRef), vehicleNo: orNull(i.vehicleNo),
+    weighmentRef: orNull(i.weighmentRef), notes: orNull(i.notes),
+  })),
+  sameParchi: async (c) => {
+    const p = new URLSearchParams({ mandiId: c.mandiId, number: c.number.trim(), date: c.date })
+    if (c.exceptId) p.set('exceptId', c.exceptId)
+    const w = await apiGet<{ purchases: { id: string; purchaseNo: string | null; purchaseDate: string; farmerName: string | null }[] }>(
+      `/api/v1/purchases/same-parchi?${p}`)
+    return w.purchases.map((x) => ({ id: x.id, billNo: x.purchaseNo, date: x.purchaseDate, farmerName: x.farmerName }))
+  },
   receive: async (id, i, key) => fromWire(await apiSend<PurchaseWire>('POST', `/api/v1/purchases/${id}/receipts`, {
     receiptDate: i.date, godownId: i.godownId, quantityKg: i.quantityKg.trim(), bagCount: whole(i.bagCount), notes: orNull(i.notes),
   }, { idempotencyKey: key })),
@@ -425,6 +465,9 @@ function fromSample(p: SamplePurchase): PurchaseRecord {
 
 const notFound = () => new ApiError(404, 'PURCHASE_NOT_FOUND', 'Purchase not found.', [], null)
 
+/** The year the financial year of a yyyy-mm-dd date starts in (1 April). */
+const financialYear = (date: string) => Number(date.slice(0, 4)) - (date.slice(5, 7) < '04' ? 1 : 0)
+
 const demo: Source = {
   list: async (f, page) => {
     const q = f.q.trim().toLowerCase()
@@ -433,8 +476,9 @@ const demo: Source = {
       && (!f.mandi || p.mandiId === f.mandi) && (!f.crop || p.cropId === f.crop)
       && (!f.status || p.status === f.status) && (!f.payment || p.paymentStatus === f.payment)
       && (!f.stock || p.stockStatus === f.stock) && (!f.farmer || p.farmerId === f.farmer)
-      && (!q || name(p.farmerId).includes(q) || (p.billNo ?? '').toLowerCase().includes(q)))
-    return { items: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(fromSample), total: found.length, page, size: PAGE_SIZE }
+      && (!q || name(p.farmerId).includes(q) || (p.billNo ?? '').toLowerCase().includes(q)
+        || (p.details?.lotRef ?? '').toLowerCase().includes(q)))
+    return { items: pageOf(found, page, PAGE_SIZE).map(fromSample), total: found.length, page: page === 'all' ? 1 : page, size: PAGE_SIZE }
   },
   get: async (id) => {
     const p = findPurchase(id)
@@ -459,6 +503,11 @@ const demo: Source = {
     return fromSample(p)
   },
   remove: async () => {},
+  details: async (id) => demo.get(id),
+  sameParchi: async (c) => samplePurchases.filter((p) => p.status !== 'cancelled' && p.id !== c.exceptId && p.mandiId === c.mandiId
+    && financialYear(p.date) === financialYear(c.date)
+    && p.details?.lotRef?.trim().toLowerCase() === c.number.trim().toLowerCase()).slice(0, 3)
+    .map((p) => ({ id: p.id, billNo: p.billNo, date: p.date, farmerName: findFarmer(p.farmerId)?.name ?? null })),
   receive: async (id) => demo.get(id),
   cancelReceipt: async (id) => demo.get(id),
   printed: async () => {},

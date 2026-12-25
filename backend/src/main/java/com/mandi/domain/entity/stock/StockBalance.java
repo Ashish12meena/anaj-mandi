@@ -18,7 +18,7 @@ import java.time.Instant;
 /**
  * Cached stock per godown + crop; never below zero; rebuildable from movements (Data Model 7.6).
  *
- * <p>Table {@code stock_balances} - sql/v1/09_stock.sql. The database enforces that file's
+ * <p>Table {@code stock_balances} - db/migration/V1_09__stock.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

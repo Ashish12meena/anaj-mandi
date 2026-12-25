@@ -37,7 +37,7 @@ import com.mandi.common.response.ApiEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Crops of the active firm (PRD 6, 5.7). Any member can list them; only an owner changes them. */
+/** Crops of the active firm (PRD 6, 5.7). Any member reads; each change needs its permission. */
 @RestController
 @RequestMapping("/api/v1/crops")
 @Tag(name = "Crops")
@@ -73,7 +73,7 @@ public class CropController {
     }
 
     @PostMapping
-    @Operation(summary = "Add a firm crop (owner only); English names are unique among the firm's and system crops")
+    @Operation(summary = "Add a firm crop; English names are unique among the firm's and system crops")
     public ResponseEntity<ApiEnvelope<CropResponse>> create(@Valid @RequestBody CreateCropRequest request,
                                                             HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -82,7 +82,7 @@ public class CropController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Rename one of the firm's own crops (owner only; CROP_IS_SYSTEM for system crops)")
+    @Operation(summary = "Rename one of the firm's own crops (CROP_IS_SYSTEM for system crops)")
     public ResponseEntity<ApiEnvelope<CropResponse>> update(@PathVariable UUID id, @Valid @RequestBody UpdateCropRequest request,
                                                             HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -90,7 +90,7 @@ public class CropController {
     }
 
     @PutMapping("/{id}/bag-weight")
-    @Operation(summary = "Set or clear (null) the firm's default bag weight for a crop (owner only)")
+    @Operation(summary = "Set or clear (null) the firm's default bag weight for a crop")
     public ResponseEntity<ApiEnvelope<CropResponse>> bagWeight(@PathVariable UUID id, @RequestBody BagWeightRequest request,
                                                                HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -99,13 +99,13 @@ public class CropController {
     }
 
     @PostMapping("/{id}/deactivate")
-    @Operation(summary = "Hide one of the firm's own crops from new entries (owner only; not while in stock)")
+    @Operation(summary = "Hide one of the firm's own crops from new entries (not while in stock)")
     public ResponseEntity<ApiEnvelope<CropResponse>> deactivate(@PathVariable UUID id, HttpServletRequest http) {
         return Responses.ok(mapper.toResponse(deactivate.deactivate(command(id, http))));
     }
 
     @PostMapping("/{id}/reactivate")
-    @Operation(summary = "Bring one of the firm's own crops back (owner only)")
+    @Operation(summary = "Bring one of the firm's own crops back")
     public ResponseEntity<ApiEnvelope<CropResponse>> reactivate(@PathVariable UUID id, HttpServletRequest http) {
         return Responses.ok(mapper.toResponse(reactivate.reactivate(command(id, http))));
     }

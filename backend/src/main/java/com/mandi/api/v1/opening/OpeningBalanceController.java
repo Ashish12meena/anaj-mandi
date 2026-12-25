@@ -31,7 +31,7 @@ import com.mandi.common.response.ApiEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Opening balances of the active firm (PRD 16). Any member reads; owners add and cancel. */
+/** Opening balances of the active firm (PRD 16). Any member reads; each change needs its permission. */
 @RestController
 @RequestMapping(OpeningBalanceController.PATH)
 @Tag(name = "Opening balances")
@@ -62,7 +62,7 @@ public class OpeningBalanceController {
     }
 
     @PostMapping
-    @Operation(summary = "Enter an opening balance on the go-live date and post it (owner only)")
+    @Operation(summary = "Enter an opening balance on the go-live date and post it")
     public ResponseEntity<ApiEnvelope<OpeningBalanceResponse>> add(@Valid @RequestBody AddOpeningBalanceRequest request,
                                                                    HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -71,7 +71,7 @@ public class OpeningBalanceController {
     }
 
     @PostMapping("/{id}/cancel")
-    @Operation(summary = "Cancel a wrong opening balance with a reason: its postings are reversed (owner only)")
+    @Operation(summary = "Cancel a wrong opening balance with a reason: its postings are reversed")
     public ResponseEntity<ApiEnvelope<OpeningBalanceResponse>> cancel(@PathVariable UUID id,
                                                                       @Valid @RequestBody CancelOpeningBalanceRequest request,
                                                                       HttpServletRequest http) {

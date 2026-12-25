@@ -15,7 +15,7 @@ import com.mandi.domain.enums.DocumentType;
 /**
  * Next bill/voucher number per firm, document type and financial year (PRD 18).
  *
- * <p>Table {@code document_sequences} - sql/v1/02_firm.sql. The database enforces that file's
+ * <p>Table {@code document_sequences} - db/migration/V1_02__firm.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

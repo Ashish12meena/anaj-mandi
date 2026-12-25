@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Building2, CalendarRange, FileText, Loader2, Lock, Package, ScrollText, Sprout, Users, Warehouse, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -87,7 +88,8 @@ function SettingsForm({ saved }: { saved: FirmSettings }) {
   const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   const section = (SECTIONS.find((s) => s.key === params.get('section'))?.key ?? 'profile') as Section
-  const canEdit = saved.myRole === 'owner'
+  const { can, canOpen } = useFirm()
+  const canEdit = can('settings.firm')
   const [v, setV] = useState<Form>(() => formOf(saved))
   const [submitted, setSubmitted] = useState(false)
   const [serverErrors, setServerErrors] = useState<Partial<Record<ProfileField, string>>>({})
@@ -155,7 +157,7 @@ function SettingsForm({ saved }: { saved: FirmSettings }) {
     <>
       {!canEdit && (
         <p className="flex items-center gap-2 rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm text-ink-secondary">
-          <Lock className="size-4" aria-hidden="true" />{t('firmSettings.ownerOnly')}
+          <Lock className="size-4" aria-hidden="true" />{t('firmSettings.askOwner')}
         </p>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -173,12 +175,12 @@ function SettingsForm({ saved }: { saved: FirmSettings }) {
           <div>
             <p className="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-ink-secondary">{t('firmSettings.elsewhere')}</p>
             <ul className="space-y-0.5">
-              {ELSEWHERE.map(({ key, to, icon: Icon }) => (
+              {ELSEWHERE.filter((l) => canOpen(l.to)).map(({ key, to, icon: Icon }) => (
                 <li key={key}>
-                  <Link to={to} className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-ink hover:bg-surface-muted">
+                  <ActionLink to={to} className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-ink hover:bg-surface-muted">
                     <Icon className="size-4 text-ink-secondary" aria-hidden="true" />{t(`firmSettings.links.${key}`)}
                     <ArrowRight className="ml-auto size-3.5 text-ink-secondary" aria-hidden="true" />
-                  </Link>
+                  </ActionLink>
                 </li>
               ))}
             </ul>
@@ -215,10 +217,10 @@ function SettingsForm({ saved }: { saved: FirmSettings }) {
                 ))}
               </div>
             </fieldset>
-            <Field label={t('firmSettings.fields.defaultGodown')} helper={<Link to="/godowns" className="text-primary hover:underline">{t('firmSettings.links.godowns')}</Link>}>
+            <Field label={t('firmSettings.fields.defaultGodown')} helper={<ActionLink to="/godowns" className="text-primary hover:underline">{t('firmSettings.links.godowns')}</ActionLink>}>
               <Select value={v.defaultGodownId} onChange={set('defaultGodownId')}>{saved.godowns.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select>
             </Field>
-            <Field label={t('firmSettings.fields.defaultMandi')} helper={<Link to="/settings/mandis" className="text-primary hover:underline">{t('firmSettings.links.mandis')}</Link>}>
+            <Field label={t('firmSettings.fields.defaultMandi')} helper={<ActionLink to="/settings/mandis" className="text-primary hover:underline">{t('firmSettings.links.mandis')}</ActionLink>}>
               <Select value={v.defaultMandiId} onChange={set('defaultMandiId')}>{saved.mandis.map((m) => <option key={m.id} value={m.id}>{pickName(m, i18n.language)}</option>)}</Select>
             </Field>
           </SectionPanel>
@@ -255,7 +257,7 @@ function SettingsForm({ saved }: { saved: FirmSettings }) {
             </Field>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line px-4 py-3 md:col-span-2">
               <span className="text-sm">{saved.lockDate ? t('shell.booksLocked', { date: formatDate(saved.lockDate) }) : t('lock.none')}</span>
-              <Link to="/settings/lock-date" className="text-sm font-medium text-primary hover:underline">{t('firmSettings.links.lock')}</Link>
+              <ActionLink to="/settings/lock-date" className="text-sm font-medium text-primary hover:underline">{t('firmSettings.links.lock')}</ActionLink>
             </div>
           </SectionPanel>
         )}

@@ -34,6 +34,7 @@
     "users": "Users & Permissions",
     "openingBalances": "Opening Balances",
     "lockDate": "Financial Year / Lock Date",
+    "activity": "Activity",
     "auditLog": "Audit Log",
     "deductions": "Farmer Deductions"
   },
@@ -183,6 +184,7 @@
     }
   },
   "common": {
+    "parchi": "Boli Parchi {{number}}",
     "loading": "Loading…",
     "cancel": "Cancel",
     "back": "Back",
@@ -291,7 +293,7 @@
       "mandi": "Mandi",
       "crop": "Crop",
       "farmer": "Farmer",
-      "farmerPlaceholder": "Name or bill number",
+      "farmerPlaceholder": "Name, bill no. or Boli Parchi no.",
       "status": "Status",
       "payment": "Payment",
       "stock": "Stock"
@@ -299,6 +301,7 @@
     "columns": {
       "date": "Date",
       "billNo": "Bill no.",
+      "parchi": "Boli Parchi No.",
       "farmer": "Farmer",
       "crop": "Crop",
       "netWeight": "Net weight",
@@ -325,6 +328,7 @@
     "deleteConfirm": "Delete draft"
   },
   "newPurchase": {
+    "sameParchi": "This Boli Parchi No. is already used in this mandi this year. You can still save.",
     "title": "New Purchase",
     "firmContext": "Firm: {{firm}}",
     "sections": {
@@ -369,7 +373,8 @@
       "variety": "Variety",
       "moisture": "Moisture",
       "quality": "Quality / grade note",
-      "lotRef": "Boli / lot / Patti ref.",
+      "lotRef": "Boli Parchi No.",
+      "lotRefHelper": "The number on the auction slip, if there is one.",
       "vehicleNo": "Vehicle number",
       "weighmentRef": "Weighment slip no.",
       "notes": "Notes",
@@ -547,6 +552,11 @@
     "title": "Page not found",
     "back": "Back to dashboard"
   },
+  "noPermission": {
+    "title": "No permission",
+    "body": "You do not have permission for this. Ask an owner of the firm if you need it.",
+    "back": "Back to dashboard"
+  },
   "ledgerAccount": {
     "stock": "Stock",
     "stock_in_transit": "Stock in transit",
@@ -588,7 +598,7 @@
     "variety": "Variety",
     "moisture": "Moisture",
     "quality": "Quality",
-    "lotRef": "Boli / lot / Patti",
+    "lotRef": "Boli Parchi No.",
     "vehicleNo": "Vehicle no.",
     "weighmentRef": "Weighment slip",
     "weights": "Weight",
@@ -636,6 +646,11 @@
     "cancelled": "Stock receipt cancelled."
   },
   "purchaseDetail": {
+    "detailsTitle": "Details",
+    "changeDetails": "Change",
+    "changeDetailsTitle": "Details of {{billNo}}",
+    "saveDetails": "Save details",
+    "detailsSaved": "Details saved.",
     "title": "Purchase {{billNo}}",
     "draftTitle": "Draft purchase",
     "print": "Print",
@@ -1084,7 +1099,23 @@
     "invalidBags": "Enter a whole number of bags.",
     "transferValue": "Moves {{value}} at {{cost}}/kg",
     "transferred": "Stock transferred.",
-    "adjusted": "Adjustment recorded."
+    "adjusted": "Adjustment recorded.",
+    "correctBags": "Correct Bag Count",
+    "correctBagsHelper": "For bags merged, split, torn or miscounted. The weight and value do not change; if grain was lost, use Stock Adjustment too.",
+    "godownAndCrop": "Godown and crop",
+    "bagsNow": "Now: {{bags}} · {{qty}}",
+    "countedBags": "Bags counted",
+    "fullBagsOnly": "Count full bags only, not part-filled ones.",
+    "bagDifference": "Changes the count by {{change}}.",
+    "sameBags": "This is already the bag count.",
+    "correctBagsConfirm": "Save bag count",
+    "bagsCorrected": "Bag count corrected.",
+    "bagReasons": {
+      "merged": "Bags merged",
+      "split": "Split or re-bagged",
+      "torn": "Torn bags",
+      "counting_mistake": "Counting mistake"
+    }
   },
   "movements": {
     "title": "Stock Movements",
@@ -1113,6 +1144,7 @@
       "transfer_out": "Transfer out",
       "transfer_in": "Transfer in",
       "adjustment": "Adjustment",
+      "bag_correction": "Bag count correction",
       "reversal": "Cancellation reversal"
     },
     "noResults": "No movements match these filters.",
@@ -1125,7 +1157,11 @@
     "cancelAdjustment": "Cancel adjustment",
     "cancelAdjustmentTitle": "Cancel this adjustment?",
     "cancelAdjustmentBody": "The adjustment of {{qty}} of {{crop}} in {{godown}} is undone, and its gain or loss comes out of the books. It stays in the register with a reversal beside it.",
-    "adjustmentCancelled": "Adjustment cancelled."
+    "adjustmentCancelled": "Adjustment cancelled.",
+    "cancelBags": "Cancel correction",
+    "cancelBagsTitle": "Cancel this bag count correction?",
+    "cancelBagsBody": "The change of {{bags}} of {{crop}} in {{godown}} is taken back; later movements still count. The weight and value stay the same. This is refused if too few bags are left.",
+    "bagsCancelled": "Bag count correction cancelled."
   },
   "godowns": {
     "title": "Godowns",
@@ -1538,7 +1574,6 @@
       }
     },
     "print": "Print",
-    "export": "Export (Excel / CSV)",
     "empty": "No records for this period. Change the dates or filters.",
     "lockedPeriod": "Includes the locked period up to {{date}}: those figures cannot change.",
     "saleCount_one": "{{count}} sale",
@@ -1702,7 +1737,7 @@
     "retry": "Try again",
     "saved": "Settings saved.",
     "saving": "Saving…",
-    "ownerOnly": "You can see these settings. Only an owner of this firm can change them."
+    "askOwner": "You can see these settings. Changing them needs a permission; ask an owner."
   },
   "mandis": {
     "title": "Mandis & Charges",
@@ -1968,8 +2003,7 @@
       "mobile": "Mobile",
       "role": "Role",
       "status": "Status",
-      "lastActive": "Last active",
-      "action": "Action"
+      "lastActive": "Last active"
     },
     "status": {
       "active": "Active",
@@ -1978,31 +2012,9 @@
     },
     "you": "(you)",
     "neverSignedIn": "Not signed in yet",
-    "changeRole": "Change role",
     "deactivate": "Deactivate",
     "reactivate": "Reactivate",
     "passwordNote": "Each person signs in with their own mobile number and password. Owners never see or set anyone's password.",
-    "permissionsTitle": "What each role can do",
-    "permissionsNote": "Owner-only actions are marked with a dash for staff.",
-    "yes": "Allowed",
-    "no": "Not allowed",
-    "permissions": {
-      "settings": "Firm, mandi, crop, charge, rounding and godown settings",
-      "users": "Add or remove users and change roles",
-      "opening": "Opening balances",
-      "parties": "Create and edit farmers and clients",
-      "transactions": "Create and confirm purchases and sales",
-      "override": "Override a calculated charge (with reason)",
-      "money": "Record payments, receipts and expenses",
-      "requestDeduction": "Request an additional farmer deduction",
-      "approveDeduction": "Approve or reject an additional deduction",
-      "cancel": "Cancel any confirmed record",
-      "lock": "Set or unlock the lock date, close a year",
-      "adjustStock": "Stock adjustment",
-      "transferStock": "Stock transfer between godowns",
-      "print": "Print bills and statements",
-      "reports": "View reports and Financial Overview"
-    },
     "addTitle": "Add a user",
     "addBody": "If the number has no account yet, the person verifies it with a code on their first sign-in and sets their own password. If they already use the app, they get this firm at once.",
     "mobileHelper": "Indian mobile number. If they already use the app, they are added to this firm.",
@@ -2022,21 +2034,196 @@
         "bodyInvited": "{{name}} has not signed in yet. They can do their first sign-in again with their mobile number."
       },
       "role": {
-        "title": "Change role of {{name}}?",
-        "body": "{{name}} will become {{role}}. The change is recorded in the audit log.",
-        "button": "Change role"
+        "title": "Change access of {{name}}?",
+        "button": "Change access",
+        "owner": "{{name}} will be an owner: they can do everything, including managing users.",
+        "staff": "{{name}} will be staff and start with the Staff permissions. You can change them afterwards."
       }
     },
-    "ownerOnly": "Only an owner of this firm can see and change who has access.",
     "nameHelper": "Used until they sign in. Someone who already uses the app keeps their own name.",
-    "ownerHelper": "Owners can change settings, users and opening balances, and cancel records.",
+    "ownerHelper": "An owner can do everything, including managing users.",
     "addedInvited": "{{name}} added. They sign in the first time with {{mobile}}: \"Added by a firm? First sign-in\" on the log in page.",
     "addedActive": "{{name}} added. They can open this firm now.",
     "done": {
       "role": "{{name}} is now {{role}}.",
       "deactivate": "{{name}} can no longer open this firm.",
       "reactivate": "{{name}} has access again."
-    }
+    },
+    "tabs": {
+      "users": "Users",
+      "roles": "Roles"
+    },
+    "customised": "Customised",
+    "permissions": "Permissions",
+    "makeOwner": "Make owner",
+    "makeStaff": "Make staff",
+    "roleHelper": "Sets what they can do at the start. You can change each permission afterwards."
+  },
+  "permissions": {
+    "areas": {
+      "farmer": "Farmers",
+      "client": "Clients",
+      "purchase": "Purchases",
+      "stock_receipt": "Stock receipts",
+      "sale": "Sales",
+      "farmer_payment": "Farmer payments",
+      "client_receipt": "Client receipts",
+      "deduction": "Farmer deductions",
+      "expense": "Expenses",
+      "money": "Cash and bank",
+      "stock": "Stock",
+      "report": "Reports",
+      "settings": "Settings"
+    },
+    "items": {
+      "farmer": {
+        "view": "See farmers",
+        "edit": "Add and edit farmers",
+        "deactivate": "Deactivate and reactivate farmers",
+        "statement": "See and print the statement"
+      },
+      "client": {
+        "view": "See clients",
+        "edit": "Add and edit clients",
+        "deactivate": "Deactivate and reactivate clients",
+        "statement": "See and print the statement"
+      },
+      "purchase": {
+        "view": "See purchases",
+        "draft": "Make drafts",
+        "confirm": "Confirm purchases",
+        "override_charge": "Override a calculated charge",
+        "edit_others_drafts": "Change other people's drafts",
+        "cancel": "Cancel a confirmed purchase",
+        "print": "Print the bill",
+        "calculator": "Use the purchase calculator"
+      },
+      "stock_receipt": {
+        "receive": "Receive stock on a purchase",
+        "cancel": "Cancel a stock receipt"
+      },
+      "sale": {
+        "view": "See sales",
+        "draft": "Make drafts",
+        "confirm": "Confirm sales",
+        "override_charge": "Override a calculated charge",
+        "edit_others_drafts": "Change other people's drafts",
+        "cancel": "Cancel a confirmed sale",
+        "print": "Print the bill"
+      },
+      "farmer_payment": {
+        "view": "See farmer payments",
+        "record": "Record a payment",
+        "cancel": "Cancel a payment"
+      },
+      "client_receipt": {
+        "view": "See client receipts",
+        "record": "Record a receipt",
+        "cancel": "Cancel a receipt"
+      },
+      "deduction": {
+        "view": "See deductions",
+        "request": "Request a deduction",
+        "approve": "Approve or reject a deduction",
+        "cancel": "Cancel an approved deduction"
+      },
+      "expense": {
+        "view": "See expenses",
+        "record": "Record an expense",
+        "pay": "Pay an unpaid expense",
+        "cancel": "Cancel an expense"
+      },
+      "money": {
+        "view": "See balances and books",
+        "add_account": "Add a cash or bank account",
+        "transfer": "Transfer between accounts",
+        "cancel_transfer": "Cancel a transfer",
+        "owner_money": "Record owner money in or out",
+        "cancel_owner_money": "Cancel owner money"
+      },
+      "stock": {
+        "view": "See stock and its movements",
+        "transfer": "Transfer between godowns",
+        "cancel_transfer": "Cancel a transfer",
+        "adjust": "Adjust stock and correct the bag count",
+        "cancel_adjustment": "Cancel an adjustment or bag count correction"
+      },
+      "report": {
+        "purchase_register": "Purchase registers",
+        "sales_register": "Sales registers",
+        "stock": "Stock reports",
+        "party_ledger": "Farmer and client ledgers",
+        "profit": "Profit and financial reports",
+        "financial_overview": "Financial Overview",
+        "dashboard_money": "Money figures on the dashboard",
+        "export": "Export to Excel, CSV or PDF"
+      },
+      "settings": {
+        "firm": "Change firm settings",
+        "mandis": "Change mandis and charges",
+        "crops": "Change crops",
+        "godowns": "Change godowns",
+        "opening_balances": "Add and cancel opening balances",
+        "lock": "Lock date and closing the year",
+        "audit_log": "See the audit log"
+      }
+    },
+    "memberTitle": "What {{name}} can do",
+    "startFrom": "Role",
+    "startFromNote": "Choosing a role fills the ticks below. You can then change any of them.",
+    "customisedNote": "Customised: the ticks below differ from this role.",
+    "resetToRole": "Go back to {{role}}",
+    "count": "{{count}} of {{total}}",
+    "total": "{{count}} of {{total}} ticked",
+    "tickAll": "Tick all",
+    "untickAll": "Untick all",
+    "receiptNote": "These also need \"See purchases\".",
+    "save": "Save permissions",
+    "memberSaved": "Permissions of {{name}} saved. They apply from their next action.",
+    "backToUsers": "Back to users"
+  },
+  "roles": {
+    "starter": {
+      "staff": "Staff",
+      "buying_agent": "Buying agent",
+      "accountant": "Accountant",
+      "godown_keeper": "Godown keeper"
+    },
+    "none": "No role",
+    "everything": "Everything",
+    "columns": {
+      "role": "Role",
+      "permissions": "Permissions",
+      "users": "Users"
+    },
+    "add": "Add role",
+    "edit": "Edit",
+    "delete": "Delete",
+    "apply": "Apply to users",
+    "note": "A role is a saved set of permissions. Changing a role does not change the people who have it until you apply it to them.",
+    "name": "Role name",
+    "nameRequired": "Enter a name for the role.",
+    "addTitle": "Add a role",
+    "addNote": "Tick what people with this role can do.",
+    "editTitle": "Edit role: {{name}}",
+    "editNote_one": "{{count}} person has this role. You can apply the change to them after saving.",
+    "editNote_other": "{{count}} people have this role. You can apply the change to them after saving.",
+    "save": "Save role",
+    "saved": "Role {{name}} saved.",
+    "back": "Back to roles",
+    "applyTitle": "Apply {{name}} to its users?",
+    "applyBody": "These people have the role with different permissions. Each one ticked gets exactly the role's permissions.",
+    "gainsLoses": "Gains {{gains}}, loses {{loses}}",
+    "applyButton_one": "Apply to {{count}} person",
+    "applyButton_other": "Apply to {{count}} people",
+    "notNow": "Not now",
+    "applied_one": "{{name}} applied to {{count}} person.",
+    "applied_other": "{{name}} applied to {{count}} people.",
+    "deleteTitle": "Delete the role {{name}}?",
+    "deleteBody": "Nobody has this role.",
+    "deleteBodyUsers_one": "{{count}} person has this role. They keep their permissions and will show \"No role\".",
+    "deleteBodyUsers_other": "{{count}} people have this role. They keep their permissions and will show \"No role\".",
+    "deleted": "Role {{name}} deleted."
   },
   "lock": {
     "title": "Financial Year / Lock Date",
@@ -2078,7 +2265,7 @@
       "change": "Change"
     },
     "changed": "{{from}} → {{to}}",
-    "ownerOnly": "Only an owner can lock, unlock or close a year.",
+    "askOwner": "Locking, unlocking and closing a year need a permission; ask an owner.",
     "removeWarning": "Every entry up to {{to}} will be open for changes again. Lock again after the correction.",
     "confirmRemoveBody": "Nothing will be locked. This is recorded in the audit log with your reason.",
     "confirmCloseTitle": "Close financial year {{fy}}?",
@@ -2158,7 +2345,7 @@
       "net": "Starting net position",
       "effect": "This is the owner's starting share in the Financial Overview. From here on every figure comes from recorded entries."
     },
-    "ownerOnly": "Only an owner can add or cancel opening balances.",
+    "askOwner": "Adding or cancelling opening balances needs a permission; ask an owner.",
     "cancelled": "Cancelled",
     "cancelledToast": "Opening balance cancelled. The balances changed back.",
     "saved": "Opening balance saved.",
@@ -2192,6 +2379,131 @@
   "openingBalances": {
     "item": "Opening balance"
   },
+  "export": {
+    "button": "Export",
+    "preparing": "Preparing…",
+    "xlsx": "Excel (.xlsx)",
+    "csv": "CSV (plain rows)",
+    "pdf": "PDF (print layout)",
+    "nothing": "There is nothing to export with these filters.",
+    "dates": "Dates",
+    "since": "From",
+    "upTo": "Up to",
+    "madeOn": "Made on",
+    "total": "Total",
+    "columns": {
+      "variety": "Variety",
+      "bags": "Bags",
+      "bagsSigned": "Bags (+ in, − out)",
+      "grossWeight": "Gross weight",
+      "weightDeduction": "Weight deduction",
+      "rateUnit": "Rate per",
+      "farmerDeductions": "Farmer deductions",
+      "outstanding": "Outstanding",
+      "billStatus": "Bill status",
+      "reference": "Reference",
+      "advance": "Advance",
+      "status": "Status",
+      "cancelReason": "Cancel reason",
+      "description": "Description",
+      "paidOn": "Paid on",
+      "balanceMeans": "Balance means",
+      "section": "Section"
+    },
+    "rateUnits": {
+      "per_kg": "kg",
+      "per_quintal": "quintal"
+    },
+    "statuses": {
+      "active": "Active",
+      "cancelled": "Cancelled"
+    }
+  },
+  "activity": {
+    "title": "Activity",
+    "description": "What each person did in a period. Every number opens the entries behind it.",
+    "period": "Period",
+    "periods": {
+      "today": "Today",
+      "week": "This week",
+      "month": "This month"
+    },
+    "everyone": "Show everyone",
+    "empty": "No activity to show.",
+    "nothing": "Nothing recorded",
+    "entries": "All entries",
+    "entryCount_one": "{{count}} entry",
+    "entryCount_other": "{{count}} entries",
+    "latestEntry": "Latest entry",
+    "showing": "Showing only:",
+    "showAll": "Show all",
+    "note": "Counted by the day the work was done, not the date on the bill. Amounts leave out anything cancelled since. Looking at a screen and signing in are not recorded here.",
+    "columns": {
+      "person": "Person",
+      "purchases": "Purchases",
+      "sales": "Sales",
+      "stock": "Stock",
+      "money": "Money",
+      "corrections": "Corrections",
+      "other": "Other"
+    },
+    "kinds": {
+      "purchase_drafted": "Purchase drafts made",
+      "purchase_confirmed": "Purchases confirmed",
+      "sale_drafted": "Sale drafts made",
+      "sale_confirmed": "Sales confirmed",
+      "stock_received": "Stock received",
+      "stock_transferred": "Stock transfers",
+      "stock_adjusted": "Stock and bag adjustments",
+      "farmer_paid": "Farmer payments recorded",
+      "client_received": "Client receipts recorded",
+      "expense_recorded": "Expenses recorded",
+      "money_moved": "Transfers and owner money",
+      "deduction_requested": "Deductions requested",
+      "deduction_decided": "Deductions decided",
+      "cancelled": "Cancellations",
+      "charge_overridden": "Charges changed by hand",
+      "printed": "Bills printed",
+      "exported": "Files exported",
+      "party_changed": "Farmers and clients added or changed",
+      "settings_changed": "Settings and users changed",
+      "other": "Other changes"
+    },
+    "short": {
+      "purchase_drafted_one": "draft",
+      "sale_drafted_one": "draft",
+      "stock_transferred_one": "transfer",
+      "stock_adjusted_one": "adjustment",
+      "farmer_paid_one": "farmer payment",
+      "client_received_one": "client receipt",
+      "expense_recorded_one": "expense",
+      "deduction_requested_one": "deduction requested",
+      "deduction_decided_one": "deduction decided",
+      "charge_overridden_one": "charge changed",
+      "party_changed_one": "farmer / client",
+      "other_one": "other change",
+      "purchase_drafted": "drafts",
+      "purchase_confirmed": "confirmed",
+      "sale_drafted": "drafts",
+      "sale_confirmed": "confirmed",
+      "stock_received": "received",
+      "stock_transferred": "transfers",
+      "stock_adjusted": "adjustments",
+      "farmer_paid": "farmer payments",
+      "client_received": "client receipts",
+      "expense_recorded": "expenses",
+      "money_moved": "transfers / owner money",
+      "deduction_requested": "deductions requested",
+      "deduction_decided": "deductions decided",
+      "cancelled": "cancelled",
+      "charge_overridden": "charges changed",
+      "printed": "printed",
+      "exported": "exported",
+      "party_changed": "farmers / clients",
+      "settings_changed": "settings",
+      "other": "other changes"
+    }
+  },
   "audit": {
     "title": "Audit Log",
     "description": "Who did what and when. Read-only.",
@@ -2204,6 +2516,7 @@
       "reason": "Reason"
     },
     "types": {
+      "export": "Export",
       "purchase": "Purchase",
       "sale": "Sale",
       "farmer_payment": "Farmer payment",
@@ -2220,6 +2533,7 @@
       "other": "Other"
     },
     "actions": {
+      "export": "Exported",
       "create": "Created",
       "update": "Changed",
       "delete": "Deleted",
@@ -2236,6 +2550,11 @@
       "apply_standard": "Standard charges applied"
     },
     "fields": {
+      "report": "Report",
+      "dateFrom": "From",
+      "dateTo": "To",
+      "fileType": "File type",
+      "rows": "Rows",
       "status": "Status",
       "lockDate": "Books locked up to",
       "rate": "Rate",
@@ -2341,12 +2660,14 @@
       "standardVersion": "Standard version",
       "variety": "Variety",
       "qualityNote": "Quality",
-      "lotRef": "Lot / boli",
+      "lotRef": "Boli Parchi No.",
       "vehicleNo": "Vehicle no.",
       "vehicleCount": "Vehicles",
       "weighmentRef": "Weighment slip",
       "clientRef": "Client's ref.",
-      "source": "Source"
+      "source": "Source",
+      "firmRole": "Role",
+      "permissions": "Permissions"
     },
     "statusValues": {
       "draft": "Draft",
@@ -2360,6 +2681,7 @@
       "deactivated": "Deactivated"
     },
     "entities": {
+      "export": "Export",
       "purchase": "Purchase",
       "sale": "Sale",
       "stock_receipt": "Stock received",
@@ -2369,6 +2691,7 @@
       "expense": "Expense",
       "stock_transfer": "Stock transfer",
       "stock_adjustment": "Stock adjustment",
+      "stock_bag_correction": "Bag count correction",
       "money_transfer": "Transfer between books",
       "owner_money": "Owner money",
       "money_account": "Cash / bank book",
@@ -2383,9 +2706,33 @@
       "rounding_rule": "Rounding",
       "mandi_crop_default": "Bag weight",
       "firm_membership": "User access",
-      "financial_year_closure": "Year close"
+      "financial_year_closure": "Year close",
+      "firm_role": "Role"
     },
     "values": {
+      "activity": "Activity",
+      "purchase_register": "Purchase register",
+      "sale_register": "Sales register",
+      "farmer_payments": "Farmer payments",
+      "client_receipts": "Client receipts",
+      "farmer_deductions": "Farmer deductions",
+      "expense_register": "Expenses",
+      "cash_book": "Cash & bank book",
+      "stock_on_hand": "Stock",
+      "stock_movements": "Stock movements",
+      "farmer_statement": "Farmer statement",
+      "client_statement": "Client statement",
+      "profit": "Profit",
+      "sale_margins": "Margin per sale",
+      "purchase_charges": "Purchase charges",
+      "sale_charges": "Sale charges",
+      "farmer_balances": "Farmer balances",
+      "client_balances": "Client balances",
+      "expenses_by_category": "Expenses by category",
+      "financial_overview": "Financial Overview",
+      "xlsx": "Excel",
+      "csv": "CSV",
+      "pdf": "PDF",
       "true": "Yes",
       "false": "No",
       "hi": "Hindi",
@@ -2437,7 +2784,11 @@
       "sale": "Sale",
       "money_account": "Cash / bank",
       "stock": "Stock",
-      "unpaid_expense": "Unpaid expense"
+      "unpaid_expense": "Unpaid expense",
+      "merged": "Bags merged",
+      "split": "Split or re-bagged",
+      "torn": "Torn bags",
+      "counting_mistake": "Counting mistake"
     },
     "details": "Details",
     "by": "By {{user}} on {{when}}",
@@ -2700,7 +3051,7 @@
       "data": {
         "members": "Only the people you add to your firm can see its records.",
         "separate": "Each firm’s records are kept separate from every other firm’s.",
-        "roles": "Sensitive actions, such as cancelling a bill or closing the year, are for the owner only.",
+        "roles": "The owner decides what each person can do, such as cancelling a bill or closing the year.",
         "audit": "Confirmed records are never edited or deleted; corrections are recorded, and important actions are logged.",
         "bank": "Mandi has no link to your bank and never moves money."
       }
@@ -3026,6 +3377,7 @@
     }
   },
   "errors": {
+    "EXPORT_TOO_LARGE": "More than 10,000 rows match. Choose shorter dates or more filters and export again.",
     "BAD_REQUEST": "The request could not be read.",
     "UNAUTHORIZED": "Please log in.",
     "FORBIDDEN": "You do not have permission for this action.",
@@ -3053,6 +3405,7 @@
     "NO_DEFAULT_MANDI": "No default mandi is set up yet. Choose a mandi.",
     "FIRM_NOT_FOUND": "Firm not found.",
     "NO_ACTIVE_FIRM": "Open or create a firm first.",
+    "PERMISSION_REQUIRED": "You do not have permission for this. Ask an owner of the firm.",
     "OWNER_ONLY": "Only an owner of this firm can do this.",
     "GODOWN_NOT_FOUND": "This godown is not available. Choose another.",
     "STOCK_RECEIPT_MODE_IN_USE": "Some purchases are still waiting for their stock to be received. Receive them before changing this setting.",
@@ -3077,6 +3430,9 @@
     "MEMBER_NOT_FOUND": "This person is not in the firm any more. Reload the page.",
     "MEMBER_ALREADY_ADDED": "This person is already in the firm. If their access is deactivated, reactivate it.",
     "MEMBER_IS_YOU": "You cannot change your own access. Ask another owner.",
+    "MEMBER_IS_OWNER": "An owner can do everything, so there are no permissions to change.",
+    "ROLE_NOT_FOUND": "This role is not in the firm any more. Reload the page.",
+    "ROLE_NAME_TAKEN": "The firm already has a role with this name.",
     "LAST_OWNER": "A firm needs at least one active owner. Make someone else an owner first.",
     "PARTY_NOT_FOUND": "This farmer or client does not exist in this firm.",
     "PARTY_HAS_BALANCE": "There is still a balance with this farmer or client. Settle it to zero before deactivating.",
@@ -3120,6 +3476,11 @@
     "STOCK_TRANSFER_CANCELLED": "This transfer is already cancelled.",
     "STOCK_ADJUSTMENT_NOT_FOUND": "Adjustment not found. It may belong to another firm.",
     "STOCK_ADJUSTMENT_CANCELLED": "This adjustment is already cancelled.",
+    "BAG_CORRECTION_NO_STOCK": "This godown holds none of this crop, so there are no bags to correct.",
+    "BAG_COUNT_CHANGED": "The bag count has changed since you opened this. Check the new count above and save again.",
+    "BAG_CORRECTION_NOT_FOUND": "Bag count correction not found. It may belong to another firm.",
+    "BAG_CORRECTION_CANCELLED": "This bag count correction is already cancelled.",
+    "BAG_COUNT_BELOW_ZERO": "Too few bags are left in the godown to cancel this. Correct the bag count instead.",
     "EXPENSE_NOT_FOUND": "Expense not found. It may belong to another firm.",
     "EXPENSE_CANCELLED": "This expense is cancelled.",
     "EXPENSE_ALREADY_PAID": "This expense is already paid.",

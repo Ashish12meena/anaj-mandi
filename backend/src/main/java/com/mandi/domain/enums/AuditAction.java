@@ -24,6 +24,7 @@ public enum AuditAction {
     APPLY_STANDARD,
     PUBLISH_STANDARD,
     PRINT,
+    EXPORT,
     LOGIN_BLOCKED,
     ADMIN_CHANGE;
 

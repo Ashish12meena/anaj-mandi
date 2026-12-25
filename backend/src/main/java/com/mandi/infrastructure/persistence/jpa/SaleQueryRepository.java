@@ -39,8 +39,8 @@ public interface SaleQueryRepository extends Repository<Sale, Long> {
     @Query(value = """
             select s from Sale s left join Party c on c.id = s.clientId and c.firmId = s.firmId
             where s.firmId = :firmId
-              and (:from is null or s.saleDate >= :from)
-              and (:to is null or s.saleDate <= :to)
+              and (cast(:from as LocalDate) is null or s.saleDate >= :from)
+              and (cast(:to as LocalDate) is null or s.saleDate <= :to)
               and (:cropId is null or s.cropId = :cropId)
               and (:godownId is null or s.godownId = :godownId)
               and (:clientId is null or s.clientId = :clientId)
@@ -51,8 +51,8 @@ public interface SaleQueryRepository extends Repository<Sale, Long> {
             countQuery = """
             select count(s) from Sale s left join Party c on c.id = s.clientId and c.firmId = s.firmId
             where s.firmId = :firmId
-              and (:from is null or s.saleDate >= :from)
-              and (:to is null or s.saleDate <= :to)
+              and (cast(:from as LocalDate) is null or s.saleDate >= :from)
+              and (cast(:to as LocalDate) is null or s.saleDate <= :to)
               and (:cropId is null or s.cropId = :cropId)
               and (:godownId is null or s.godownId = :godownId)
               and (:clientId is null or s.clientId = :clientId)

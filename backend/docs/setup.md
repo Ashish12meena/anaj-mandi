@@ -42,21 +42,15 @@ DB_PASSWORD=your-password
 database name, pool size, server port); see [configuration.md](configuration.md) §2. A new
 developer copies `.env.example` to `.env` and fills it in.
 
-## 3. Create the tables (first time only)
+## 3. The tables
 
-```powershell
-cd D:\Project\mandi\backend
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev,db-init"
-```
-
-The `db-init` profile runs the 15 module SQL files from `sql/v1` in order
-and creates all 47 tables. Run it **only on an empty database**. See
-[database.md](database.md) to start again from scratch.
+There is nothing to do: the first start (section 4) creates all tables in the empty database, and
+later starts add what is new. Flyway does this; see [database.md](database.md).
 
 ### 3a. Load the development mandis (first time only)
 
 A fresh database has no mandis, so **Create firm** has no standard charges to copy. Load the
-development data once, after the tables exist:
+development data once, after the first start:
 
 ```powershell
 psql -h localhost -U root -d mandi_dev -v ON_ERROR_STOP=1 -f D:\Project\mandi\sql\dev\seed_dev.sql
@@ -128,5 +122,6 @@ The other screens still show sample data until their endpoints are built.
 | `password authentication failed for user "root"` | `DB_PASSWORD` in `.env` is empty or wrong, or the `root` role doesn't exist (step 2) |
 | `database "mandi_dev" does not exist` | Run the `CREATE DATABASE` line in step 2 |
 | Create firm says no mandis are set up | Load the development mandis (step 3a) |
-| `relation "users" already exists` | You ran `db-init` on a database that already has the tables. Use the `dev` profile only, or reset ([database.md](database.md)) |
+| `Found non-empty schema(s) "public" but no schema history table` | The tables were created before Flyway. See [database.md](database.md) §4 |
+| `Migration checksum mismatch` | A file in `db/migration` that has already run was edited. Undo the edit and put the change in a new file |
 | `Port 8080 already in use` | Another backend is running; stop it or set `$env:PORT = "8081"` |

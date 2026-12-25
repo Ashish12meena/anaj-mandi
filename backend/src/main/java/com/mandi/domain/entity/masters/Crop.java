@@ -16,7 +16,7 @@ import com.mandi.domain.entity.base.AuditableEntity;
 /**
  * A crop: system crop (firm_id null) or one added by a firm (PRD 6).
  *
- * <p>Table {@code crops} - sql/v1/03_masters.sql. The database enforces that file's
+ * <p>Table {@code crops} - db/migration/V1_03__masters.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

@@ -40,15 +40,14 @@ import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.ChargeAppliesTo;
 import com.mandi.domain.enums.ChargeBasis;
 import com.mandi.domain.enums.ChargeTreatment;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.WeightDeductionBasis;
 import com.mandi.domain.policy.RuleDates;
 
 /**
  * A firm mandi's effective-dated rules (PRD 5.4-5.8): charges, weight deductions, rounding and
- * bag weights. Any member reads them; only an owner changes them.
+ * bag weights. Any member reads; each change needs its permission.
  *
- * <p>A rule is never edited (sql/v1/06_settings.sql). Changing one ends it the day before the
+ * <p>A rule is never edited (db/migration/V1_06__settings.sql). Changing one ends it the day before the
  * new date and starts a new rule on that date ({@link RuleDates}); stopping one only ends it.
  * Dates must be after the lock date. Every change is audited and bumps
  * {@code firms.settings_changed_at}. Each write locks the firm mandi first, so two owners
@@ -81,8 +80,8 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
     @Override
     @Transactional(readOnly = true)
     public MandiRulesResult get(MandiRulesQuery query) {
-        MembershipRole role = access.roleOf(query.firmId(), query.actorUserId());
-        return mandiAccess.rules(query.firmId(), role, mandiAccess.firmMandi(query.firmId(), query.mandiId()));
+        access.roleOf(query.firmId(), query.actorUserId());
+        return mandiAccess.rules(query.firmId(), mandiAccess.firmMandi(query.firmId(), query.mandiId()));
     }
 
     // ------------------------------------------------------------------ charges
@@ -92,7 +91,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
     public MandiRulesResult save(SaveChargeRuleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        FirmMandi firmMandi = mandiAccess.lockForOwner(firmId, actor, c.mandiId());
+        FirmMandi firmMandi = mandiAccess.lockForChange(firmId, actor, c.mandiId());
         LocalDate from = mandiAccess.openDate(firmId, c.effectiveFrom(), "effectiveFrom");
         ChargeRule old = c.ruleId() == null ? null : current(settings.findChargeRule(firmMandi.getId(), c.ruleId()).orElse(null));
         ChargeAppliesTo appliesTo = old != null ? old.getAppliesTo() : c.appliesTo();
@@ -138,7 +137,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
                     .mapToInt(ChargeRule::getSortOrder).max().orElse(0) + 1);
         } else {
             if (sameTerms(old, rule)) {
-                return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+                return mandiAccess.rules(firmId, firmMandi);
             }
             rule.setSortOrder(old.getSortOrder());
             rule.setSourceStandardRuleId(old.getSourceStandardRuleId());
@@ -150,7 +149,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
         rule = settings.saveChargeRule(rule);
         audit.record(firmId, actor, "charge_rule", rule.getId(), AuditAction.CREATE, null, chargeTerms(rule, old), null);
         mandiAccess.settingsChanged(firmId);
-        return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+        return mandiAccess.rules(firmId, firmMandi);
     }
 
     // ------------------------------------------------------------------ weight deductions
@@ -160,7 +159,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
     public MandiRulesResult save(SaveWeightRuleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        FirmMandi firmMandi = mandiAccess.lockForOwner(firmId, actor, c.mandiId());
+        FirmMandi firmMandi = mandiAccess.lockForChange(firmId, actor, c.mandiId());
         LocalDate from = mandiAccess.openDate(firmId, c.effectiveFrom(), "effectiveFrom");
         WeightDeductionRule old = c.ruleId() == null ? null
                 : current(settings.findWeightDeductionRule(firmMandi.getId(), c.ruleId()).orElse(null));
@@ -191,7 +190,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
         if (old != null) {
             if (Objects.equals(old.getCropId(), rule.getCropId()) && old.getBasis() == rule.getBasis()
                     && old.getValue().compareTo(rule.getValue()) == 0) {
-                return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+                return mandiAccess.rules(firmId, firmMandi);
             }
             rule.setSourceStandardRuleId(old.getSourceStandardRuleId());
             Map<String, Object> ended = end(old.getEffectiveFrom(), from, old::setActive, old::setEffectiveTo);
@@ -210,7 +209,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
         }
         audit.record(firmId, actor, "weight_deduction_rule", rule.getId(), AuditAction.CREATE, null, after, null);
         mandiAccess.settingsChanged(firmId);
-        return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+        return mandiAccess.rules(firmId, firmMandi);
     }
 
     // ------------------------------------------------------------------ rounding
@@ -220,7 +219,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
     public MandiRulesResult save(SaveRoundingRuleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        FirmMandi firmMandi = mandiAccess.lockForOwner(firmId, actor, c.mandiId());
+        FirmMandi firmMandi = mandiAccess.lockForChange(firmId, actor, c.mandiId());
         LocalDate from = mandiAccess.openDate(firmId, c.effectiveFrom(), "effectiveFrom");
         RoundingRule old = c.ruleId() == null ? null : current(settings.findRoundingRule(firmMandi.getId(), c.ruleId()).orElse(null));
 
@@ -251,7 +250,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
         rule.setCreatedBy(actor);
         if (old != null) {
             if (old.getMode() == rule.getMode() && old.getPrecision().compareTo(rule.getPrecision()) == 0) {
-                return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+                return mandiAccess.rules(firmId, firmMandi);
             }
             rule.setSourceStandardRuleId(old.getSourceStandardRuleId());
             Map<String, Object> ended = end(old.getEffectiveFrom(), from, old::setActive, old::setEffectiveTo);
@@ -271,7 +270,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
         }
         audit.record(firmId, actor, "rounding_rule", rule.getId(), AuditAction.CREATE, null, after, null);
         mandiAccess.settingsChanged(firmId);
-        return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+        return mandiAccess.rules(firmId, firmMandi);
     }
 
     // ------------------------------------------------------------------ stop a rule
@@ -281,7 +280,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
     public MandiRulesResult end(EndMandiRuleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        FirmMandi firmMandi = mandiAccess.lockForOwner(firmId, actor, c.mandiId());
+        FirmMandi firmMandi = mandiAccess.lockForChange(firmId, actor, c.mandiId());
         LocalDate from = mandiAccess.openDate(firmId, c.from(), "from");
         Long fm = firmMandi.getId();
         String entity;
@@ -323,7 +322,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
         }
         audit.record(firmId, actor, entity, id, AuditAction.UPDATE, state(was), ended, null);
         mandiAccess.settingsChanged(firmId);
-        return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+        return mandiAccess.rules(firmId, firmMandi);
     }
 
     // ------------------------------------------------------------------ bag weights
@@ -333,7 +332,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
     public MandiRulesResult setBagWeight(SetMandiBagWeightCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        FirmMandi firmMandi = mandiAccess.lockForOwner(firmId, actor, c.mandiId());
+        FirmMandi firmMandi = mandiAccess.lockForChange(firmId, actor, c.mandiId());
         LocalDate from = mandiAccess.openDate(firmId, c.effectiveFrom(), "effectiveFrom");
         if (c.cropId() == null) {
             throw ApiException.invalid(List.of(new FieldViolation("cropId", FieldErrorCode.REQUIRED, "Choose the crop.")));
@@ -349,7 +348,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
                 .findFirst().orElse(null);
         if (open == null && weight == null
                 || open != null && weight != null && open.getBagWeightKg().compareTo(weight) == 0) {
-            return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+            return mandiAccess.rules(firmId, firmMandi);
         }
         if (open != null) {
             Map<String, Object> ended = end(open.getEffectiveFrom(), from, open::setActive, open::setEffectiveTo);
@@ -378,7 +377,7 @@ class MandiRuleService implements GetMandiRulesUseCase, SaveChargeRuleUseCase, S
             audit.record(firmId, actor, "mandi_crop_default", row.getId(), AuditAction.CREATE, null, after, null);
         }
         mandiAccess.settingsChanged(firmId);
-        return mandiAccess.rules(firmId, MembershipRole.OWNER, firmMandi);
+        return mandiAccess.rules(firmId, firmMandi);
     }
 
     // ------------------------------------------------------------------ shared

@@ -31,7 +31,7 @@ export function PayExpenseDialog({ expense, onClose, accounts }: {
   const [saving, setSaving] = useState(false)
   const [key] = useState(newActionKey)
   const account = accounts.find((a) => a.id === v.accountId)
-  const after = account ? account.balance.minus(expense.amount) : null
+  const after = account?.balance?.minus(expense.amount) ?? null
   const dateError = !v.date ? t('money.required') : v.date > today ? t('money.dateFuture')
     : v.date < expense.date ? t('expenses.payBeforeExpense') : undefined
 
@@ -69,7 +69,7 @@ export function PayExpenseDialog({ expense, onClose, accounts }: {
         <Field label={t('money.fields.date')} required error={dateError}>
           <Input type="date" value={v.date} max={today} min={expense.date} onChange={(e) => setV((s) => ({ ...s, date: e.target.value }))} />
         </Field>
-        <Field label={t('money.fields.account')} required helper={account ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined}>
+        <Field label={t('money.fields.account')} required helper={account?.balance ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined}>
           <Select value={v.accountId} onChange={(e) => { const id = e.target.value; setV((s) => ({ ...s, accountId: id, mode: modeFor(accounts.find((a) => a.id === id)?.type) })) }}>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>

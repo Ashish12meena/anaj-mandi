@@ -28,6 +28,7 @@ import com.mandi.common.error.FieldErrorCode;
 import com.mandi.common.error.FieldViolation;
 import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.firm.Firm;
+import com.mandi.domain.entity.firm.FirmRole;
 import com.mandi.domain.entity.firm.Godown;
 import com.mandi.domain.entity.identity.FirmMembership;
 import com.mandi.domain.entity.ledger.ExpenseCategory;
@@ -42,14 +43,16 @@ import com.mandi.domain.enums.MoneyAccountType;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.domain.policy.FirmStarterSet;
 import com.mandi.domain.policy.MobileNumber;
+import com.mandi.domain.policy.StarterRoles;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
  * Firm registration and switching (PRD 4.2-4.5).
  *
- * <p>Creating a firm is one transaction (sql/v1/02_firm.sql "New firm setup"): the firm, the
- * owner membership, the system ledger accounts, the 10 expense categories, the Cash account,
- * "Main godown" and the firm's copy of the chosen mandi's standard settings. Either all of it
+ * <p>Creating a firm is one transaction (db/migration/V1_02__firm.sql "New firm setup"): the firm, the
+ * owner membership, the four starter roles, the system ledger accounts, the 10 expense
+ * categories, the Cash account, "Main godown" and the firm's copy of the chosen mandi's standard
+ * settings. Either all of it
  * exists or none of it does.
  */
 @Service
@@ -114,6 +117,13 @@ class FirmCommandService implements CreateFirmUseCase, SwitchFirmUseCase {
         owner.setLastActiveAt(now);
         owner.setCreatedBy(actor);
         firms.saveMembership(owner);
+
+        for (StarterRoles.Role starter : StarterRoles.ALL) {
+            FirmRole role = FirmRole.starter(firmId, starter.key(), starter.nameEn());
+            role.setPermissions(starter.permissions());
+            role.setCreatedBy(actor);
+            firms.saveRole(role);
+        }
 
         for (FirmStarterSet.Account account : FirmStarterSet.SYSTEM_ACCOUNTS) {
             saveAccount(firmId, actor, account.code(), account.nameEn(), account.type(), account.systemKey());

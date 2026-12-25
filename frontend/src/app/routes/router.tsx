@@ -32,10 +32,13 @@ import { FinancialOverviewPage } from '@/features/financial-overview/FinancialOv
 import { FirmSettingsPage } from '@/features/settings/FirmSettingsPage'
 import { MandiChargesPage } from '@/features/settings/MandiChargesPage'
 import { CropsPage } from '@/features/settings/CropsPage'
+import { MemberPermissionsPage } from '@/features/settings/MemberPermissionsPage'
+import { RolePage } from '@/features/settings/RolePage'
 import { UsersPage } from '@/features/settings/UsersPage'
 import { OpeningBalancesPage } from '@/features/settings/OpeningBalancesPage'
 import { LockDatePage } from '@/features/settings/LockDatePage'
 import { AuditLogPage } from '@/features/settings/AuditLogPage'
+import { ActivityPage } from '@/features/settings/ActivityPage'
 import { NotFoundPage, PlannedPage } from '@/features/planned/PlannedPage'
 import { LandingPage } from '@/features/landing/LandingPage'
 import { AccountPage } from '@/features/account/AccountPage'
@@ -117,9 +120,13 @@ export const router = createBrowserRouter([
       { path: '/settings/mandis', element: <MandiChargesPage /> },
       { path: '/settings/crops', element: <CropsPage /> },
       { path: '/settings/users', element: <UsersPage /> },
+      { path: '/settings/users/:id', element: <MemberPermissionsPage /> },
+      { path: '/settings/users/roles/new', element: <RolePage key="new" /> },
+      { path: '/settings/users/roles/:id', element: <RolePage key="edit" /> },
       { path: '/settings/opening-balances', element: <OpeningBalancesPage /> },
       { path: '/settings/lock-date', element: <LockDatePage /> },
       { path: '/settings/audit-log', element: <AuditLogPage /> },
+      { path: '/settings/activity', element: <ActivityPage /> },
       { path: '/account', element: <AccountPage /> },
       ...plannedItems.map((item) => ({ path: item.path, element: <PlannedPage item={item} /> })),
       { path: '*', element: <NotFoundPage /> },

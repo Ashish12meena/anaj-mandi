@@ -21,7 +21,7 @@ public class LockApiMapper {
     }
 
     public LockStatusResponse toResponse(LockStatusResult r) {
-        return new LockStatusResponse(r.myRole(), r.today(), r.goLiveDate(), r.lockDate(),
+        return new LockStatusResponse(r.today(), r.goLiveDate(), r.lockDate(),
                 r.years().stream().map(y -> new LockStatusResponse.YearResponse(y.financialYear(), y.from(), y.to(),
                         y.ended(), y.closed(), y.closedAt(), y.closedBy(), y.changedAfterClose(),
                         new LockStatusResponse.OpenItems(y.drafts(), y.pendingDeductions(), y.awaitingStock()))).toList(),

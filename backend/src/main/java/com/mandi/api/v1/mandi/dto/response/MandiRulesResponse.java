@@ -8,7 +8,6 @@ import com.mandi.domain.enums.ChargeAppliesTo;
 import com.mandi.domain.enums.ChargeBasis;
 import com.mandi.domain.enums.ChargeTreatment;
 import com.mandi.domain.enums.ExpenseCategoryKey;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.RoundingMethod;
 import com.mandi.domain.enums.RoundingTarget;
 import com.mandi.domain.enums.WeightDeductionBasis;
@@ -20,7 +19,7 @@ import com.mandi.domain.enums.WeightDeductionBasis;
  * @param today    the business date (India): rules with effectiveTo before it are history
  * @param lockDate books locked up to this date; rule dates must be after it
  */
-public record MandiRulesResponse(MembershipRole myRole, UUID mandiId, LocalDate today, LocalDate lockDate,
+public record MandiRulesResponse(UUID mandiId, LocalDate today, LocalDate lockDate,
                                  List<Charge> charges, List<WeightRule> weightRules, List<Rounding> roundingRules,
                                  List<BagWeight> bagWeights, List<Category> expenseCategories) {
 

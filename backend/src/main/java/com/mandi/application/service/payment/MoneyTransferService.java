@@ -36,13 +36,13 @@ import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.DocumentType;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.PaymentKind;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
  * Money moved between two of the firm's cash and bank accounts, e.g. cash drawn from the bank
- * (PRD 13.3): one account down, the other up by the same amount, the total unchanged. Any member
- * records one; only an owner cancels it.
+ * (PRD 13.3): one account down, the other up by the same amount, the total unchanged. Each action needs its permission.
  *
  * <p><b>Recording</b>: the date is not after today and not locked; two different active accounts.
  * It gets the next PAY voucher and posts Dr the "to" account / Cr the "from" account. The "from"
@@ -89,7 +89,7 @@ class MoneyTransferService implements RecordMoneyTransferUseCase, CancelMoneyTra
     public MoneyTransferResult record(RecordMoneyTransferCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.MONEY_TRANSFER);
 
         List<FieldViolation> problems = new ArrayList<>();
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
@@ -158,7 +158,7 @@ class MoneyTransferService implements RecordMoneyTransferUseCase, CancelMoneyTra
     public MoneyTransferResult cancel(CancelMoneyTransferCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.MONEY_CANCEL_TRANSFER);
         String reason = OwnerMoneyService.reason(c.reason());
 
         Payment p = money.lockPayment(firmId, PaymentKind.ACCOUNT_TRANSFER, c.transferId())
@@ -180,7 +180,7 @@ class MoneyTransferService implements RecordMoneyTransferUseCase, CancelMoneyTra
     @Override
     @Transactional(readOnly = true)
     public MoneyTransferResult get(MoneyTransferQuery q) {
-        access.roleOf(q.firmId(), q.actorUserId());
+        access.require(q.firmId(), q.actorUserId(), Permission.MONEY_VIEW);
         Payment p = money.findPayment(q.firmId(), PaymentKind.ACCOUNT_TRANSFER, q.transferId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.MONEY_TRANSFER_NOT_FOUND));
         return views.transfer(q.firmId(), p);

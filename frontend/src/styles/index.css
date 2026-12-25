@@ -192,5 +192,24 @@ html:has(.landing-page) {
   @media print {
     html, body { background: #fff !important; }
     .no-print { display: none !important; }
+
+    /* An exported PDF (features/export/printGrid.ts): only its own table is printed. */
+    body.printing-export > *:not(#export-print) { display: none !important; }
+    #export-print { display: block; color: #000; font-size: 7.5pt; line-height: 1.3; }
+    #export-print .title { font-size: 12pt; font-weight: 600; }
+    #export-print table { width: 100%; margin-top: 3mm; border-collapse: collapse; }
+    #export-print thead { display: table-header-group; }
+    #export-print tr { break-inside: avoid; }
+    #export-print th, #export-print td { border: 0.5pt solid #999; padding: 0.8mm 1mm; text-align: left; vertical-align: top; }
+    #export-print th { background: #e6f1eb; font-weight: 600; print-color-adjust: exact; }
+    #export-print table.wide { font-size: 6pt; }
+    #export-print table.wide :is(th, td) { padding: 0.6mm 0.7mm; }
+    #export-print .long { overflow-wrap: anywhere; }
+    #export-print .number { text-align: right; font-variant-numeric: tabular-nums; }
+    #export-print td.number, #export-print .date { white-space: nowrap; }
+    #export-print .total td { border-top: 1.2pt solid #000; font-weight: 600; }
+  }
+  @media screen {
+    #export-print { display: none; }
   }
 }

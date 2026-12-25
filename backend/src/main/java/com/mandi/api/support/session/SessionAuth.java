@@ -26,7 +26,7 @@ import com.mandi.common.error.MandiErrorCode;
  * The login session, read and written only by controllers (docs/architecture.md 3.3: nothing
  * below the controller reads the session).
  *
- * <p>The session is stored server-side (Spring Session, sql/v1/15_session.sql); the browser
+ * <p>The session is stored server-side (Spring Session, db/migration/V1_15__session.sql); the browser
  * holds only the http-only {@code MANDI_SESSION} cookie. It keeps three things, all internal:
  * the user id (as the principal name, so every session of a user can be found), the active
  * firm id, and a short-lived password-reset ticket.

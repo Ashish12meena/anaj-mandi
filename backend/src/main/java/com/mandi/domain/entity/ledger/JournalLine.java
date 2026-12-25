@@ -20,7 +20,7 @@ import com.mandi.domain.entity.base.BaseEntity;
 /**
  * One debit or credit line of a journal entry. Append-only.
  *
- * <p>Table {@code journal_lines} - sql/v1/05_ledger.sql. The database enforces that file's
+ * <p>Table {@code journal_lines} - db/migration/V1_05__ledger.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

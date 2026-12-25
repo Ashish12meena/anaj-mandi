@@ -35,7 +35,7 @@ class FirmSettingsRepositoryAdapter implements FirmSettingsRepositoryPort {
 
     /** Unique (firm_id, mandi_id) on firm_mandis. */
     private static final String FIRM_MANDI_UNIQUE = "firm_mandis_uq";
-    /** The exclusion constraints in 06_settings.sql: one active rule per target / crop per date. */
+    /** The exclusion constraints in V1_06__settings.sql: one active rule per target / crop per date. */
     private static final String NO_OVERLAP = "_no_overlap_ex";
 
     private final FirmMandiCommandRepository firmMandis;

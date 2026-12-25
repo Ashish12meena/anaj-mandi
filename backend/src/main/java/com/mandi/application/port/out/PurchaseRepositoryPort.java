@@ -2,6 +2,7 @@ package com.mandi.application.port.out;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +12,7 @@ import java.util.UUID;
 import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.StockReceipt;
 
-/** Purchases, their charge lines and stock receipts (sql/v1/07_purchase.sql), and what settles them. */
+/** Purchases, their charge lines and stock receipts (db/migration/V1_07__purchase.sql), and what settles them. */
 public interface PurchaseRepositoryPort {
 
     /** Confirmed purchases whose stock is not fully received yet (PRD 11.2). */
@@ -44,6 +45,12 @@ public interface PurchaseRepositoryPort {
 
     /** One page of the firm's purchases, newest first. */
     PurchasePage search(long firmId, PurchaseSearchCriteria criteria);
+
+    /**
+     * Drafts and confirmed purchases of this mandi dated from..to with this Boli Parchi No. (ignoring case and
+     * spaces at the ends), oldest first, at most {@code limit}. Cancelled ones do not count.
+     */
+    List<Purchase> findSameParchi(long firmId, long firmMandiId, String number, LocalDate from, LocalDate to, int limit);
 
     StockReceipt saveReceipt(StockReceipt receipt);
 

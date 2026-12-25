@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeftRight, Banknote, Info, Landmark, MinusCircle, MoreHorizontal, Plus, PlusCircle, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import Decimal from 'decimal.js'
+import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel, PanelHeader } from '@/components/ui/panel'
@@ -20,20 +21,23 @@ import { errorText } from '@/services/api/errorText'
 import { formatDate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { businessToday } from '@/features/purchases/purchases'
+import { ExportMenu } from '@/features/export/ExportMenu'
+import { cashBookGrid } from '@/features/export/registers'
 import { useMoneyAccounts } from './moneyAccounts'
 import { cashBankApi, useAccountBook, type BookEntry } from './cashBook'
 import { AddAccountDialog, OwnerMoneyDialog, TransferMoneyDialog } from './components/MoneyDialogs'
 
 /**
  * Cash & bank - guideline 8.15, PRD 13, 17.2. The firm's own books: balances come only from what is
- * recorded here. The app is not connected to any bank, and the page says so. Any member transfers
- * money between books; owners add or withdraw their own money, add books, and cancel owner money and
- * transfers from the book (other entries are cancelled on their own screens).
+ * recorded here. The app is not connected to any bank, and the page says so. Transferring, owner
+ * money, adding an account and cancelling each need their own permission; transfers and owner money
+ * are cancelled from the book (other entries are cancelled on their own screens).
  */
 export function CashBankPage() {
   const { t } = useTranslation()
-  const { firm, role } = useFirm()
-  const isOwner = role === 'owner'
+  const { firm, can } = useFirm()
+  const canCancel = { transfer: can('money.cancel_transfer'), owner_money: can('money.cancel_owner_money') }
+  const cancels = canCancel.transfer || canCancel.owner_money
   const [params, setParams] = useSearchParams()
   const today = businessToday()
   const accountsQuery = useMoneyAccounts(firm.id)
@@ -46,8 +50,8 @@ export function CashBankPage() {
   const [cancelling, setCancelling] = useState<BookEntry | null>(null)
   const [cancelKey, setCancelKey] = useState(newActionKey)
   const book = useAccountBook(firm.id, account?.id, from, to)
-  const total = accounts.reduce((s, a) => s.plus(a.balance), new Decimal(0))
-  const columns = isOwner ? 8 : 7
+  const total = accounts.reduce((s, a) => s.plus(a.balance ?? 0), new Decimal(0))
+  const columns = cancels ? 8 : 7
 
   async function cancel(entry: BookEntry, reason: string) {
     await cashBankApi.cancel(firm.id, entry.cancel!, reason, cancelKey)
@@ -61,10 +65,10 @@ export function CashBankPage() {
         description={t('cashBank.description')}
         actions={
           <>
-            {isOwner && <Button variant="ghost" onClick={() => setDialog('owner_withdraw')} disabled={!active.length}><MinusCircle aria-hidden="true" />{t('cashBank.ownerWithdraw')}</Button>}
-            {isOwner && <Button variant="secondary" onClick={() => setDialog('owner_add')} disabled={!active.length}><PlusCircle aria-hidden="true" />{t('cashBank.ownerAdd')}</Button>}
-            <Button variant="secondary" onClick={() => setDialog('transfer')} disabled={!active.length}><ArrowLeftRight aria-hidden="true" />{t('cashBank.transfer')}</Button>
-            {isOwner && <Button onClick={() => setDialog('add')}><Plus aria-hidden="true" />{t('cashBank.addAccount')}</Button>}
+            {can('money.owner_money') && <Button variant="ghost" onClick={() => setDialog('owner_withdraw')} disabled={!active.length}><MinusCircle aria-hidden="true" />{t('cashBank.ownerWithdraw')}</Button>}
+            {can('money.owner_money') && <Button variant="secondary" onClick={() => setDialog('owner_add')} disabled={!active.length}><PlusCircle aria-hidden="true" />{t('cashBank.ownerAdd')}</Button>}
+            {can('money.transfer') && <Button variant="secondary" onClick={() => setDialog('transfer')} disabled={!active.length}><ArrowLeftRight aria-hidden="true" />{t('cashBank.transfer')}</Button>}
+            {can('money.add_account') && <Button onClick={() => setDialog('add')}><Plus aria-hidden="true" />{t('cashBank.addAccount')}</Button>}
           </>
         }
       />
@@ -97,8 +101,8 @@ export function CashBankPage() {
                     {!a.isActive && <Badge tone="neutral">{t('cashBank.inactive')}</Badge>}
                   </span>
                 </span>
-                <span className={cn('tabular mt-2 block text-xl font-semibold', a.balance.isNegative() ? 'text-danger' : 'text-ink')}>{formatRupees(a.balance)}</span>
-                {a.balance.isNegative() && <span className="text-xs font-medium text-danger">{t('cashBank.belowZero')}</span>}
+                <span className={cn('tabular mt-2 block text-xl font-semibold', a.balance?.isNegative() ? 'text-danger' : 'text-ink')}>{a.balance ? formatRupees(a.balance) : '–'}</span>
+                {a.balance?.isNegative() && <span className="text-xs font-medium text-danger">{t('cashBank.belowZero')}</span>}
               </button>
             )
           })}
@@ -111,6 +115,11 @@ export function CashBankPage() {
           <div className="flex flex-wrap gap-3 border-b border-line p-4">
             <Field label={t('common.from')} className="w-44"><Input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="h-9" /></Field>
             <Field label={t('common.to')} className="w-44"><Input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="h-9" /></Field>
+            <div className="ml-auto self-end">
+              {/* The book of the account before stays on screen while the next one loads: not to be exported under its name */}
+              <ExportMenu report="CASH_BOOK" title={t('cashBank.book', { account: account.name })} name={account.name} from={from} to={to}
+                disabled={!book.data || book.isPlaceholderData} load={() => cashBookGrid(t, book.data!, from, to || today)} />
+            </div>
           </div>
           {book.isError ? (
             <p className="px-4 py-6 text-sm text-danger" role="alert">{errorText(t, book.error)}</p>
@@ -127,7 +136,7 @@ export function CashBankPage() {
                   <Th numeric>{t('cashBank.columns.in')}</Th>
                   <Th numeric>{t('cashBank.columns.out')}</Th>
                   <Th numeric>{t('cashBank.columns.balance')}</Th>
-                  {isOwner && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
+                  {cancels && <Th><span className="sr-only">{t('common.actions')}</span></Th>}
                 </Tr>
               </THead>
               <TBody>
@@ -136,7 +145,7 @@ export function CashBankPage() {
                     <Td className="whitespace-nowrap">{formatDate(from)}</Td>
                     <Td colSpan={5} className="font-medium">{t('cashBank.periodOpening')}</Td>
                     <Td numeric className={cn('font-semibold', book.data.opening.isNegative() && 'text-danger')}>{formatRupees(book.data.opening)}</Td>
-                    {isOwner && <Td />}
+                    {cancels && <Td />}
                   </Tr>
                 )}
                 {book.data.entries.length === 0 && (
@@ -151,13 +160,13 @@ export function CashBankPage() {
                       {e.reversal ? <Badge tone="neutral" className="ml-2">{t('cashBank.reversal')}</Badge>
                         : e.recordCancelled && <Badge tone="neutral" className="ml-2">{t('cashBank.cancelledBadge')}</Badge>}
                     </Td>
-                    <Td primary>{e.to ? <Link to={e.to} className="text-primary hover:underline">{e.detail}</Link> : e.detail}</Td>
+                    <Td primary>{e.to ? <RecordLink to={e.to} className="text-primary hover:underline">{e.detail}</RecordLink> : e.detail}</Td>
                     <Td numeric className="text-success">{e.change.gt(0) ? formatRupees(e.change) : ''}</Td>
                     <Td numeric>{e.change.lt(0) ? formatRupees(e.change.abs()) : ''}</Td>
                     <Td numeric className={cn('font-medium', e.balance.isNegative() && 'text-danger')}>{formatRupees(e.balance)}</Td>
-                    {isOwner && (
+                    {cancels && (
                       <Td className="w-12">
-                        {e.cancel && (
+                        {e.cancel && canCancel[e.cancel.kind] && (
                           <DropdownMenu>
                             <DropdownMenuTrigger className="flex size-9 items-center justify-center rounded-md hover:bg-surface-muted" aria-label={`${t('common.actions')} ${e.voucherNo}`}>
                               <MoreHorizontal className="size-4" aria-hidden="true" />
@@ -177,7 +186,7 @@ export function CashBankPage() {
                   <Td className="whitespace-nowrap">{formatDate(to || today)}</Td>
                   <Td colSpan={5} className="font-semibold">{t('cashBank.closing')}</Td>
                   <Td numeric className={cn('font-semibold', book.data.closing.isNegative() && 'text-danger')}>{formatRupees(book.data.closing)}</Td>
-                  {isOwner && <Td />}
+                  {cancels && <Td />}
                 </Tr>
               </TBody>
             </Table>

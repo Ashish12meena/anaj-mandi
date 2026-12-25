@@ -43,8 +43,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Payments to farmers of the active firm (PRD 12.2-12.3, 19.2, 20.3). Any member records and reads
- * them; only an owner cancels one.
+ * Payments to farmers of the active firm (PRD 12.2-12.3, 19.2, 20.3). Each action needs its permission.
  */
 @RestController
 @RequestMapping(FarmerPaymentController.PATH)
@@ -74,7 +73,7 @@ public class FarmerPaymentController {
     }
 
     @GetMapping
-    @Operation(summary = "One page of the farmer payment register, newest first, filtered")
+    @Operation(summary = "One page of the farmer payment register, newest first, filtered; export=true: every row that matches (at most 10,000)")
     public ResponseEntity<ApiEnvelope<FarmerPaymentListResponse>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -82,10 +81,11 @@ public class FarmerPaymentController {
             @RequestParam(required = false) UUID accountId, @RequestParam(required = false) PaymentMode mode,
             @RequestParam(required = false) RecordStatus status,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "false") boolean export,
             HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(list.list(new FarmerPaymentsQuery(session.activeFirmId(http), userId, from,
-                to, farmerId, q, accountId, mode, status, page, size))));
+                to, farmerId, q, accountId, mode, status, page, size, export))));
     }
 
     @GetMapping("/open-bills")
@@ -116,7 +116,7 @@ public class FarmerPaymentController {
 
     @PostMapping("/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel a farmer payment with a reason: the farmer is owed it again (owner only)")
+    @Operation(summary = "Cancel a farmer payment with a reason: the farmer is owed it again")
     public ResponseEntity<ApiEnvelope<FarmerPaymentResponse>> cancel(@PathVariable UUID id,
                                                                      @Valid @RequestBody CancelFarmerPaymentRequest request,
                                                                      HttpServletRequest http) {

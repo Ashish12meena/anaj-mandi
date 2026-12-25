@@ -26,6 +26,7 @@ import com.mandi.application.port.out.MoneyRepositoryPort;
 import com.mandi.application.port.out.PartyRepositoryPort;
 import com.mandi.application.port.out.PurchaseRepositoryPort;
 import com.mandi.application.port.out.UserRepositoryPort;
+import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.application.service.period.PeriodGuard;
 import com.mandi.domain.entity.firm.Godown;
 import com.mandi.domain.entity.identity.User;
@@ -39,7 +40,7 @@ import com.mandi.domain.entity.purchase.PurchaseChargeLine;
 import com.mandi.domain.entity.settings.ChargeRule;
 import com.mandi.domain.entity.settings.FirmMandi;
 import com.mandi.domain.enums.ChargeBasis;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.WeightInputMode;
 
 /**
@@ -78,28 +79,30 @@ class PurchaseViews {
         this.calculations = calculations;
     }
 
-    /** A draft its creator or an owner may change or delete (PRD 20.2). */
-    static boolean editable(Purchase p, MembershipRole role, long actor) {
-        return p.isDraft() && (role == MembershipRole.OWNER || Objects.equals(p.getCreatedBy(), actor));
+    /** A draft its creator may change or delete, or anyone who may change other people's drafts. */
+    static boolean editable(Purchase p, FirmAccess.Member member, long actor) {
+        return p.isDraft() && (member.can(Permission.PURCHASE_EDIT_OTHERS_DRAFTS)
+                || Objects.equals(p.getCreatedBy(), actor));
     }
 
     // ---- the register ----------------------------------------------------------
 
-    List<PurchaseListResult.Item> items(long firmId, List<Purchase> list, MembershipRole role, long actor) {
+    List<PurchaseListResult.Item> items(long firmId, List<Purchase> list, FirmAccess.Member member, long actor) {
         Names n = names(firmId, list);
         List<Long> confirmed = list.stream().filter(Purchase::isConfirmed).map(Purchase::getId).toList();
         Map<Long, BigDecimal> paid = confirmed.isEmpty() ? Map.of() : purchases.settledAmounts(firmId, confirmed);
-        return list.stream().map(p -> new PurchaseListResult.Item(p.getPublicId(), p.getPurchaseNo(), p.getPurchaseDate(),
+        return list.stream().map(p -> new PurchaseListResult.Item(p.getPublicId(), p.getPurchaseNo(), p.getLotRef(), p.getPurchaseDate(),
                 p.getStatus(), p.getPaymentStatus(), p.getStockStatus(), n.mandi(p.getFirmMandiId()), n.farmer(p.getFarmerId()),
-                n.crop(p.getCropId()), p.getNetWeightKg(), p.getRate(), p.getRateUnit(), p.getGrossAmount(),
+                n.crop(p.getCropId()), p.getVariety(), p.getBagCount(), p.getGrossWeightKg(), p.getWeightDeductionKg(),
+                p.getNetWeightKg(), p.getRate(), p.getRateUnit(), p.getGrossAmount(),
                 p.getFarmerDeductionsTotal(), p.getNetPayable(),
                 p.isConfirmed() ? p.getNetPayable().subtract(paid.getOrDefault(p.getId(), BigDecimal.ZERO)) : null,
-                editable(p, role, actor))).toList();
+                editable(p, member, actor))).toList();
     }
 
     // ---- one purchase ----------------------------------------------------------
 
-    PurchaseResult detail(Purchase p, MembershipRole role, long actor) {
+    PurchaseResult detail(Purchase p, FirmAccess.Member member, long actor) {
         long firmId = p.getFirmId();
         Names n = names(firmId, List.of(p));
         PurchaseCalculations.Choices choices = calculations.choices(p);
@@ -142,7 +145,7 @@ class PurchaseViews {
                 receipts, allocations, expenses,
                 n.user(p.getCreatedBy()), p.getCreatedAt(), n.user(p.getConfirmedBy()), p.getConfirmedAt(),
                 n.user(p.getCancelledBy()), p.getCancelledAt(), p.getCancelReason(),
-                editable(p, role, actor), periods.isLocked(firmId, p.getPurchaseDate()));
+                editable(p, member, actor), periods.isLocked(firmId, p.getPurchaseDate()));
     }
 
     private static PurchaseResult.Rounded rounded(BigDecimal unrounded, BigDecimal value) {

@@ -35,13 +35,14 @@ import com.mandi.domain.entity.opening.OpeningBalanceEntry;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.PaymentKind;
+import com.mandi.domain.enums.Permission;
 
 /**
  * A cash or bank book (PRD 13, 17.2): read from the journal lines on the account's own ledger
  * account, so it always agrees with the balance on the Cash &amp; Bank screen. Every line is there:
  * opening balance, payments and receipts, expenses (paid with the entry or later), owner money and
- * transfers; a cancellation shows as its own line on the original's date, the other way. Any member
- * reads it.
+ * transfers; a cancellation shows as its own line on the original's date, the other way.
+ * Each action needs its permission.
  */
 @Service
 class MoneyAccountBookService implements GetMoneyAccountBookUseCase {
@@ -67,7 +68,7 @@ class MoneyAccountBookService implements GetMoneyAccountBookUseCase {
     @Transactional(readOnly = true)
     public MoneyAccountBookResult get(MoneyAccountBookQuery q) {
         Long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.require(firmId, q.actorUserId(), Permission.MONEY_VIEW);
         if (q.from() != null && q.to() != null && q.from().isAfter(q.to())) {
             throw ApiException.invalid(List.of(new FieldViolation("from", FieldErrorCode.OUT_OF_RANGE,
                     "The start date is after the end date.")));

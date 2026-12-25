@@ -24,7 +24,7 @@ import com.mandi.domain.enums.RecordStatus;
 /**
  * Every movement of firm money: farmer payments, client receipts, expenses, owner money, transfers (PRD 12-13).
  *
- * <p>Table {@code payments} - sql/v1/11_money.sql. The database enforces that file's
+ * <p>Table {@code payments} - db/migration/V1_11__money.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

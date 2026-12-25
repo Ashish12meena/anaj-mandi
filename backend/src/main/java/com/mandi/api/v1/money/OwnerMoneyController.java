@@ -73,7 +73,7 @@ public class OwnerMoneyController {
 
     @PostMapping("/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel an owner money entry with a reason (owner only)")
+    @Operation(summary = "Cancel an owner money entry with a reason")
     public ResponseEntity<ApiEnvelope<OwnerMoneyResponse>> cancel(@PathVariable UUID id,
                                                                   @Valid @RequestBody CancelOwnerMoneyRequest request,
                                                                   HttpServletRequest http) {

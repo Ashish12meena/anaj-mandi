@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Banknote, BarChart3, Factory, HandCoins, Landmark, Package, Receipt, ShoppingCart, Store, Tractor, type LucideIcon } from 'lucide-react'
 import { Panel, PanelHeader } from '@/components/ui/panel'
+import { useFirm } from '@/app/providers/FirmProvider'
 import { PageHeader } from '@/components/data-display/PageHeader'
 
 type Item = { key: string; to: string }
@@ -9,7 +10,8 @@ type Group = { key: string; icon: LucideIcon; items: Item[] }
 
 /**
  * Report landing page - guideline 8.17: grouped links, not one giant screen. Registers that
- * already exist open with the right filter; the rest are report pages under /reports/<key>.
+ * already exist open with the right filter; the rest are report pages under /reports/<key>. Only the
+ * ones the person may open are listed.
  */
 const groups: Group[] = [
   { key: 'profit', icon: BarChart3, items: [{ key: 'profit', to: '/reports/profit' }, { key: 'saleMargins', to: '/reports/sale-margins' }] },
@@ -31,11 +33,13 @@ const groups: Group[] = [
 
 export function ReportsPage() {
   const { t } = useTranslation()
+  const { canOpen } = useFirm()
+  const listed = groups.map((g) => ({ ...g, items: g.items.filter((i) => canOpen(i.to)) })).filter((g) => g.items.length > 0)
   return (
     <div className="space-y-6">
       <PageHeader title={t('reports.title')} description={t('reports.description')} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {groups.map((g) => (
+        {listed.map((g) => (
           <Panel key={g.key}>
             <PanelHeader title={<span className="flex items-center gap-2"><g.icon className="size-4 text-primary" aria-hidden="true" />{t(`reports.groups.${g.key}`)}</span>} />
             <ul className="divide-y divide-line">

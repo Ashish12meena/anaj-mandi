@@ -90,13 +90,30 @@ export const myAccount = {
   ],
 }
 
-/** PRD 4.6 permission table, shown read-only on the users screen. */
-export const permissions: { key: string; staff: boolean }[] = [
-  { key: 'settings', staff: false }, { key: 'users', staff: false }, { key: 'opening', staff: false },
-  { key: 'parties', staff: true }, { key: 'transactions', staff: true }, { key: 'override', staff: true },
-  { key: 'money', staff: true }, { key: 'requestDeduction', staff: true }, { key: 'approveDeduction', staff: false },
-  { key: 'cancel', staff: false }, { key: 'lock', staff: false }, { key: 'adjustStock', staff: false },
-  { key: 'transferStock', staff: true }, { key: 'print', staff: true }, { key: 'reports', staff: true },
+/** The roles every firm starts with (backend StarterRoles.java; users.test.ts compares the two). */
+export const starterRoles: { key: string; name: string; permissions: string[] }[] = [
+  { key: 'staff', name: 'Staff', permissions: [
+      'farmer.view', 'farmer.edit', 'farmer.deactivate', 'farmer.statement', 'client.view', 'client.edit', 'client.deactivate',
+      'client.statement', 'purchase.view', 'purchase.draft', 'purchase.confirm', 'purchase.override_charge', 'purchase.print',
+      'purchase.calculator', 'stock_receipt.receive', 'sale.view', 'sale.draft', 'sale.confirm', 'sale.override_charge', 'sale.print',
+      'farmer_payment.view', 'farmer_payment.record', 'client_receipt.view', 'client_receipt.record', 'deduction.view',
+      'deduction.request', 'expense.view', 'expense.record', 'expense.pay', 'money.view', 'money.transfer', 'stock.view',
+      'stock.transfer', 'report.purchase_register', 'report.sales_register', 'report.stock', 'report.party_ledger', 'report.profit',
+      'report.financial_overview', 'report.dashboard_money', 'report.export',
+  ] },
+  { key: 'buying_agent', name: 'Buying agent', permissions: [
+      'farmer.view', 'farmer.edit', 'purchase.view', 'purchase.draft', 'purchase.confirm', 'purchase.print', 'purchase.calculator',
+      'stock_receipt.receive',
+  ] },
+  { key: 'accountant', name: 'Accountant', permissions: [
+      'farmer.view', 'farmer.statement', 'client.view', 'client.statement', 'farmer_payment.view', 'farmer_payment.record',
+      'client_receipt.view', 'client_receipt.record', 'expense.view', 'expense.record', 'expense.pay', 'money.view',
+      'money.add_account', 'money.transfer', 'report.purchase_register', 'report.sales_register', 'report.stock',
+      'report.party_ledger', 'report.profit', 'report.financial_overview', 'report.dashboard_money', 'report.export',
+  ] },
+  { key: 'godown_keeper', name: 'Godown keeper', permissions: [
+      'purchase.view', 'stock_receipt.receive', 'stock.view', 'stock.transfer', 'report.stock',
+  ] },
 ]
 
 // ------------------------------------------------------------------ lock date history (PRD 20.4)

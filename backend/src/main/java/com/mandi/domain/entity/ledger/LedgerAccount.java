@@ -15,7 +15,7 @@ import com.mandi.domain.enums.AccountType;
 /**
  * The firm's chart of accounts; system accounts are found by system_key (Data Model 8.1).
  *
- * <p>Table {@code ledger_accounts} - sql/v1/05_ledger.sql. The database enforces that file's
+ * <p>Table {@code ledger_accounts} - db/migration/V1_05__ledger.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

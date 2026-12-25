@@ -13,7 +13,8 @@ public enum StockSourceType {
     SALE,
     STOCK_TRANSFER,
     STOCK_ADJUSTMENT,
-    OPENING_BALANCE_ENTRY;
+    OPENING_BALANCE_ENTRY,
+    STOCK_BAG_CORRECTION;
 
     /** Maps this enum to its lower-case database value. Use with {@code @Convert(converter = StockSourceType.JpaConverter.class)}. */
     public static class JpaConverter extends LowercaseEnumConverter<StockSourceType> {

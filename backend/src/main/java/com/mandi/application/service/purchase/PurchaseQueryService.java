@@ -3,12 +3,15 @@ package com.mandi.application.service.purchase;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.mandi.application.port.in.FindSameParchiUseCase;
 import com.mandi.application.port.in.GetPurchaseSettingsUseCase;
 import com.mandi.application.port.in.GetPurchaseUseCase;
 import com.mandi.application.port.in.ListPurchasesUseCase;
@@ -18,12 +21,15 @@ import com.mandi.application.port.in.dto.PurchaseResult;
 import com.mandi.application.port.in.dto.PurchaseSettingsQuery;
 import com.mandi.application.port.in.dto.PurchaseSettingsResult;
 import com.mandi.application.port.in.dto.PurchasesQuery;
+import com.mandi.application.port.in.dto.SameParchiQuery;
+import com.mandi.application.port.in.dto.SameParchiResult;
 import com.mandi.application.port.out.CropRepositoryPort;
 import com.mandi.application.port.out.CropView;
 import com.mandi.application.port.out.PartyRepositoryPort;
 import com.mandi.application.port.out.PurchasePage;
 import com.mandi.application.port.out.PurchaseRepositoryPort;
 import com.mandi.application.port.out.PurchaseSearchCriteria;
+import com.mandi.application.service.export.ExportRows;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.application.service.firm.MandiSettingsAccess;
 import com.mandi.common.error.ApiException;
@@ -32,18 +38,22 @@ import com.mandi.domain.calculation.PurchaseSettings;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.settings.FirmMandi;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.PartyType;
+import com.mandi.domain.policy.BusinessCalendar;
+import com.mandi.domain.enums.Permission;
 
 /**
  * Reading purchases (PRD 9, 19.2): the rules a new purchase calculates with, the register and
- * one purchase. Any member of the firm, owner or staff.
+ * one purchase. Each action needs its permission.
  */
 @Service
-class PurchaseQueryService implements GetPurchaseSettingsUseCase, ListPurchasesUseCase, GetPurchaseUseCase {
+class PurchaseQueryService implements GetPurchaseSettingsUseCase, ListPurchasesUseCase, GetPurchaseUseCase,
+        FindSameParchiUseCase {
 
     private static final int DEFAULT_PAGE_SIZE = 25;
     private static final int MAX_PAGE_SIZE = 100;
+    /** Enough to warn; the form does not list every bill of a much used number. */
+    private static final int MAX_SAME_PARCHI = 3;
 
     private final FirmAccess access;
     private final MandiSettingsAccess mandiAccess;
@@ -69,7 +79,8 @@ class PurchaseQueryService implements GetPurchaseSettingsUseCase, ListPurchasesU
     @Transactional(readOnly = true)
     public PurchaseSettingsResult get(PurchaseSettingsQuery q) {
         Long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.requireAny(firmId, q.actorUserId(),
+                Permission.PURCHASE_DRAFT, Permission.PURCHASE_EDIT_OTHERS_DRAFTS, Permission.PURCHASE_CONFIRM, Permission.PURCHASE_CALCULATOR);
         if (q.mandiId() == null) {
             throw ApiException.of(MandiErrorCode.MANDI_NOT_FOUND);
         }
@@ -104,9 +115,14 @@ class PurchaseQueryService implements GetPurchaseSettingsUseCase, ListPurchasesU
     @Transactional(readOnly = true)
     public PurchaseListResult list(PurchasesQuery q) {
         Long firmId = q.firmId();
-        MembershipRole role = access.roleOf(firmId, q.actorUserId());
-        int page = q.page() == null || q.page() < 1 ? 1 : q.page();
-        int size = q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
+        FirmAccess.Member member = access.requireAny(firmId, q.actorUserId(),
+                Permission.PURCHASE_VIEW, Permission.REPORT_PURCHASE_REGISTER);
+        if (q.export()) {
+            access.require(firmId, q.actorUserId(), Permission.REPORT_EXPORT);
+        }
+        int page = q.export() || q.page() == null || q.page() < 1 ? 1 : q.page();
+        int size = q.export() ? ExportRows.MAX
+                : q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
 
         // A filter on something the firm does not have matches nothing.
         Optional<Long> firmMandiId = q.mandiId() == null ? Optional.empty()
@@ -117,21 +133,47 @@ class PurchaseQueryService implements GetPurchaseSettingsUseCase, ListPurchasesU
                 : parties.find(firmId, PartyType.FARMER, q.farmerId()).map(Party::getId);
         if ((q.mandiId() != null && firmMandiId.isEmpty()) || (q.cropId() != null && cropId.isEmpty())
                 || (q.farmerId() != null && farmerId.isEmpty())) {
-            return new PurchaseListResult(role, List.of(), 0, page, size);
+            return new PurchaseListResult(List.of(), 0, page, size);
         }
         String search = q.search() == null || q.search().isBlank() ? null : q.search().strip();
         PurchasePage found = purchases.search(firmId, new PurchaseSearchCriteria(q.from(), q.to(), firmMandiId.orElse(null),
                 cropId.orElse(null), farmerId.orElse(null), search, q.status(), q.paymentStatus(), q.stockStatus(), page - 1, size));
-        return new PurchaseListResult(role, views.items(firmId, found.items(), role, q.actorUserId()), found.total(),
+        if (q.export()) {
+            ExportRows.check(found.total());
+        }
+        return new PurchaseListResult(views.items(firmId, found.items(), member, q.actorUserId()), found.total(),
                 page, size);
     }
 
     @Override
     @Transactional(readOnly = true)
+    public SameParchiResult find(SameParchiQuery q) {
+        Long firmId = q.firmId();
+        access.requireAny(firmId, q.actorUserId(),
+                Permission.PURCHASE_DRAFT, Permission.PURCHASE_EDIT_OTHERS_DRAFTS, Permission.PURCHASE_CONFIRM);
+        String number = PurchaseFields.tidy(q.number());
+        Optional<Long> firmMandiId = mandiAccess.findFirmMandi(firmId, q.mandiId()).map(FirmMandi::getId);
+        if (number == null || firmMandiId.isEmpty()) {
+            return new SameParchiResult(List.of());
+        }
+        LocalDate yearStart = BusinessCalendar.financialYearStart(q.date());
+        List<Purchase> same = purchases.findSameParchi(firmId, firmMandiId.get(), number, yearStart,
+                        yearStart.plusYears(1).minusDays(1), MAX_SAME_PARCHI + 1).stream()
+                .filter(p -> !p.getPublicId().equals(q.exceptId()))
+                .limit(MAX_SAME_PARCHI).toList();
+        List<Long> farmerIds = same.stream().map(Purchase::getFarmerId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, String> farmers = farmerIds.isEmpty() ? Map.of() : parties.findAllById(firmId, farmerIds).stream()
+                .collect(Collectors.toMap(Party::getId, Party::getName));
+        return new SameParchiResult(same.stream().map(p -> new SameParchiResult.Item(p.getPublicId(), p.getPurchaseNo(),
+                p.getPurchaseDate(), p.getStatus(), p.getFarmerId() == null ? null : farmers.get(p.getFarmerId()))).toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public PurchaseResult get(PurchaseQuery q) {
-        MembershipRole role = access.roleOf(q.firmId(), q.actorUserId());
+        FirmAccess.Member member = access.require(q.firmId(), q.actorUserId(), Permission.PURCHASE_VIEW);
         Purchase p = purchases.find(q.firmId(), q.purchaseId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PURCHASE_NOT_FOUND));
-        return views.detail(p, role, q.actorUserId());
+        return views.detail(p, member, q.actorUserId());
     }
 }

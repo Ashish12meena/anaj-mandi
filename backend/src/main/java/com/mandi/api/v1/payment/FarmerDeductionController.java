@@ -76,17 +76,18 @@ public class FarmerDeductionController {
     }
 
     @GetMapping
-    @Operation(summary = "One page of deductions, newest first, filtered, with the firm's pending count")
+    @Operation(summary = "One page of deductions, newest first, filtered; export=true: every row that matches (at most 10,000), with the firm's pending count")
     public ResponseEntity<ApiEnvelope<DeductionListResponse>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) UUID farmerId, @RequestParam(required = false) UUID purchaseId,
             @RequestParam(required = false) AdjustmentRequestStatus status, @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size,
+            @RequestParam(defaultValue = "false") boolean export,
             HttpServletRequest http) {
         long userId = session.requireUserId();
         return Responses.ok(mapper.toResponse(list.list(new DeductionsQuery(session.activeFirmId(http), userId, from, to,
-                farmerId, purchaseId, status, q, page, size))));
+                farmerId, purchaseId, status, q, page, size, export))));
     }
 
     @GetMapping("/{id}")
@@ -108,7 +109,7 @@ public class FarmerDeductionController {
 
     @PostMapping("/{id}/approve")
     @Idempotent
-    @Operation(summary = "Approve a pending deduction, posting it to the farmer's account (owner only)")
+    @Operation(summary = "Approve a pending deduction, posting it to the farmer's account")
     public ResponseEntity<ApiEnvelope<DeductionResponse>> approve(@PathVariable UUID id,
                                                                   @Valid @RequestBody(required = false) ApproveDeductionRequest body,
                                                                   HttpServletRequest http) {
@@ -118,7 +119,7 @@ public class FarmerDeductionController {
 
     @PostMapping("/{id}/reject")
     @Idempotent
-    @Operation(summary = "Reject a pending deduction (owner only)")
+    @Operation(summary = "Reject a pending deduction")
     public ResponseEntity<ApiEnvelope<DeductionResponse>> reject(@PathVariable UUID id,
                                                                  @Valid @RequestBody(required = false) RejectDeductionRequest body,
                                                                  HttpServletRequest http) {
@@ -128,7 +129,7 @@ public class FarmerDeductionController {
 
     @PostMapping("/{id}/cancel")
     @Idempotent
-    @Operation(summary = "Cancel an approved deduction with a reason, reversing it (owner only)")
+    @Operation(summary = "Cancel an approved deduction with a reason, reversing it")
     public ResponseEntity<ApiEnvelope<DeductionResponse>> cancel(@PathVariable UUID id,
                                                                  @Valid @RequestBody CancelDeductionRequest body,
                                                                  HttpServletRequest http) {

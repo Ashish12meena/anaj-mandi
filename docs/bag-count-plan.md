@@ -2,13 +2,14 @@
 
 ## Correct bag count (godown stock)
 
-**Status:** approach agreed 24 Dec 2026; not started. No code or database
-change has been made.
+**Status:** built 25 Dec 2026, not pushed yet. The one-off script
+`sql/upgrades/2026-12-25_bag_corrections.sql` is only for a database made
+before Flyway (`backend/docs/database.md` §4); a new one has it already.
 
 Bags in a godown get merged, split or torn after they are received. For
 example, a 20 kg part bag and a 40 kg part bag are put together into one full
-60 kg bag: the weight is the same, but there is one more full bag. Today the count cannot be
-corrected: a stock adjustment changes kg only, does not accept zero kg and
+60 kg bag: the weight is the same, but there is one more full bag. Before this, the count could
+not be corrected: a stock adjustment changes kg only, does not accept zero kg and
 never touches the bags.
 
 **How it works** (agreed)
@@ -25,7 +26,8 @@ never touches the bags.
 - The date, user, old count and new count are kept. A correction can be
   cancelled, with a reason; it is never edited or deleted.
 - If grain was also lost, that is a separate normal stock adjustment in kg.
-- **Owner only**, like the stock adjustment today.
+- **Permissions:** the same ticks as a stock adjustment ("adjust stock" and
+  "cancel an adjustment"); owners always can.
 
 | Example | Before | After merging |
 |---|---|---|
@@ -41,7 +43,7 @@ and the part bag from the bag weight (6,020 kg at 60 kg: 100 bags + 20 kg). The 
 bags setting adds at most one bag for per-bag charges; the per-bag weight
 deduction uses full bags only.
 
-**Rules** (proposed, to confirm before building)
+**Rules** (built as proposed)
 
 - The new count is a whole number, and must differ from the current count.
 - It may be 0 while the godown holds that crop: loose grain or a part bag only.
@@ -66,7 +68,7 @@ deduction uses full bags only.
      correction. `quantity_kg <> 0` is relaxed only for a bag correction and
      its reversal, which must have 0 kg, zero cost value and a bag difference
      other than 0.
-   - Change `sql/v1/09_stock.sql` for new databases and add a script in
+   - Change `db/migration/V1_09__stock.sql` for new databases and add a script in
      `sql/upgrades/` for existing ones.
 2. **Backend**
    - `StockLedger`: a bags-only movement under the same balance lock, and its
@@ -88,14 +90,9 @@ deduction uses full bags only.
    - Kg, value, average cost and journal stay exactly the same.
    - Stock reports and the dashboard still agree with the balances.
 
-**Check first**
+**Still open**
 
 - **Missing bag counts.** Bags are optional on receipts, sales and transfers,
   and stock adjustments have none, so counts drift. The first correction may
-  be large. Decide whether to make bags required or only remind the user.
-- **The count is held at zero.** `StockLedger` never lets the bag balance go
-  below zero, so the balance can differ from the sum of the movements'
-  bags. A correction must start from the balance, not from that sum.
-- **Permissions.** If the [permissions plan](permissions-plan.md) is built
-  first, decide whether this uses "adjust stock" and "cancel an adjustment"
-  (suggested) or gets its own permissions.
+  be large. Bags stay optional for now; decide whether to make them required
+  or only remind the user.

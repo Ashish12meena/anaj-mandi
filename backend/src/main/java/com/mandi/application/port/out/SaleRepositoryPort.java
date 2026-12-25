@@ -10,7 +10,7 @@ import java.util.UUID;
 
 import com.mandi.domain.entity.sales.Sale;
 
-/** Sales and their charge lines (sql/v1/08_sales.sql), and the client receipts that settle them. */
+/** Sales and their charge lines (db/migration/V1_08__sales.sql), and the client receipts that settle them. */
 public interface SaleRepositoryPort {
 
     /** Saves the sale with its charge lines and flushes, so a database rule fails here. */

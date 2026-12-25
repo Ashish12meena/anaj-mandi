@@ -57,6 +57,7 @@ public enum MandiErrorCode implements ErrorCode {
     FIRM_NOT_FOUND("FIRM_NOT_FOUND", 404, ErrorCategory.CLIENT, "Firm not found."),
     NO_ACTIVE_FIRM("NO_ACTIVE_FIRM", 409, ErrorCategory.CLIENT, "Open or create a firm first."),
     OWNER_ONLY("OWNER_ONLY", 403, ErrorCategory.CLIENT, "Only an owner of this firm can do this."),
+    PERMISSION_REQUIRED("PERMISSION_REQUIRED", 403, ErrorCategory.CLIENT, "You do not have permission for this."),
     GODOWN_NOT_FOUND("GODOWN_NOT_FOUND", 404, ErrorCategory.CLIENT, "Godown not found."),
     GODOWN_NAME_TAKEN("GODOWN_NAME_TAKEN", 409, ErrorCategory.BUSINESS, "This firm already has a godown with this name."),
     GODOWN_IS_DEFAULT("GODOWN_IS_DEFAULT", 409, ErrorCategory.BUSINESS, "This is the default godown. Make another godown the default first."),
@@ -90,6 +91,9 @@ public enum MandiErrorCode implements ErrorCode {
     MEMBER_ALREADY_ADDED("MEMBER_ALREADY_ADDED", 409, ErrorCategory.BUSINESS,
             "This person is already in the firm. If their access is deactivated, reactivate it."),
     MEMBER_IS_YOU("MEMBER_IS_YOU", 409, ErrorCategory.BUSINESS, "You cannot change your own access. Ask another owner."),
+    MEMBER_IS_OWNER("MEMBER_IS_OWNER", 409, ErrorCategory.BUSINESS, "An owner can do everything and has no permissions to change."),
+    ROLE_NOT_FOUND("ROLE_NOT_FOUND", 404, ErrorCategory.CLIENT, "This role is not in the firm any more."),
+    ROLE_NAME_TAKEN("ROLE_NAME_TAKEN", 409, ErrorCategory.BUSINESS, "The firm already has a role with this name."),
     LAST_OWNER("LAST_OWNER", 409, ErrorCategory.BUSINESS, "A firm needs at least one active owner."),
 
     // ---- farmers and clients (PRD 7) ----------------------------------------
@@ -160,6 +164,18 @@ public enum MandiErrorCode implements ErrorCode {
             "Stock adjustment not found. It may belong to another firm."),
     STOCK_ADJUSTMENT_CANCELLED("STOCK_ADJUSTMENT_CANCELLED", 409, ErrorCategory.BUSINESS,
             "This stock adjustment is already cancelled."),
+    EXPORT_TOO_LARGE("EXPORT_TOO_LARGE", 409, ErrorCategory.BUSINESS,
+            "More than 10,000 rows match. Choose shorter dates or more filters and export again."),
+    BAG_CORRECTION_NO_STOCK("BAG_CORRECTION_NO_STOCK", 409, ErrorCategory.BUSINESS,
+            "This godown holds none of this crop, so there are no bags to correct."),
+    BAG_COUNT_CHANGED("BAG_COUNT_CHANGED", 409, ErrorCategory.BUSINESS,
+            "The bag count has changed since you opened this. Check the new count and try again."),
+    BAG_CORRECTION_NOT_FOUND("BAG_CORRECTION_NOT_FOUND", 404, ErrorCategory.CLIENT,
+            "Bag count correction not found. It may belong to another firm."),
+    BAG_CORRECTION_CANCELLED("BAG_CORRECTION_CANCELLED", 409, ErrorCategory.BUSINESS,
+            "This bag count correction is already cancelled."),
+    BAG_COUNT_BELOW_ZERO("BAG_COUNT_BELOW_ZERO", 409, ErrorCategory.BUSINESS,
+            "Too few bags are left in the godown to cancel this. Correct the bag count instead."),
 
     // ---- expenses (PRD 15) ----------------------------------------------------------
     EXPENSE_NOT_FOUND("EXPENSE_NOT_FOUND", 404, ErrorCategory.CLIENT, "Expense not found. It may belong to another firm."),

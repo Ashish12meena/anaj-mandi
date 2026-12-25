@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Info, Loader2, Plus, Search, Tractor } from 'lucide-react'
+import Decimal from 'decimal.js'
+import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input, Select } from '@/components/ui/input'
@@ -37,6 +39,8 @@ const minusDays = (iso: string, days: number) => new Date(Date.parse(iso) - days
 const PERIOD_FROM: Record<Period, string> = {
   today: TODAY, week: minusDays(TODAY, 6), month: `${TODAY.slice(0, 7)}-01`, quarter: minusDays(TODAY, 89),
 }
+/** Everyone who may open this page sees the balances. */
+const owed = (f: Farmer) => f.balance ?? new Decimal(0)
 const activeSince = (f: Farmer, from: string) => f.lastActivity !== null && f.lastActivity >= from
 
 /**
@@ -51,7 +55,7 @@ const activeSince = (f: Farmer, from: string) => f.lastActivity !== null && f.la
  */
 export function FarmersPage() {
   const { t } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const list = useFarmers(firm.id)
   const farmers = useMemo(() => list.data ?? [], [list.data])
   const [params, setParams] = useSearchParams()
@@ -103,9 +107,9 @@ export function FarmersPage() {
     s === 'deactivated' ? !f.isActive
       : !f.isActive ? false
         : s === 'all' ? true
-          : s === 'owed' ? f.balance.gt(0)
-            : s === 'advance' ? f.balance.lt(0)
-              : s === 'settled' ? f.balance.isZero()
+          : s === 'owed' ? owed(f).gt(0)
+            : s === 'advance' ? owed(f).lt(0)
+              : s === 'settled' ? owed(f).isZero()
                 : activeSince(f, PERIOD_FROM.month)
   const counts = Object.fromEntries(SHOWS.map((s) => [s, farmers.filter((f) => matchesShow(f, s)).length])) as Record<Show, number>
   const villages = [...new Set(farmers.filter((f) => f.isActive).map((f) => f.village).filter(Boolean))].sort((a, b) => a.localeCompare(b))
@@ -119,10 +123,10 @@ export function FarmersPage() {
       ? farmers.filter((f) => [f.name, f.village, f.mobile].some((v) => v.toLowerCase().replace(/\s/g, '').includes(q)))
       : farmers.filter((f) => matchesShow(f, show)
         && (!period || activeSince(f, PERIOD_FROM[period]))
-        && (!min || f.balance.gte(min))
+        && (!min || owed(f).gte(min))
         && (!village || f.village === village))
     const by: Record<string, (a: Farmer, b: Farmer) => number> = {
-      owed: (a, b) => b.balance.comparedTo(a.balance),
+      owed: (a, b) => owed(b).comparedTo(owed(a)),
       waiting: (a, b) => (oldestUnpaid.get(a.id) || '9999').localeCompare(oldestUnpaid.get(b.id) || '9999'),
       recent: (a, b) => (b.lastActivity ?? '').localeCompare(a.lastActivity ?? ''),
       name: (a, b) => a.name.localeCompare(b.name),
@@ -136,7 +140,7 @@ export function FarmersPage() {
       <PageHeader
         title={t('farmers.title')}
         description={t('farmers.description')}
-        actions={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('farmers.new')}</Button>}
+        actions={can('farmer.edit') && <Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('farmers.new')}</Button>}
       />
 
       <Panel>
@@ -200,7 +204,7 @@ export function FarmersPage() {
           </div>
         ) : farmers.length === 0 ? (
           <EmptyState icon={Tractor} message={t('farmers.empty')}
-            action={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('farmers.new')}</Button>} />
+            action={can('farmer.edit') && <Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('farmers.new')}</Button>} />
         ) : rows.length === 0 ? (
           <EmptyState icon={Tractor} message={q ? t('farmers.noResults') : t('farmers.filters.noMatch')}
             action={<Button variant="secondary" onClick={() => { setQuery(''); clear() }}>{t('common.clearFilters')}</Button>} />
@@ -233,7 +237,7 @@ function FarmerRow({ farmer, oldestUnpaid }: { farmer: Farmer; oldestUnpaid: str
   return (
     <Tr className={farmer.isActive ? undefined : '[&_td]:text-ink-secondary'}>
       <Td primary className="font-medium">
-        <Link to={`/farmers/${farmer.id}`} className="text-primary hover:underline">{farmer.name}</Link>
+        <RecordLink to={`/farmers/${farmer.id}`} className="text-primary hover:underline">{farmer.name}</RecordLink>
         {!farmer.isActive && <Badge tone="neutral" className="ml-2">{t('parties.deactivated')}</Badge>}
       </Td>
       <Td primary>{farmer.village || '–'}</Td>

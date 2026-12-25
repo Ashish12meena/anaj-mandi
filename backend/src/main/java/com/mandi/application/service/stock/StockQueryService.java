@@ -32,6 +32,7 @@ import com.mandi.application.port.out.StockMovementCriteria;
 import com.mandi.application.port.out.StockMovementPage;
 import com.mandi.application.port.out.StockMovementView;
 import com.mandi.application.port.out.StockRecordRepositoryPort;
+import com.mandi.application.service.export.ExportRows;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.domain.entity.firm.Godown;
 import com.mandi.domain.entity.opening.OpeningBalanceEntry;
@@ -40,16 +41,18 @@ import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.StockReceipt;
 import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.entity.stock.StockAdjustment;
+import com.mandi.domain.entity.stock.StockBagCorrection;
 import com.mandi.domain.entity.stock.StockBalance;
 import com.mandi.domain.entity.stock.StockTransfer;
 import com.mandi.domain.enums.AdjustmentReason;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.BagCorrectionReason;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.RecordStatus;
 import com.mandi.domain.enums.StockSourceType;
 
 /**
  * The stock screens' reads (PRD 11, 17.2, 19.3): holdings with their value, grain bought but not yet
- * received, and the movement register with what made each movement. Any member reads. A filter on a
+ * received, and the movement register with what made each movement. Each action needs its permission. A filter on a
  * godown or crop the firm does not have matches nothing.
  */
 @Service
@@ -86,13 +89,14 @@ class StockQueryService implements GetStockUseCase, ListStockMovementsUseCase {
     @Transactional(readOnly = true)
     public StockResult get(StockQuery q) {
         long firmId = q.firmId();
-        MembershipRole role = access.roleOf(firmId, q.actorUserId());
+        access.requireAny(firmId, q.actorUserId(),
+                Permission.STOCK_VIEW, Permission.REPORT_STOCK);
         Optional<Long> godownId = q.godownId() == null ? Optional.empty()
                 : godowns.find(firmId, q.godownId()).map(Godown::getId);
         Optional<Long> cropId = q.cropId() == null ? Optional.empty()
                 : crops.findForFirm(firmId, q.cropId()).map(CropView::cropId);
         if ((q.godownId() != null && godownId.isEmpty()) || (q.cropId() != null && cropId.isEmpty())) {
-            return new StockResult(role, List.of(), List.of());
+            return new StockResult(List.of(), List.of());
         }
         Long godown = godownId.orElse(null);
         Long crop = cropId.orElse(null);
@@ -120,30 +124,38 @@ class StockQueryService implements GetStockUseCase, ListStockMovementsUseCase {
         List<StockResult.Awaiting> awaiting = waiting.stream().map(p -> {
             BigDecimal got = received.getOrDefault(p.getId(), BigDecimal.ZERO.setScale(3));
             Party farmer = farmers.get(p.getFarmerId());
-            return new StockResult.Awaiting(p.getPublicId(), p.getPurchaseNo(), p.getPurchaseDate(),
+            return new StockResult.Awaiting(p.getPublicId(), p.getPurchaseNo(), p.getLotRef(), p.getPurchaseDate(),
                     farmer == null ? null : farmer.getPublicId(), farmer == null ? null : farmer.getName(),
                     p.getGodownId() == null ? null : godownNames.get(p.getGodownId()), cropNames.get(p.getCropId()),
                     p.getNetWeightKg(), got, p.getNetWeightKg().subtract(got));
         }).toList();
-        return new StockResult(role, holdings, awaiting);
+        return new StockResult(holdings, awaiting);
     }
 
     @Override
     @Transactional(readOnly = true)
     public StockMovementListResult list(StockMovementsQuery q) {
         long firmId = q.firmId();
-        MembershipRole role = access.roleOf(firmId, q.actorUserId());
-        int page = q.page() == null || q.page() < 1 ? 1 : q.page();
-        int size = q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
+        access.requireAny(firmId, q.actorUserId(),
+                Permission.STOCK_VIEW, Permission.REPORT_STOCK);
+        if (q.export()) {
+            access.require(firmId, q.actorUserId(), Permission.REPORT_EXPORT);
+        }
+        int page = q.export() || q.page() == null || q.page() < 1 ? 1 : q.page();
+        int size = q.export() ? ExportRows.MAX
+                : q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
         Optional<Long> godownId = q.godownId() == null ? Optional.empty()
                 : godowns.find(firmId, q.godownId()).map(Godown::getId);
         Optional<Long> cropId = q.cropId() == null ? Optional.empty()
                 : crops.findForFirm(firmId, q.cropId()).map(CropView::cropId);
         if ((q.godownId() != null && godownId.isEmpty()) || (q.cropId() != null && cropId.isEmpty())) {
-            return new StockMovementListResult(role, List.of(), 0, page, size);
+            return new StockMovementListResult(List.of(), 0, page, size);
         }
         StockMovementPage found = records.searchMovements(firmId, new StockMovementCriteria(q.from(), q.to(),
                 godownId.orElse(null), cropId.orElse(null), q.type(), page - 1, size));
+        if (q.export()) {
+            ExportRows.check(found.total());
+        }
         List<StockMovementView> rows = found.items();
 
         Map<Long, StockResult.Godown> godownNames = views.godowns(firmId);
@@ -157,6 +169,8 @@ class StockQueryService implements GetStockUseCase, ListStockMovementsUseCase {
                 ids(rows, StockSourceType.STOCK_TRANSFER)), StockTransfer::getId);
         Map<Long, StockAdjustment> adjustments = StockViews.byId(records.findAdjustmentsById(firmId,
                 ids(rows, StockSourceType.STOCK_ADJUSTMENT)), StockAdjustment::getId);
+        Map<Long, StockBagCorrection> bagCorrections = StockViews.byId(records.findBagCorrectionsById(firmId,
+                ids(rows, StockSourceType.STOCK_BAG_CORRECTION)), StockBagCorrection::getId);
         Map<Long, OpeningBalanceEntry> opening = StockViews.byId(openings.findAllById(firmId,
                 ids(rows, StockSourceType.OPENING_BALANCE_ENTRY)), OpeningBalanceEntry::getId);
 
@@ -166,6 +180,7 @@ class StockQueryService implements GetStockUseCase, ListStockMovementsUseCase {
             String ref = null;
             StockResult.Godown other = null;
             AdjustmentReason reason = null;
+            BagCorrectionReason bagReason = null;
             RecordStatus status = null;
             switch (m.sourceType()) {
                 case STOCK_RECEIPT -> {
@@ -203,6 +218,15 @@ class StockQueryService implements GetStockUseCase, ListStockMovementsUseCase {
                         reason = a.getReason();
                     }
                 }
+                case STOCK_BAG_CORRECTION -> {
+                    kind = SourceKind.BAG_CORRECTION;
+                    StockBagCorrection b = bagCorrections.get(m.sourceId());
+                    if (b != null) {
+                        sourceId = b.getPublicId();
+                        status = b.getStatus();
+                        bagReason = b.getReason();
+                    }
+                }
                 case OPENING_BALANCE_ENTRY -> {
                     kind = SourceKind.OPENING_BALANCE;
                     OpeningBalanceEntry e = opening.get(m.sourceId());
@@ -213,9 +237,9 @@ class StockQueryService implements GetStockUseCase, ListStockMovementsUseCase {
             }
             return new StockMovementListResult.Movement(m.date(), m.type(), godownNames.get(m.godownId()),
                     cropNames.get(m.cropId()), m.quantityKg(), m.bagCount(), m.costPerKg(), m.totalCost(), m.balanceKg(),
-                    kind, sourceId, ref, other, reason, status, m.reversesMovementId() != null);
+                    kind, sourceId, ref, other, reason, bagReason, status, m.reversesMovementId() != null);
         }).toList();
-        return new StockMovementListResult(role, items, found.total(), page, size);
+        return new StockMovementListResult(items, found.total(), page, size);
     }
 
     private static Collection<Long> ids(List<StockMovementView> rows, StockSourceType type) {

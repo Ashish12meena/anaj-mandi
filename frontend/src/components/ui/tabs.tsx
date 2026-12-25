@@ -9,7 +9,7 @@ import { cn } from '@/utils/cn'
 export const Tabs = RadixTabs.Root
 
 export function TabsList({ className, ...props }: ComponentProps<typeof RadixTabs.List>) {
-  return <RadixTabs.List className={cn('flex gap-1 overflow-x-auto border-b border-line', className)} {...props} />
+  return <RadixTabs.List className={cn('flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line', className)} {...props} />
 }
 
 export function TabsTrigger({ className, ...props }: ComponentProps<typeof RadixTabs.Trigger>) {

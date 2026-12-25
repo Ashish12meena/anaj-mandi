@@ -22,7 +22,7 @@ import com.mandi.domain.policy.LoginThrottle;
 /**
  * Everyone who can log in: owners, staff, platform administrators. One account per mobile number (PRD 4.1).
  *
- * <p>Table {@code users} - sql/v1/01_identity.sql. The database enforces that file's
+ * <p>Table {@code users} - db/migration/V1_01__identity.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Contact details have setters. The fields that decide who may log in (verified mobile,
  * password hash, failed logins, block) change only through the methods below.

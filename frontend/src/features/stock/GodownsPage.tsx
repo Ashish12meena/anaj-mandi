@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Loader2, MapPin, Pencil, Plus, Star } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel, PanelBody } from '@/components/ui/panel'
@@ -24,12 +24,12 @@ import { godownsApi, useGodowns, type Godown } from './godowns'
  */
 export function GodownsPage() {
   const { t } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const query = useGodowns(firm.id)
   const [editing, setEditing] = useState<Godown | 'new' | null>(null)
   const [deactivating, setDeactivating] = useState<Godown | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const isOwner = query.data?.myRole === 'owner'
+  const canChange = can('settings.godowns')
 
   /** Runs one action on a godown; true when it worked. */
   const act = async (g: Godown, action: () => Promise<Godown>, done: string): Promise<boolean> => {
@@ -54,7 +54,7 @@ export function GodownsPage() {
       <PageHeader
         title={t('godowns.title')}
         description={t('godowns.description')}
-        actions={isOwner && <Button onClick={() => setEditing('new')}><Plus aria-hidden="true" />{t('godowns.new')}</Button>}
+        actions={canChange && <Button onClick={() => setEditing('new')}><Plus aria-hidden="true" />{t('godowns.new')}</Button>}
       />
 
       {query.isPending && (
@@ -75,7 +75,7 @@ export function GodownsPage() {
       {query.data && (
         <div className="grid gap-4 lg:grid-cols-2">
           {active.map((g) => (
-            <GodownCard key={g.id} godown={g} isOwner={isOwner} busy={busy === g.id}
+            <GodownCard key={g.id} godown={g} canChange={canChange} busy={busy === g.id}
               onEdit={() => setEditing(g)}
               onMakeDefault={() => void act(g, () => godownsApi.setDefault(firm.id, g.id), t('godowns.madeDefault', { name: g.name }))}
               onDeactivate={() => setDeactivating(g)} />
@@ -94,7 +94,7 @@ export function GodownsPage() {
                   <span className="block font-medium text-ink-secondary">{g.name}</span>
                   {g.address && <span className="block text-sm text-ink-secondary">{g.address}</span>}
                 </span>
-                {isOwner && (
+                {canChange && (
                   <span className="flex gap-2">
                     <Button size="sm" variant="ghost" onClick={() => setEditing(g)}>{t('godowns.edit')}</Button>
                     <Button size="sm" variant="secondary" loading={busy === g.id}
@@ -130,8 +130,8 @@ export function GodownsPage() {
   )
 }
 
-function GodownCard({ godown: g, isOwner, busy, onEdit, onMakeDefault, onDeactivate }: {
-  godown: Godown; isOwner: boolean; busy: boolean; onEdit: () => void; onMakeDefault: () => void; onDeactivate: () => void
+function GodownCard({ godown: g, canChange, busy, onEdit, onMakeDefault, onDeactivate }: {
+  godown: Godown; canChange: boolean; busy: boolean; onEdit: () => void; onMakeDefault: () => void; onDeactivate: () => void
 }) {
   const { t, i18n } = useTranslation()
   const blocked = g.isDefault ? t('godowns.deactivateDefault') : g.stock.length > 0 ? t('godowns.deactivateBlocked') : undefined
@@ -145,13 +145,15 @@ function GodownCard({ godown: g, isOwner, busy, onEdit, onMakeDefault, onDeactiv
             </h2>
             {g.address && <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-secondary"><MapPin className="size-4" aria-hidden="true" />{g.address}</p>}
           </div>
-          <div className="text-right">
-            <p className="text-xs text-ink-secondary">{t('godowns.value')}</p>
-            <p className="tabular text-lg font-semibold text-ink">{formatRupees(g.stockValue)}</p>
-          </div>
+          {g.stockValue !== null && (
+            <div className="text-right">
+              <p className="text-xs text-ink-secondary">{t('godowns.value')}</p>
+              <p className="tabular text-lg font-semibold text-ink">{formatRupees(g.stockValue)}</p>
+            </div>
+          )}
         </div>
 
-        <div>
+        {g.stockValue !== null && <div>
           <p className="mb-1.5 text-xs font-medium text-ink-secondary">{t('godowns.stock')}</p>
           {g.stock.length === 0 ? <p className="text-sm text-ink-secondary">{t('godowns.noStock')}</p> : (
             <ul className="divide-y divide-line rounded-md border border-line text-sm">
@@ -163,12 +165,12 @@ function GodownCard({ godown: g, isOwner, busy, onEdit, onMakeDefault, onDeactiv
               ))}
             </ul>
           )}
-        </div>
+        </div>}
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-3 text-sm">
-          <Link to={`/stock?godown=${g.id}`} className="font-medium text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('godowns.viewStock')}</Link>
-          <Link to={`/stock-movements?godown=${g.id}`} className="font-medium text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('godowns.viewMovements')}</Link>
-          {isOwner && (
+          <ActionLink to={`/stock?godown=${g.id}`} className="font-medium text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('godowns.viewStock')}</ActionLink>
+          <ActionLink to={`/stock-movements?godown=${g.id}`} className="font-medium text-primary hover:underline max-md:inline-flex max-md:min-h-10 max-md:items-center">{t('godowns.viewMovements')}</ActionLink>
+          {canChange && (
             <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={onEdit}><Pencil aria-hidden="true" />{t('godowns.edit')}</Button>
               {!g.isDefault && <Button size="sm" variant="ghost" loading={busy} onClick={onMakeDefault}><Star aria-hidden="true" />{t('godowns.makeDefault')}</Button>}
@@ -176,7 +178,7 @@ function GodownCard({ godown: g, isOwner, busy, onEdit, onMakeDefault, onDeactiv
             </span>
           )}
         </div>
-        {isOwner && blocked && <p className="text-right text-xs text-ink-secondary">{blocked}</p>}
+        {canChange && blocked && <p className="text-right text-xs text-ink-secondary">{blocked}</p>}
       </PanelBody>
     </Panel>
   )

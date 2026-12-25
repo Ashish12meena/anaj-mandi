@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { MoreHorizontal, Plus, Receipt, Search, XCircle, Zap } from 'lucide-react'
 import { toast } from 'sonner'
+import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
@@ -22,7 +23,9 @@ import { errorText } from '@/services/api/errorText'
 import { formatDate, formatRupees } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { useMoneyAccounts } from '@/features/cash-bank/moneyAccounts'
-import { categoryName, EXPENSES_PAGE_SIZE, expensesApi, useExpenseCategories, useExpenses, type ExpenseRow } from './expenses'
+import { ExportMenu } from '@/features/export/ExportMenu'
+import { expenseGrid } from '@/features/export/registers'
+import { categoryName, EXPENSES_PAGE_SIZE, expensesApi, loadAllExpenses, useExpenseCategories, useExpenses, type ExpenseRow } from './expenses'
 import { NewExpenseDialog } from './components/NewExpenseDialog'
 import { PayExpenseDialog } from './components/PayExpenseDialog'
 
@@ -31,14 +34,14 @@ const FILTER_KEYS = ['from', 'to', 'category', 'q', 'state', 'account'] as const
 /**
  * Expenses - guideline 8.14, PRD 15. Paid and unpaid are obvious at a glance; an unpaid expense
  * does not change firm money until its payment is recorded. Expenses made from a charge the firm
- * paid on a purchase or sale show that bill, and go with it (PRD 15.4). An owner cancels the others
- * with a reason (PRD 20.3).
+ * paid on a purchase or sale show that bill, and go with it (PRD 15.4). The others are
+ * cancelled with a reason (PRD 20.3).
  */
 export function ExpensesPage() {
   const { t, i18n } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm, can } = useFirm()
   const [params, setParams] = useSearchParams()
-  const [adding, setAdding] = useState(params.get('new') === '1')   // dashboard "Add Expense"
+  const [adding, setAdding] = useState(params.get('new') === '1' && can('expense.record'))   // dashboard "Add Expense"
   const [paying, setPaying] = useState<ExpenseRow | null>(null)
   const [cancelling, setCancelling] = useState<ExpenseRow | null>(null)
   const [cancelKey, setCancelKey] = useState(newActionKey)
@@ -63,7 +66,8 @@ export function ExpensesPage() {
   const total = list.data?.total ?? 0
   const pages = Math.max(1, Math.ceil(total / EXPENSES_PAGE_SIZE))
   const anyFilter = FILTER_KEYS.some((k) => f[k])
-  const canCancel = role === 'owner'
+  const canCancel = can('expense.cancel')
+  const category = categories.find((c) => c.id === f.category)
 
   /** The dialog shows a refusal itself and stays open. */
   async function cancel(row: ExpenseRow, reason: string) {
@@ -76,7 +80,19 @@ export function ExpensesPage() {
       <PageHeader
         title={t('expenses.title')}
         description={t('expenses.description')}
-        actions={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('expenses.new')}</Button>}
+        actions={
+          <>
+            <ExportMenu report="EXPENSE_REGISTER" title={t('expenses.title')} from={f.from} to={f.to} disabled={total === 0}
+              filters={[
+                [t('expenses.filters.category'), category && categoryName(t, i18n.language, category)],
+                [t('expenses.filters.payee'), f.q.trim()],
+                [t('expenses.filters.status'), f.state && t(`expenses.statuses.${f.state}`)],
+                [t('expenses.filters.account'), accounts.find((a) => a.id === f.account)?.name],
+              ]}
+              load={async () => expenseGrid(t, i18n.language, await loadAllExpenses(f))} />
+            {can('expense.record') && <Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('expenses.new')}</Button>}
+          </>
+        }
       />
 
       {list.data && (
@@ -131,7 +147,7 @@ export function ExpensesPage() {
           <EmptyState icon={Receipt} message={anyFilter ? t('expenses.noResults') : t('expenses.empty')}
             action={anyFilter
               ? <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button>
-              : <Button onClick={() => setAdding(true)}>{t('expenses.new')}</Button>} />
+              : can('expense.record') && <Button onClick={() => setAdding(true)}>{t('expenses.new')}</Button>} />
         ) : (
           <Table>
             <THead>
@@ -169,7 +185,7 @@ export function ExpensesPage() {
                               <span tabIndex={0} className="inline-flex"><Badge tone="neutral"><Zap className="size-3" aria-hidden="true" />{t('expenses.auto')}</Badge></span>
                             </Tooltip>
                           )}
-                          <Link to={bill.to} className="text-primary hover:underline">{bill.ref}</Link>
+                          <RecordLink to={bill.to} className="text-primary hover:underline">{bill.ref}</RecordLink>
                         </span>
                       ) : e.godown ? e.godown.name : '–'}
                     </Td>
@@ -191,7 +207,7 @@ export function ExpensesPage() {
                     <Td numeric className={cn('font-semibold', e.cancelled && 'line-through')}>{formatRupees(e.amount)}</Td>
                     <Td className="whitespace-nowrap text-right">
                       <span className="inline-flex items-center gap-1">
-                        {!e.cancelled && !e.payment && <Button size="sm" variant="secondary" onClick={() => setPaying(e)}>{t('expenses.recordPayment')}</Button>}
+                        {can('expense.pay') && !e.cancelled && !e.payment && <Button size="sm" variant="secondary" onClick={() => setPaying(e)}>{t('expenses.recordPayment')}</Button>}
                         {canCancel && !e.cancelled && !e.fromBill && (
                           <DropdownMenu>
                             <DropdownMenuTrigger className="flex size-9 items-center justify-center rounded-md hover:bg-surface-muted" aria-label={`${t('common.actions')} ${e.voucherNo}`}>

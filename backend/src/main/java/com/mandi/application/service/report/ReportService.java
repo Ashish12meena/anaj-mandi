@@ -31,8 +31,9 @@ import com.mandi.domain.entity.ledger.ExpenseCategory;
 import com.mandi.domain.entity.masters.Crop;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.entity.sales.Sale;
+import com.mandi.domain.enums.Permission;
 
-/** The period reports (PRD 17.3, 19.2, 19.4, 19.5). Any member reads them (PRD 4.6). */
+/** The period reports (PRD 17.3, 19.2, 19.4, 19.5). Each action needs its permission. */
 @Service
 class ReportService implements GetProfitReportUseCase, GetSaleMarginsReportUseCase, GetChargesReportUseCase,
         GetExpensesByCategoryReportUseCase {
@@ -59,7 +60,7 @@ class ReportService implements GetProfitReportUseCase, GetSaleMarginsReportUseCa
     @Override
     @Transactional(readOnly = true)
     public ProfitReportResult profit(ReportPeriodQuery q) {
-        access.roleOf(q.firmId(), q.actorUserId());
+        access.require(q.firmId(), q.actorUserId(), Permission.REPORT_PROFIT);
         Books.Period p = books.period(q.firmId(), q.from(), q.to());
         return books.profit(q.firmId(), p.from(), p.to());
     }
@@ -68,7 +69,7 @@ class ReportService implements GetProfitReportUseCase, GetSaleMarginsReportUseCa
     @Transactional(readOnly = true)
     public SaleMarginsReportResult saleMargins(ReportPeriodQuery q) {
         long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.require(firmId, q.actorUserId(), Permission.REPORT_PROFIT);
         Books.Period p = books.period(firmId, q.from(), q.to());
         List<Sale> sales = reports.confirmedSales(firmId, p.from(), p.to());
         Set<Long> clientIds = new HashSet<>();
@@ -106,7 +107,7 @@ class ReportService implements GetProfitReportUseCase, GetSaleMarginsReportUseCa
     @Transactional(readOnly = true)
     public ChargesReportResult charges(ChargesReportQuery q) {
         long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.require(firmId, q.actorUserId(), Permission.REPORT_PROFIT);
         Books.Period p = books.period(firmId, q.from(), q.to());
         List<ReportRepositoryPort.ChargeTotal> totals = q.sale()
                 ? reports.saleCharges(firmId, p.from(), p.to()) : reports.purchaseCharges(firmId, p.from(), p.to());
@@ -123,7 +124,7 @@ class ReportService implements GetProfitReportUseCase, GetSaleMarginsReportUseCa
     @Transactional(readOnly = true)
     public ExpensesByCategoryReportResult expensesByCategory(ReportPeriodQuery q) {
         long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.require(firmId, q.actorUserId(), Permission.REPORT_PROFIT);
         Books.Period p = books.period(firmId, q.from(), q.to());
         Map<Long, ExpenseCategory> categories = ledger.findCategories(firmId).stream()
                 .collect(Collectors.toMap(ExpenseCategory::getId, Function.identity()));

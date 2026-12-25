@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, Building2, ChevronDown, FileText } from 'lucide-react'
 import Decimal from 'decimal.js'
 import { toast } from 'sonner'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -59,7 +60,7 @@ export function NewSalePage() {
       <div className="space-y-6">
         <PageHeader title={t('newSale.editTitle')} />
         <Panel><EmptyState icon={FileText} message={draft.isError ? errorText(t, draft.error) : t('newSale.notEditable')}
-          action={<Link to={`/sales/${id}`} className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} /></Panel>
+          action={<ActionLink to={`/sales/${id}`} className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</ActionLink>} /></Panel>
       </div>
     )
   }
@@ -68,7 +69,7 @@ export function NewSalePage() {
 
 function SaleEditor({ draft }: { draft?: SaleRecord }) {
   const { t, i18n } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can } = useFirm()
   const [params] = useSearchParams()
   const sample = draft || USE_BACKEND ? undefined : saleSamples[params.get('sample') ?? '']   // design preview only (src/mocks)
 
@@ -213,7 +214,7 @@ function SaleEditor({ draft }: { draft?: SaleRecord }) {
             <Building2 className="size-4 text-primary" aria-hidden="true" />{t('newPurchase.firmContext', { firm: firm.name })}
           </span>
         }
-        actions={<Link to="/sales" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('common.back')}</Link>}
+        actions={<ActionLink to="/sales" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('common.back')}</ActionLink>}
       />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
@@ -323,6 +324,7 @@ function SaleEditor({ draft }: { draft?: SaleRecord }) {
           optionalRules={charges.optionalRules}
           onOverride={setOverriding}
           onToggleRemove={charges.toggleRemove}
+          canOverride={can('sale.override_charge')}
           onAdd={charges.addOptional}
           onAddOneOff={() => setAddingOneOff(true)}
           actions={
@@ -330,7 +332,7 @@ function SaleEditor({ draft }: { draft?: SaleRecord }) {
               {context.isPending && <p role="status" className="mr-auto self-center text-xs text-ink-secondary">{t('newSale.loadingSettings')}</p>}
               {tried && !canConfirm && <p role="alert" className="mr-auto self-center text-xs font-medium text-danger">{t('newSale.fixErrors')}</p>}
               <Button variant="secondary" disabled={busy} onClick={() => void onSaveDraft()}>{t('newSale.saveDraft')}</Button>
-              <Button disabled={busy || preview.insufficientStock} onClick={() => { setTried(true); if (canConfirm) setReviewing(true) }}>{t('newSale.confirm')}</Button>
+              {can('sale.confirm') && <Button disabled={busy || preview.insufficientStock} onClick={() => { setTried(true); if (canConfirm) setReviewing(true) }}>{t('newSale.confirm')}</Button>}
             </>
           }
         />

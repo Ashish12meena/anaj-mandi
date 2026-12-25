@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, HandCoins, MinusCircle, Pencil, Tractor } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Panel } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
@@ -19,6 +20,7 @@ import { errorText } from '@/services/api/errorText'
 import { NO_DEDUCTION_FILTERS, useDeductions } from '@/features/deductions/deductions'
 import { DeductionsTable, RequestDeductionDialog } from '@/features/deductions/components/DeductionParts'
 import { usePurchases } from '@/features/purchases/purchases'
+import { ParchiNote } from '@/components/data-display/ParchiNote'
 import { useFarmerPayments, useFarmerStatement, type FarmerStatementEntry } from '@/features/payments/farmerPayments'
 import { BalanceBanner } from '@/features/parties/PartyBalance'
 import { PartyStatement } from '@/features/parties/PartyStatement'
@@ -35,9 +37,8 @@ type Tab = (typeof TABS)[number]
 /**
  * Farmer detail - guideline 8.6. The balance always says which way it runs (PRD 12.1); the
  * statement (PRD 10.2) shows opening balance, entries and closing balance for a period.
- * Owner and staff edit the details and deactivate / reactivate (PRD 4.6, 7.5). The ledger,
- * purchases, payments and additional deductions (PRD 12.4-12.6) come from the server: any member
- * asks for a deduction, the owner approves or rejects it here.
+ * Each tab and button needs its own permission (docs/permissions-plan.md). Additional deductions
+ * (PRD 12.4-12.6) are asked for, approved and rejected here.
  */
 export function FarmerDetailPage() {
   const { id = '' } = useParams()
@@ -53,21 +54,28 @@ export function FarmerDetailPage() {
 
 function FarmerDetail({ farmer }: { farmer: Farmer }) {
   const { t, i18n } = useTranslation()
-  const { firm } = useFirm()
+  const { firm, can, canOpen } = useFirm()
   const [params, setParams] = useSearchParams()
-  const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'overview'
+  const sees: Record<Tab, boolean> = {
+    overview: true, ledger: can('farmer.statement') || can('report.party_ledger'), purchases: canOpen('/purchases'),
+    payments: can('farmer_payment.view'), deductions: can('deduction.view'),
+  }
+  const tabs = TABS.filter((k) => sees[k])
+  const tab = tabs.find((k) => k === params.get('tab')) ?? 'overview'
+  /** A list the person may not see is not asked for. */
+  const firmFor = (k: Tab) => (sees[k] ? firm.id : undefined)
   const [requesting, setRequesting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [changingStatus, setChangingStatus] = useState(false)
 
-  const statement = useFarmerStatement(firm.id, farmer.id)
+  const statement = useFarmerStatement(firmFor('ledger'), farmer.id)
   const entries = statement.data?.entries ?? []
-  const purchaseList = usePurchases(firm.id, { ...NO_FILTERS, farmer: farmer.id }, 1)
+  const purchaseList = usePurchases(firmFor('purchases'), { ...NO_FILTERS, farmer: farmer.id }, 1)
   const own = (purchaseList.data?.items ?? []).filter((p) => p.status !== 'draft')
   const confirmed = own.filter((p) => p.status === 'confirmed')
-  const paymentList = useFarmerPayments(firm.id, { ...NO_PAYMENT_FILTERS, farmer: farmer.id }, 1, 200)
+  const paymentList = useFarmerPayments(firmFor('payments'), { ...NO_PAYMENT_FILTERS, farmer: farmer.id }, 1, 200)
   const payments = paymentList.data?.items ?? []
-  const deductionList = useDeductions(firm.id, { ...NO_DEDUCTION_FILTERS, farmer: farmer.id }, 1, 200)
+  const deductionList = useDeductions(firmFor('deductions'), { ...NO_DEDUCTION_FILTERS, farmer: farmer.id }, 1, 200)
   const deductions = deductionList.data?.items ?? []
   const pendingDeductions = deductions.filter((d) => d.status === 'pending').length
   // From the ledger, so they cover every purchase and payment, cancellations taken off.
@@ -89,14 +97,14 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
           context={<PartyHeaderContext party={farmer} />}
           actions={
             <>
-              <Link to="/farmers" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.farmers')}</Link>
-              <Button variant="secondary" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />{t('parties.edit')}</Button>
+              <ActionLink to="/farmers" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.farmers')}</ActionLink>
+              {can('farmer.edit') && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />{t('parties.edit')}</Button>}
               {farmer.isActive ? (
                 <>
-                  <Button variant="secondary" onClick={() => setRequesting(true)}><MinusCircle aria-hidden="true" />{t('farmerDetail.requestDeduction')}</Button>
-                  <Link to={`/farmer-payments/new?farmer=${farmer.id}`} className={buttonVariants()}><HandCoins aria-hidden="true" />{t('farmerDetail.recordPayment')}</Link>
+                  {can('deduction.request') && <Button variant="secondary" onClick={() => setRequesting(true)}><MinusCircle aria-hidden="true" />{t('farmerDetail.requestDeduction')}</Button>}
+                  <ActionLink to={`/farmer-payments/new?farmer=${farmer.id}`} className={buttonVariants()}><HandCoins aria-hidden="true" />{t('farmerDetail.recordPayment')}</ActionLink>
                 </>
-              ) : (
+              ) : can('farmer.deactivate') && (
                 <Button onClick={() => setChangingStatus(true)}>{t('parties.reactivate')}</Button>
               )}
             </>
@@ -112,18 +120,18 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
 
       <Tabs value={tab} onValueChange={(v) => setParams(v === 'overview' ? {} : { tab: v }, { replace: true })}>
         <TabsList className="no-print">
-          {TABS.map((k) => <TabsTrigger key={k} value={k}>{t(`farmerDetail.tabs.${k}`)}</TabsTrigger>)}
+          {tabs.map((k) => <TabsTrigger key={k} value={k}>{t(`farmerDetail.tabs.${k}`)}</TabsTrigger>)}
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label={t('farmerDetail.stats.purchases')} value={String(purchaseCount)} />
-            <Stat label={t('farmerDetail.stats.bought')} value={formatRupees(bought)} />
-            <Stat label={t('farmerDetail.stats.paid')} value={formatRupees(paid)} />
-            <Stat label={t('farmerDetail.stats.pending')} value={String(pendingDeductions)}
-              tone={pendingDeductions > 0 ? 'warning' : undefined} />
+            {sees.ledger && <Stat label={t('farmerDetail.stats.purchases')} value={String(purchaseCount)} />}
+            {sees.ledger && <Stat label={t('farmerDetail.stats.bought')} value={formatRupees(bought)} />}
+            {sees.ledger && <Stat label={t('farmerDetail.stats.paid')} value={formatRupees(paid)} />}
+            {sees.deductions && <Stat label={t('farmerDetail.stats.pending')} value={String(pendingDeductions)}
+              tone={pendingDeductions > 0 ? 'warning' : undefined} />}
           </div>
-          <PartyContactPanel party={farmer} villageLabel={t('farmers.form.village')} onDeactivate={() => setChangingStatus(true)} />
+          <PartyContactPanel party={farmer} villageLabel={t('farmers.form.village')} onDeactivate={can('farmer.deactivate') ? () => setChangingStatus(true) : undefined} />
         </TabsContent>
 
         <TabsContent value="ledger">
@@ -132,8 +140,10 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
             entries={entries.map((e) => ({
               date: e.date,
               label: e.cancelled ? t('farmerDetail.kinds.cancelled', { kind: t(`farmerDetail.kinds.${e.source}`) }) : t(`farmerDetail.kinds.${e.source}`),
-              ref: e.ref, to: entryLink(e), change: e.change,
+              ref: e.ref, parchi: e.parchi, to: entryLink(e), change: e.change,
             }))}
+            kind="farmer"
+            name={farmer.name}
             title={t('farmerDetail.statementTitle', { name: farmer.name })}
             firmName={firm.name}
             increaseLabel={t('farmerDetail.columns.increase')}
@@ -165,7 +175,8 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
                     <Tr key={p.id} className={p.status === 'cancelled' ? '[&_td]:text-ink-secondary' : undefined}>
                       <Td className="whitespace-nowrap">{formatDate(p.date)}</Td>
                       <Td primary className="whitespace-nowrap">
-                        <Link to={`/purchases/${p.id}`} className={cn('font-medium text-primary hover:underline', p.status === 'cancelled' && 'line-through')}>{p.billNo}</Link>
+                        <RecordLink to={`/purchases/${p.id}`} className={cn('font-medium text-primary hover:underline', p.status === 'cancelled' && 'line-through')}>{p.billNo}</RecordLink>
+                        <ParchiNote number={p.details.lotRef} />
                       </Td>
                       <Td>{p.crop ? pickName(p.crop, i18n.language) : '–'}</Td>
                       <Td numeric>{p.netWeightKg ? formatQtl(p.netWeightKg, t('common.qtl')) : '–'}</Td>
@@ -207,10 +218,10 @@ function FarmerDetail({ farmer }: { farmer: Farmer }) {
                       <Td>{p.account?.name ?? '–'}</Td>
                       <Td>
                         {p.allocations.filter((a) => !a.released).map((a) => (
-                          <Link key={a.billId} to={a.kind === 'opening' ? '/settings/opening-balances?section=farmers' : `/purchases/${a.billId}`}
+                          <RecordLink key={a.billId} to={a.kind === 'opening' ? '/settings/opening-balances?section=farmers' : `/purchases/${a.billId}`}
                             className="block text-primary hover:underline">
                             {a.kind === 'opening' ? t('openingBalances.item') : a.ref} · {formatRupees(a.amount)}
-                          </Link>
+                          </RecordLink>
                         ))}
                         {!p.cancelled && p.advance.gt(0) && <Badge tone="info">{t('farmerDetail.advanceNote')}</Badge>}
                       </Td>

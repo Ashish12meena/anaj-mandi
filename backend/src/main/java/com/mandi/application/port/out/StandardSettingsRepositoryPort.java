@@ -9,7 +9,7 @@ import com.mandi.domain.entity.masters.StandardRoundingRule;
 import com.mandi.domain.entity.masters.StandardWeightDeductionRule;
 
 /**
- * Writes a supported mandi's standard settings (platform administrator only; sql/v1/03_masters.sql).
+ * Writes a supported mandi's standard settings (platform administrator only; db/migration/V1_03__masters.sql).
  * Reads of the active rows are on {@link MandiRepositoryPort}. The finders return active rows only.
  */
 public interface StandardSettingsRepositoryPort {

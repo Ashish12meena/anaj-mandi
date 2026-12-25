@@ -72,9 +72,9 @@ public class SaleApiMapper {
     }
 
     public SaleListResponse toResponse(SaleListResult r) {
-        return new SaleListResponse(r.role(), r.items().stream().map(i -> new SaleListResponse.Item(i.id(), i.saleNo(),
+        return new SaleListResponse(r.items().stream().map(i -> new SaleListResponse.Item(i.id(), i.saleNo(),
                 i.saleDate(), i.status(), i.paymentStatus(), client(i.client()), ref(i.crop()), godown(i.godown()),
-                text(i.quantityKg()), text(i.rate()), i.rateUnit(), text(i.grossAmount()), text(i.invoiceDeductionsTotal()),
+                i.bagCount(), text(i.quantityKg()), text(i.rate()), i.rateUnit(), text(i.grossAmount()), text(i.invoiceDeductionsTotal()),
                 text(i.netReceivable()), text(i.margin()), text(i.outstanding()), i.editable())).toList(),
                 r.total(), r.page(), r.size());
     }

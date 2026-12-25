@@ -26,6 +26,7 @@ import com.mandi.application.port.out.PurchaseRepositoryPort;
 import com.mandi.application.port.out.SalePage;
 import com.mandi.application.port.out.SaleRepositoryPort;
 import com.mandi.application.port.out.SaleSearchCriteria;
+import com.mandi.application.service.export.ExportRows;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.application.service.firm.MandiSettingsAccess;
 import com.mandi.common.error.ApiException;
@@ -35,12 +36,12 @@ import com.mandi.domain.entity.firm.Godown;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.entity.settings.FirmMandi;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.PartyType;
+import com.mandi.domain.enums.Permission;
 
 /**
  * Reading sales (PRD 14, 19.4): what a new sale calculates with (the sale charges and the godown +
- * crop stock), the register and one sale. Any member of the firm, owner or staff.
+ * crop stock), the register and one sale. Each action needs its permission.
  */
 @Service
 class SaleQueryService implements GetSaleSettingsUseCase, ListSalesUseCase, GetSaleUseCase {
@@ -76,7 +77,8 @@ class SaleQueryService implements GetSaleSettingsUseCase, ListSalesUseCase, GetS
     @Transactional(readOnly = true)
     public SaleSettingsResult get(SaleSettingsQuery q) {
         Long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.requireAny(firmId, q.actorUserId(),
+                Permission.SALE_DRAFT, Permission.SALE_EDIT_OTHERS_DRAFTS, Permission.SALE_CONFIRM);
         FirmMandi firmMandi = q.mandiId() == null ? null : mandiAccess.firmMandi(firmId, q.mandiId());
         Long cropId = q.cropId() == null ? null : crops.findForFirm(firmId, q.cropId()).map(CropView::cropId)
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.CROP_NOT_FOUND));
@@ -101,9 +103,14 @@ class SaleQueryService implements GetSaleSettingsUseCase, ListSalesUseCase, GetS
     @Transactional(readOnly = true)
     public SaleListResult list(SalesQuery q) {
         Long firmId = q.firmId();
-        MembershipRole role = access.roleOf(firmId, q.actorUserId());
-        int page = q.page() == null || q.page() < 1 ? 1 : q.page();
-        int size = q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
+        FirmAccess.Member member = access.requireAny(firmId, q.actorUserId(),
+                Permission.SALE_VIEW, Permission.REPORT_SALES_REGISTER);
+        if (q.export()) {
+            access.require(firmId, q.actorUserId(), Permission.REPORT_EXPORT);
+        }
+        int page = q.export() || q.page() == null || q.page() < 1 ? 1 : q.page();
+        int size = q.export() ? ExportRows.MAX
+                : q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
 
         // A filter on something the firm does not have matches nothing.
         Optional<Long> cropId = q.cropId() == null ? Optional.empty()
@@ -114,19 +121,22 @@ class SaleQueryService implements GetSaleSettingsUseCase, ListSalesUseCase, GetS
                 : parties.find(firmId, PartyType.CLIENT, q.clientId()).map(Party::getId);
         if ((q.cropId() != null && cropId.isEmpty()) || (q.godownId() != null && godownId.isEmpty())
                 || (q.clientId() != null && clientId.isEmpty())) {
-            return new SaleListResult(role, List.of(), 0, page, size);
+            return new SaleListResult(List.of(), 0, page, size);
         }
         String search = q.search() == null || q.search().isBlank() ? null : q.search().strip();
         SalePage found = sales.search(firmId, new SaleSearchCriteria(q.from(), q.to(), cropId.orElse(null),
                 godownId.orElse(null), clientId.orElse(null), search, q.status(), q.paymentStatus(), page - 1, size));
-        return new SaleListResult(role, views.items(firmId, found.items(), role, q.actorUserId()), found.total(), page, size);
+        if (q.export()) {
+            ExportRows.check(found.total());
+        }
+        return new SaleListResult(views.items(firmId, found.items(), member, q.actorUserId()), found.total(), page, size);
     }
 
     @Override
     @Transactional(readOnly = true)
     public SaleResult get(SaleQuery q) {
-        MembershipRole role = access.roleOf(q.firmId(), q.actorUserId());
+        FirmAccess.Member member = access.require(q.firmId(), q.actorUserId(), Permission.SALE_VIEW);
         Sale s = sales.find(q.firmId(), q.saleId()).orElseThrow(() -> ApiException.of(MandiErrorCode.SALE_NOT_FOUND));
-        return views.detail(s, role, q.actorUserId());
+        return views.detail(s, member, q.actorUserId());
     }
 }

@@ -84,14 +84,14 @@ public class StockLedger {
         return movement;
     }
 
-    /** What a godown holds of a crop: quantity, value and average cost per kg (zero when nothing). */
-    public record Holding(BigDecimal quantityKg, BigDecimal totalValue, BigDecimal avgCostPerKg) {
+    /** What a godown holds of a crop: quantity, value, average cost per kg and full bags (zero when nothing). */
+    public record Holding(BigDecimal quantityKg, BigDecimal totalValue, BigDecimal avgCostPerKg, int bagCount) {
 
         static Holding of(StockBalance b) {
-            return new Holding(b.getQuantityKg(), b.getTotalValue(), b.getAvgCostPerKg());
+            return new Holding(b.getQuantityKg(), b.getTotalValue(), b.getAvgCostPerKg(), b.getBagCount());
         }
 
-        static final Holding NONE = new Holding(BigDecimal.ZERO.setScale(3), BigDecimal.ZERO.setScale(2), BigDecimal.ZERO);
+        static final Holding NONE = new Holding(BigDecimal.ZERO.setScale(3), BigDecimal.ZERO.setScale(2), BigDecimal.ZERO, 0);
     }
 
     /** The holding as it is now, not locked: for showing (the sale screen), never for deciding. */
@@ -142,6 +142,62 @@ public class StockLedger {
         movement.setCreatedBy(userId);
         movement = stock.saveMovement(movement);
         apply(balance, movement);
+        return movement;
+    }
+
+    /**
+     * Bags merged, split, torn or miscounted (PRD 11.5): moves {@code bagDifference} full bags in (+) or
+     * out (-) with no weight and no value, so only the bag count of the balance changes.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StockMovement correctBags(long firmId, long godownId, long cropId, LocalDate date, int bagDifference,
+                                     long correctionId, Long userId) {
+        Objects.requireNonNull(date, "date");
+        if (bagDifference == 0) {
+            throw new IllegalArgumentException("A bag correction needs a difference");
+        }
+        StockBalance balance = stock.lockBalance(firmId, godownId, cropId);
+        return moveBags(balance, date, MovementType.BAG_CORRECTION, bagDifference, correctionId, null, userId);
+    }
+
+    /**
+     * Takes back the difference a bag correction made, not the old count, so movements since then still
+     * count. Refused with BAG_COUNT_BELOW_ZERO when fewer bags are left than it added.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public StockMovement reverseBags(long firmId, long correctionId, Long userId) {
+        StockMovement original = stock.findMovement(firmId, StockSourceType.STOCK_BAG_CORRECTION, correctionId)
+                .orElseThrow(() -> new IllegalStateException("No stock movement for bag correction " + correctionId));
+        StockBalance balance = stock.lockBalance(firmId, original.getGodownId(), original.getCropId());
+        return moveBags(balance, original.getMovementDate(), MovementType.REVERSAL, -original.getBagCount(), correctionId,
+                original.getId(), userId);
+    }
+
+    private StockMovement moveBags(StockBalance balance, LocalDate date, MovementType type, int bags, long correctionId,
+                                   Long reversesMovementId, Long userId) {
+        int after = Math.addExact(balance.getBagCount(), bags);
+        if (after < 0) {
+            throw ApiException.of(MandiErrorCode.BAG_COUNT_BELOW_ZERO);
+        }
+        StockMovement movement = new StockMovement();
+        movement.setFirmId(balance.getFirmId());
+        movement.setGodownId(balance.getGodownId());
+        movement.setCropId(balance.getCropId());
+        movement.setMovementDate(date);
+        movement.setMovementType(type);
+        movement.setQuantityKg(BigDecimal.ZERO.setScale(3));
+        movement.setBagCount(bags);
+        movement.setCostPerKg(BigDecimal.ZERO);
+        movement.setTotalCost(BigDecimal.ZERO.setScale(2));
+        movement.setSourceType(StockSourceType.STOCK_BAG_CORRECTION);
+        movement.setSourceId(correctionId);
+        movement.setReversesMovementId(reversesMovementId);
+        movement.setCreatedBy(userId);
+        movement = stock.saveMovement(movement);
+        // An empty holding has no bags, whatever is taken back
+        balance.setBagCount(balance.getQuantityKg().signum() == 0 ? 0 : after);
+        balance.setUpdatedAt(Instant.now());
+        stock.saveBalance(balance);
         return movement;
     }
 

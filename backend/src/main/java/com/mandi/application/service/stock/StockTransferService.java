@@ -35,6 +35,7 @@ import com.mandi.domain.entity.stock.StockMovement;
 import com.mandi.domain.entity.stock.StockTransfer;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.MovementType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.StockSourceType;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.infrastructure.config.properties.AppProperties;
@@ -48,7 +49,7 @@ import com.mandi.infrastructure.config.properties.AppProperties;
  * the quantity (STOCK_NOT_ENOUGH). The grain leaves at the source's average cost and arrives at the
  * same value, so the firm's stock value does not change and nothing is posted to the books.
  *
- * <p><b>Cancelling</b> (owner only, with a reason, while its date is open): both movements are
+ * <p><b>Cancelling</b> (with a reason, while its date is open): both movements are
  * reversed on the transfer's date; refused if the receiving godown no longer holds the grain.
  */
 @Service
@@ -87,7 +88,7 @@ class StockTransferService implements RecordStockTransferUseCase, CancelStockTra
     public StockTransferResult record(RecordStockTransferCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.STOCK_TRANSFER);
 
         List<FieldViolation> problems = new ArrayList<>();
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
@@ -177,7 +178,7 @@ class StockTransferService implements RecordStockTransferUseCase, CancelStockTra
     public StockTransferResult cancel(CancelStockTransferCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.STOCK_CANCEL_TRANSFER);
         String reason = reason(c.reason());
         StockTransfer t = records.lockTransfer(firmId, c.transferId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.STOCK_TRANSFER_NOT_FOUND));

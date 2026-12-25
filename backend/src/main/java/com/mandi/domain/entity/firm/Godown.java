@@ -16,7 +16,7 @@ import com.mandi.domain.entity.base.AuditableEntity;
 /**
  * A storage location of a firm; exactly one is the default (PRD 11).
  *
- * <p>Table {@code godowns} - sql/v1/02_firm.sql. The database enforces that file's
+ * <p>Table {@code godowns} - db/migration/V1_02__firm.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

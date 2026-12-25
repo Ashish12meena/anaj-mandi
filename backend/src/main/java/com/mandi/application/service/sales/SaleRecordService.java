@@ -27,15 +27,15 @@ import com.mandi.domain.entity.firm.Firm;
 import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.Language;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.PrintDocumentType;
 import com.mandi.domain.enums.PrintFormat;
 
 /**
  * What may still happen to a sale once it has a number: its record-only details change (vehicle,
- * client's reference, notes: sql/v1/08_sales.sql; never an amount, each change in the audit log,
+ * client's reference, notes: db/migration/V1_08__sales.sql; never an amount, each change in the audit log,
  * not while its date is locked), and its bill is printed (PRD 10.3: every print and reprint is
- * logged). Any member of the firm.
+ * logged). Each action needs its permission.
  */
 @Service
 class SaleRecordService implements UpdateSaleDetailsUseCase, RecordSalePrintUseCase {
@@ -62,7 +62,7 @@ class SaleRecordService implements UpdateSaleDetailsUseCase, RecordSalePrintUseC
     public SaleResult update(UpdateSaleDetailsCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
+        FirmAccess.Member member = access.requireAny(firmId, actor, Permission.SALE_DRAFT, Permission.SALE_CONFIRM);
         Sale s = sales.findForUpdate(firmId, c.saleId()).orElseThrow(() -> ApiException.of(MandiErrorCode.SALE_NOT_FOUND));
         if (s.isDraft()) {
             throw ApiException.of(MandiErrorCode.SALE_NOT_CONFIRMED);
@@ -96,7 +96,7 @@ class SaleRecordService implements UpdateSaleDetailsUseCase, RecordSalePrintUseC
             audit.record(firmId, actor, SaleDraftService.ENTITY, s.getId(), AuditAction.UPDATE, changedBefore, changedAfter,
                     null);
         }
-        return views.detail(s, role, actor);
+        return views.detail(s, member, actor);
     }
 
     @Override
@@ -104,7 +104,7 @@ class SaleRecordService implements UpdateSaleDetailsUseCase, RecordSalePrintUseC
     public void printed(PrintSaleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.SALE_PRINT);
         Sale s = sales.find(firmId, c.saleId()).orElseThrow(() -> ApiException.of(MandiErrorCode.SALE_NOT_FOUND));
         if (s.isDraft()) {
             throw ApiException.of(MandiErrorCode.SALE_NOT_CONFIRMED);

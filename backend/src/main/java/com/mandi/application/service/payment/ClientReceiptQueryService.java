@@ -35,6 +35,7 @@ import com.mandi.application.port.out.PartyRepositoryPort;
 import com.mandi.application.port.out.PaymentPage;
 import com.mandi.application.port.out.PaymentSearchCriteria;
 import com.mandi.application.port.out.SaleRepositoryPort;
+import com.mandi.application.service.export.ExportRows;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.common.error.ApiException;
 import com.mandi.common.error.MandiErrorCode;
@@ -44,9 +45,9 @@ import com.mandi.domain.entity.opening.OpeningBalanceEntry;
 import com.mandi.domain.entity.parties.Party;
 import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.enums.JournalSourceType;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.PartyType;
 import com.mandi.domain.enums.PaymentKind;
+import com.mandi.domain.enums.Permission;
 
 /**
  * Reading client receipts (PRD 14.6, 19.2), the bills clients still owe, and a client's ledger. Any
@@ -88,9 +89,13 @@ class ClientReceiptQueryService implements ListClientReceiptsUseCase, GetClientR
     @Transactional(readOnly = true)
     public ClientReceiptListResult list(ClientReceiptsQuery q) {
         Long firmId = q.firmId();
-        MembershipRole role = access.roleOf(firmId, q.actorUserId());
-        int page = q.page() == null || q.page() < 1 ? 1 : q.page();
-        int size = q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
+        access.require(firmId, q.actorUserId(), Permission.CLIENT_RECEIPT_VIEW);
+        if (q.export()) {
+            access.require(firmId, q.actorUserId(), Permission.REPORT_EXPORT);
+        }
+        int page = q.export() || q.page() == null || q.page() < 1 ? 1 : q.page();
+        int size = q.export() ? ExportRows.MAX
+                : q.size() == null || q.size() < 1 ? DEFAULT_PAGE_SIZE : Math.min(q.size(), MAX_PAGE_SIZE);
         BigDecimal none = BigDecimal.ZERO.setScale(2);
 
         // A filter on something the firm does not have matches nothing.
@@ -99,19 +104,22 @@ class ClientReceiptQueryService implements ListClientReceiptsUseCase, GetClientR
         Optional<Long> accountId = q.moneyAccountId() == null ? Optional.empty()
                 : ledger.findMoneyAccount(firmId, q.moneyAccountId()).map(MoneyAccount::getId);
         if ((q.clientId() != null && clientId.isEmpty()) || (q.moneyAccountId() != null && accountId.isEmpty())) {
-            return new ClientReceiptListResult(role, List.of(), 0, page, size, none);
+            return new ClientReceiptListResult(List.of(), 0, page, size, none);
         }
         String search = q.search() == null || q.search().isBlank() ? null : q.search().strip();
         PaymentPage found = money.searchPayments(firmId, new PaymentSearchCriteria(PaymentKind.CLIENT_RECEIPT, q.from(),
                 q.to(), clientId.orElse(null), search, accountId.orElse(null), q.mode(), q.status(), page - 1, size));
-        return new ClientReceiptListResult(role, views.all(firmId, found.items()), found.total(), page, size,
+        if (q.export()) {
+            ExportRows.check(found.total());
+        }
+        return new ClientReceiptListResult(views.all(firmId, found.items()), found.total(), page, size,
                 found.activeAmount().setScale(2));
     }
 
     @Override
     @Transactional(readOnly = true)
     public ClientReceiptResult get(ClientReceiptQuery q) {
-        access.roleOf(q.firmId(), q.actorUserId());
+        access.require(q.firmId(), q.actorUserId(), Permission.CLIENT_RECEIPT_VIEW);
         Payment p = money.findPayment(q.firmId(), PaymentKind.CLIENT_RECEIPT, q.receiptId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.RECEIPT_NOT_FOUND));
         return views.one(q.firmId(), p);
@@ -121,7 +129,7 @@ class ClientReceiptQueryService implements ListClientReceiptsUseCase, GetClientR
     @Transactional(readOnly = true)
     public ClientOpenBillsResult list(ClientOpenBillsQuery q) {
         Long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.requireAny(firmId, q.actorUserId(), Permission.CLIENT_RECEIPT_VIEW, Permission.CLIENT_VIEW);
         Long clientId = null;
         if (q.clientId() != null) {
             clientId = parties.find(firmId, PartyType.CLIENT, q.clientId()).map(Party::getId)
@@ -141,7 +149,7 @@ class ClientReceiptQueryService implements ListClientReceiptsUseCase, GetClientR
     @Transactional(readOnly = true)
     public ClientStatementResult get(ClientStatementQuery q) {
         Long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.requireAny(firmId, q.actorUserId(), Permission.CLIENT_STATEMENT, Permission.REPORT_PARTY_LEDGER);
         Party client = parties.find(firmId, PartyType.CLIENT, q.clientId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PARTY_NOT_FOUND));
         List<PartyLedgerLine> lines = journal.findPartyLines(firmId, client.getId());
@@ -181,7 +189,7 @@ class ClientReceiptQueryService implements ListClientReceiptsUseCase, GetClientR
                     // Nothing else posts to a client today.
                 }
             }
-            entries.add(new FarmerStatementResult.Entry(l.entryDate(), l.sourceType(), l.reversal(), ref, sourceId,
+            entries.add(new FarmerStatementResult.Entry(l.entryDate(), l.sourceType(), l.reversal(), ref, null, sourceId,
                     change.setScale(2)));
         }
         return new ClientStatementResult(client.getPublicId(), balance.setScale(2), entries);

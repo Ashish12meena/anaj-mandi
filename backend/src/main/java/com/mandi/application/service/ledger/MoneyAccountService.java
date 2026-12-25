@@ -31,10 +31,11 @@ import com.mandi.domain.entity.ledger.MoneyAccount;
 import com.mandi.domain.enums.AccountType;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.MoneyAccountType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.policy.FirmStarterSet;
 
 /**
- * Cash and bank accounts (PRD 13.2). Every firm starts with "Cash"; an owner adds more. Each account
+ * Cash and bank accounts (PRD 13.2). Every firm starts with "Cash"; adding more needs MONEY_ADD_ACCOUNT. Each account
  * has its own asset ledger account, numbered after Cash (1101, 1102, ...). Names are unique in the
  * firm, ignoring case.
  */
@@ -61,13 +62,14 @@ class MoneyAccountService implements ListMoneyAccountsUseCase, AddMoneyAccountUs
     @Override
     @Transactional(readOnly = true)
     public MoneyAccountListResult list(MoneyAccountsQuery query) {
-        access.roleOf(query.firmId(), query.actorUserId());
+        // Each action needs its permission.view sees what it holds.
+        boolean showBalances = access.member(query.firmId(), query.actorUserId()).can(Permission.MONEY_VIEW);
         List<MoneyAccount> accounts = ledger.findMoneyAccounts(query.firmId());
         Map<Long, BigDecimal> balances = ledger.balances(query.firmId(),
                 accounts.stream().map(MoneyAccount::getLedgerAccountId).toList());
         return new MoneyAccountListResult(accounts.stream()
                 .sorted(Comparator.comparing((MoneyAccount m) -> m.getType() != MoneyAccountType.CASH))
-                .map(m -> toResult(m, balances.getOrDefault(m.getLedgerAccountId(), BigDecimal.ZERO)))
+                .map(m -> toResult(m, showBalances ? balances.getOrDefault(m.getLedgerAccountId(), BigDecimal.ZERO) : null))
                 .toList());
     }
 
@@ -76,7 +78,7 @@ class MoneyAccountService implements ListMoneyAccountsUseCase, AddMoneyAccountUs
     public MoneyAccountResult add(AddMoneyAccountCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.MONEY_ADD_ACCOUNT);
         // One at a time per firm: the name check and the next account code stay right.
         firms.lockFirm(firmId).orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
 
@@ -140,7 +142,7 @@ class MoneyAccountService implements ListMoneyAccountsUseCase, AddMoneyAccountUs
 
     static MoneyAccountResult toResult(MoneyAccount m, BigDecimal balance) {
         return new MoneyAccountResult(m.getPublicId(), m.getName(), m.getType(), m.getBankName(), m.getAccountNoLast4(),
-                m.getIfsc(), m.isActive(), balance.setScale(2));
+                m.getIfsc(), m.isActive(), balance == null ? null : balance.setScale(2));
     }
 
     private static String tidy(String text) {

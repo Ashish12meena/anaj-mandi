@@ -31,7 +31,7 @@ public class CropApiMapper {
     }
 
     public CropListResponse toResponse(CropListResult result) {
-        return new CropListResponse(result.myRole(), result.crops().stream().map(this::toResponse).toList());
+        return new CropListResponse(result.crops().stream().map(this::toResponse).toList());
     }
 
     public CropResponse toResponse(CropResult c) {

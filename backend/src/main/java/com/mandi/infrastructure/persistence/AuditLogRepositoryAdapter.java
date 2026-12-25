@@ -2,6 +2,7 @@ package com.mandi.infrastructure.persistence;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Collection;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import com.mandi.application.port.out.ActivityCountRow;
 import com.mandi.application.port.out.AuditEntry;
 import com.mandi.application.port.out.AuditLogPage;
 import com.mandi.application.port.out.AuditLogRepositoryPort;
@@ -28,6 +30,7 @@ import com.mandi.application.port.out.AuditRecordRef;
 import com.mandi.domain.entity.audit.AuditLog;
 import com.mandi.domain.entity.audit.PrintLog;
 import com.mandi.domain.enums.AuditAction;
+import com.mandi.domain.enums.AuditActivity;
 import com.mandi.domain.enums.AuditRecordType;
 import com.mandi.infrastructure.persistence.jpa.AuditLogCommandRepository;
 import com.mandi.infrastructure.persistence.jpa.PrintLogCommandRepository;
@@ -52,7 +55,7 @@ class AuditLogRepositoryAdapter implements AuditLogRepositoryPort {
               WHEN a.entity_type = 'receipt' THEN 'CLIENT_RECEIPT'
               WHEN a.entity_type = 'farmer_adjustment_request' THEN 'DEDUCTION'
               WHEN a.entity_type = 'expense' THEN 'EXPENSE'
-              WHEN a.entity_type IN ('stock_transfer', 'stock_adjustment') THEN 'STOCK'
+              WHEN a.entity_type IN ('stock_transfer', 'stock_adjustment', 'stock_bag_correction') THEN 'STOCK'
               WHEN a.entity_type IN ('money_transfer', 'owner_money', 'money_account') THEN 'CASH_BANK'
               WHEN a.entity_type = 'opening_balance_entry' THEN 'OPENING_BALANCE'
               WHEN a.entity_type = 'party' THEN 'PARTY'
@@ -60,16 +63,66 @@ class AuditLogRepositoryAdapter implements AuditLogRepositoryPort {
                 OR (a.entity_type = 'firm' AND a.action IN ('lock', 'unlock', 'year_close')) THEN 'LOCK'
               WHEN a.entity_type IN ('firm', 'godown', 'crop', 'firm_mandi', 'charge_rule', 'weight_deduction_rule',
                                      'rounding_rule', 'mandi_crop_default') THEN 'SETTINGS'
-              WHEN a.entity_type = 'firm_membership' THEN 'USER'
+              WHEN a.entity_type IN ('firm_membership', 'firm_role') THEN 'USER'
+              WHEN a.entity_type = 'export' THEN 'EXPORT'
               ELSE 'OTHER'
             END""";
 
+    /**
+     * What the person did (AuditActivity): each entry is exactly one kind. One expression, used for the counts
+     * of the Activity screen and for the audit log's filter, so a count and the entries it opens always agree.
+     */
+    private static final String ACTIVITY = """
+            CASE
+              WHEN a.action = 'cancel' THEN 'CANCELLED'
+              WHEN a.action IN ('override', 'remove_line') THEN 'CHARGE_OVERRIDDEN'
+              WHEN a.action = 'print' THEN 'PRINTED'
+              WHEN a.action = 'export' THEN 'EXPORTED'
+              WHEN a.entity_type = 'purchase' AND a.action = 'create' THEN 'PURCHASE_DRAFTED'
+              WHEN a.entity_type = 'purchase' AND a.action = 'confirm' THEN 'PURCHASE_CONFIRMED'
+              WHEN a.entity_type = 'sale' AND a.action = 'create' THEN 'SALE_DRAFTED'
+              WHEN a.entity_type = 'sale' AND a.action = 'confirm' THEN 'SALE_CONFIRMED'
+              WHEN a.entity_type = 'stock_receipt' AND a.action = 'create' THEN 'STOCK_RECEIVED'
+              WHEN a.entity_type = 'stock_transfer' AND a.action = 'create' THEN 'STOCK_TRANSFERRED'
+              WHEN a.entity_type IN ('stock_adjustment', 'stock_bag_correction') AND a.action = 'create' THEN 'STOCK_ADJUSTED'
+              WHEN a.entity_type = 'payment' AND a.action = 'create' THEN 'FARMER_PAID'
+              WHEN a.entity_type = 'receipt' AND a.action = 'create' THEN 'CLIENT_RECEIVED'
+              WHEN a.entity_type = 'expense' AND a.action = 'create' THEN 'EXPENSE_RECORDED'
+              WHEN a.entity_type IN ('money_transfer', 'owner_money') AND a.action = 'create' THEN 'MONEY_MOVED'
+              WHEN a.entity_type = 'farmer_adjustment_request' AND a.action = 'create' THEN 'DEDUCTION_REQUESTED'
+              WHEN a.entity_type = 'farmer_adjustment_request' AND a.action IN ('approve', 'reject') THEN 'DEDUCTION_DECIDED'
+              WHEN a.entity_type = 'party' THEN 'PARTY_CHANGED'
+              WHEN a.entity_type IN ('firm', 'godown', 'crop', 'firm_mandi', 'charge_rule', 'weight_deduction_rule',
+                                     'rounding_rule', 'mandi_crop_default', 'firm_membership', 'firm_role',
+                                     'financial_year_closure', 'opening_balance_entry', 'money_account') THEN 'SETTINGS_CHANGED'
+              ELSE 'OTHER'
+            END""";
+
+    /**
+     * Counts per person and kind, with the amounts of the records made or confirmed. A record cancelled since
+     * still counts, without its amount: the join finds only records that are still valid.
+     */
+    private static final String ACTIVITY_COUNTS = """
+            SELECT a.user_id, %s AS activity, count(*) AS entries,
+                   sum(COALESCE(p.net_payable, s.net_receivable, y.amount, e.amount)) AS total_value
+              FROM audit_log a
+              LEFT JOIN purchases p ON a.entity_type = 'purchase' AND a.action = 'confirm' AND p.id = a.entity_id
+                                   AND p.firm_id = a.firm_id AND p.status = 'confirmed'
+              LEFT JOIN sales s ON a.entity_type = 'sale' AND a.action = 'confirm' AND s.id = a.entity_id
+                               AND s.firm_id = a.firm_id AND s.status = 'confirmed'
+              LEFT JOIN payments y ON a.entity_type IN ('payment', 'receipt', 'money_transfer', 'owner_money')
+                                  AND a.action = 'create' AND y.id = a.entity_id AND y.firm_id = a.firm_id AND y.status = 'active'
+              LEFT JOIN expenses e ON a.entity_type = 'expense' AND a.action = 'create' AND e.id = a.entity_id
+                                  AND e.firm_id = a.firm_id AND e.status = 'active'
+             WHERE a.firm_id = :firmId AND a.user_id IS NOT NULL AND a.at >= :from AND a.at < :to
+             GROUP BY 1, 2""".formatted(ACTIVITY);
+
     private static final String ENTRIES = """
             SELECT a.id, a.at, a.user_id, u.name AS user_name, a.entity_type, a.entity_id, a.action,
-                   a.before::text AS before_json, a.after::text AS after_json, a.reason, %s AS record_type
+                   a.before::text AS before_json, a.after::text AS after_json, a.reason, %s AS record_type, %s AS activity
               FROM audit_log a
               LEFT JOIN users u ON u.id = a.user_id
-             WHERE a.firm_id = :firmId""".formatted(RECORD_TYPE);
+             WHERE a.firm_id = :firmId""".formatted(RECORD_TYPE, ACTIVITY);
 
     /**
      * Per entity type: {@code id, ref, party, party_kind, public_id} of the records with ids {@code :ids}
@@ -113,6 +166,10 @@ class AuditLogRepositoryAdapter implements AuditLogRepositoryPort {
                     SELECT s.id, c.name_en AS ref, g.name AS party, NULL AS party_kind, NULL::uuid AS public_id
                       FROM stock_adjustments s JOIN crops c ON c.id = s.crop_id JOIN godowns g ON g.id = s.godown_id
                      WHERE s.firm_id = :firmId AND s.id IN (:ids)"""),
+            Map.entry("stock_bag_correction", """
+                    SELECT s.id, c.name_en AS ref, g.name AS party, NULL AS party_kind, NULL::uuid AS public_id
+                      FROM stock_bag_corrections s JOIN crops c ON c.id = s.crop_id JOIN godowns g ON g.id = s.godown_id
+                     WHERE s.firm_id = :firmId AND s.id IN (:ids)"""),
             Map.entry("opening_balance_entry", """
                     SELECT o.id, COALESCE(m.name, pa.name, c.name_en, ec.name_en) AS ref,
                            CASE o.entry_type WHEN 'stock' THEN g.name WHEN 'unpaid_expense' THEN o.payee_name END AS party,
@@ -151,6 +208,9 @@ class AuditLogRepositoryAdapter implements AuditLogRepositoryPort {
                     SELECT fm.id, u.name AS ref, NULL AS party, NULL AS party_kind, NULL::uuid AS public_id
                       FROM firm_memberships fm JOIN users u ON u.id = fm.user_id
                      WHERE fm.firm_id = :firmId AND fm.id IN (:ids)"""),
+            Map.entry("firm_role", """
+                    SELECT fr.id, fr.name AS ref, NULL AS party, NULL AS party_kind, NULL::uuid AS public_id
+                      FROM firm_roles fr WHERE fr.firm_id = :firmId AND fr.id IN (:ids)"""),
             Map.entry("financial_year_closure", """
                     SELECT y.id, y.financial_year AS ref, NULL AS party, NULL AS party_kind, NULL::uuid AS public_id
                       FROM financial_year_closures y WHERE y.firm_id = :firmId AND y.id IN (:ids)"""));
@@ -226,10 +286,14 @@ class AuditLogRepositoryAdapter implements AuditLogRepositoryPort {
             where.append(" AND a.action = :action");
             params.addValue("action", c.action().name().toLowerCase(Locale.ROOT));
         }
-        String filtered = "SELECT * FROM (" + ENTRIES + where + ") x";
+        String filtered = "SELECT * FROM (" + ENTRIES + where + ") x WHERE true";
         if (c.type() != null) {
-            filtered += " WHERE x.record_type = :type";
+            filtered += " AND x.record_type = :type";
             params.addValue("type", c.type().name());
+        }
+        if (c.activity() != null) {
+            filtered += " AND x.activity = :activity";
+            params.addValue("activity", c.activity().name());
         }
         Long total = sql.queryForObject("SELECT count(*) FROM (" + filtered + ") n", params, Long.class);
         params.addValue("limit", c.size()).addValue("offset", (long) c.page() * c.size());
@@ -237,6 +301,25 @@ class AuditLogRepositoryAdapter implements AuditLogRepositoryPort {
         List<AuditLogRow> rows = sql.query(filtered + " ORDER BY x.at DESC, x.id DESC LIMIT :limit OFFSET :offset", params,
                 (rs, n) -> row(rs));
         return new AuditLogPage(rows, total == null ? 0 : total);
+    }
+
+    @Override
+    public List<ActivityCountRow> activity(long firmId, Instant from, Instant to) {
+        return sql.query(ACTIVITY_COUNTS, new MapSqlParameterSource("firmId", firmId)
+                        .addValue("from", OffsetDateTime.ofInstant(from, ZoneOffset.UTC))
+                        .addValue("to", OffsetDateTime.ofInstant(to, ZoneOffset.UTC)),
+                (rs, n) -> new ActivityCountRow(rs.getLong("user_id"), AuditActivity.valueOf(rs.getString("activity")),
+                        rs.getLong("entries"), rs.getBigDecimal("total_value")));
+    }
+
+    @Override
+    public Map<Long, Instant> latestEntries(long firmId) {
+        Map<Long, Instant> found = new HashMap<>();
+        sql.query("SELECT user_id, max(at) AS latest FROM audit_log WHERE firm_id = :firmId AND user_id IS NOT NULL GROUP BY user_id",
+                new MapSqlParameterSource("firmId", firmId), rs -> {
+                    found.put(rs.getLong("user_id"), rs.getTimestamp("latest").toInstant());
+                });
+        return found;
     }
 
     @Override

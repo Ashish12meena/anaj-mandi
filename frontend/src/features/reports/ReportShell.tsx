@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Download, FileSearch, LockKeyhole, Printer } from 'lucide-react'
+import { ArrowLeft, FileSearch, LockKeyhole, Printer } from 'lucide-react'
+import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
@@ -11,32 +11,22 @@ import { EmptyState } from '@/components/feedback/EmptyState'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { formatDate } from '@/utils/format'
 import { errorText } from '@/services/api/errorText'
+import { ExportMenu, type ExportProps } from '@/features/export/ExportMenu'
 import { useReportRange } from './reportRange'
-
-export type Csv = { name: string; header: string[]; rows: (string | number)[][] }
-
-/** Spreadsheet export (PRD 19.7) as CSV, which Excel and Google Sheets open directly. */
-function downloadCsv({ name, header, rows }: Csv) {
-  const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
-  const text = [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')
-  const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.csv` })
-  a.click()
-  URL.revokeObjectURL(url)
-}
 
 /**
  * Every report - guideline 8.17: title and purpose, filters with sensible defaults, summary
  * totals above the table, print and export, an empty state, and a note when the period
  * includes locked dates.
  */
-export function ReportShell({ title, purpose, range = true, filters, summary, csv, empty, loading, error, children }: {
+export function ReportShell({ title, purpose, range = true, filters, summary, file, empty, loading, error, children }: {
   title: string
   purpose: string
   range?: boolean
   filters?: ReactNode
   summary?: ReactNode
-  csv?: Csv
+  /** What the Export button puts in the file. */
+  file?: Pick<ExportProps, 'report' | 'filters' | 'load'>
   empty?: boolean
   /** The figures are still being read. */
   loading?: boolean
@@ -57,9 +47,9 @@ export function ReportShell({ title, purpose, range = true, filters, summary, cs
           description={purpose}
           actions={
             <>
-              <Link to="/reports" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.reports')}</Link>
+              <ActionLink to="/reports" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.reports')}</ActionLink>
               <Button variant="secondary" onClick={() => window.print()}><Printer aria-hidden="true" />{t('reports.print')}</Button>
-              {csv && <Button variant="secondary" disabled={empty || loading || Boolean(error)} onClick={() => downloadCsv(csv)}><Download aria-hidden="true" />{t('reports.export')}</Button>}
+              {file && <ExportMenu {...file} title={title} from={range ? from : undefined} to={range ? to : undefined} disabled={empty || loading || Boolean(error)} />}
             </>
           }
         />

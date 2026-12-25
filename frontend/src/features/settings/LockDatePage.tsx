@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Loader2, LockKeyhole, LockKeyholeOpen } from 'lucide-react'
 import { toast } from 'sonner'
+import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -58,7 +58,7 @@ export function LockDatePage() {
 function LockPanel({ firmId, status }: { firmId: string; status: LockStatus }) {
   const { t } = useTranslation()
   const current = status.lockDate
-  const isOwner = status.myRole === 'owner'
+  const canChange = useFirm().can('settings.lock')
   const [date, setDate] = useState(current ?? '')
   const [reason, setReason] = useState('')
   const [tried, setTried] = useState(false)
@@ -96,8 +96,8 @@ function LockPanel({ firmId, status }: { firmId: string; status: LockStatus }) {
           {current ? t('shell.booksLocked', { date: formatDate(current) }) : t('lock.none')}
         </p>
         <p className="text-sm text-ink-secondary">{t('lock.meaning')}</p>
-        {!isOwner ? (
-          <p className="border-t border-line pt-4 text-sm text-ink-secondary">{t('lock.ownerOnly')}</p>
+        {!canChange ? (
+          <p className="border-t border-line pt-4 text-sm text-ink-secondary">{t('lock.askOwner')}</p>
         ) : (
           <>
             <div className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
@@ -158,7 +158,7 @@ function YearPanel({ firmId, status }: { firmId: string; status: LockStatus }) {
   const { t } = useTranslation()
   const year = yearToClose(status.years)
   const closedYears = status.years.filter((y) => y.closed).reverse()
-  const isOwner = status.myRole === 'owner'
+  const canChange = useFirm().can('settings.lock')
   const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -197,7 +197,7 @@ function YearPanel({ firmId, status }: { firmId: string; status: LockStatus }) {
               </ul>
               <p className="mt-2 text-xs text-ink-secondary">{t('lock.openItemsNote')}</p>
             </div>
-            {isOwner ? (
+            {canChange ? (
               <div className="flex flex-wrap items-center justify-end gap-3">
                 {!year.ended && <span className="text-xs text-ink-secondary">{t('lock.closeAfter', { date: formatDate(year.to) })}</span>}
                 <Button variant="secondary" disabled={!year.ended} onClick={() => { setError(null); setConfirming(true) }}>
@@ -205,7 +205,7 @@ function YearPanel({ firmId, status }: { firmId: string; status: LockStatus }) {
                 </Button>
               </div>
             ) : (
-              <p className="text-sm text-ink-secondary">{t('lock.ownerOnly')}</p>
+              <p className="text-sm text-ink-secondary">{t('lock.askOwner')}</p>
             )}
           </>
         )}
@@ -250,7 +250,7 @@ function OpenItem({ label, count, to }: { label: string; count: number; to: stri
   return (
     <li className="flex items-center justify-between gap-3 px-3 py-2">
       <span>{label}</span>
-      {count > 0 ? <Link to={to} className="font-semibold text-primary hover:underline">{count}</Link> : <span className="text-ink-secondary">0</span>}
+      {count > 0 ? <RecordLink to={to} className="font-semibold text-primary hover:underline">{count}</RecordLink> : <span className="text-ink-secondary">0</span>}
     </li>
   )
 }

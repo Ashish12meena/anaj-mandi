@@ -17,6 +17,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.mandi.application.port.out.StockMovementView;
 import com.mandi.domain.entity.stock.StockAdjustment;
+import com.mandi.domain.entity.stock.StockBagCorrection;
 import com.mandi.domain.entity.stock.StockBalance;
 import com.mandi.domain.entity.stock.StockMovement;
 import com.mandi.domain.entity.stock.StockTransfer;
@@ -97,4 +98,11 @@ public interface StockQueryRepository extends Repository<StockMovement, Long> {
 
     @Query("select a from StockAdjustment a where a.firmId = :firmId and a.id in :ids")
     List<StockAdjustment> findAdjustmentsById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from StockBagCorrection b where b.firmId = :firmId and b.publicId = :publicId")
+    Optional<StockBagCorrection> lockBagCorrection(@Param("firmId") Long firmId, @Param("publicId") UUID publicId);
+
+    @Query("select b from StockBagCorrection b where b.firmId = :firmId and b.id in :ids")
+    List<StockBagCorrection> findBagCorrectionsById(@Param("firmId") Long firmId, @Param("ids") Collection<Long> ids);
 }

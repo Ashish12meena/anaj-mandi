@@ -45,6 +45,12 @@
 - A worked example, a balance-effect table, a glossary, a confirmed
   defaults list and an open-questions list are added.
 
+### Changes after approval
+
+| Date | Change | Sections |
+|---|---|---|
+| 23 December 2026 | **Permissions per person** replace the fixed owner/staff table; moved from "Deferred" to "Included" | 4.1, 4.6, 16.3, 20.2, 20.4, 22, 25, 26, 27 |
+
 ------------------------------------------------------------------------
 
 ## 1. Product Overview
@@ -150,7 +156,7 @@ the event has happened.
 | **App default mandi** | The supported mandi given to a firm that does not choose one at registration. |
 | **Platform administrator** | The team that runs the application. Manages supported mandis and system crops; cannot see firm data. |
 | **Boli** | The mandi auction. The firm wins a Boli outside the app. |
-| **Lot / Patti reference** | The mandi's reference for a lot or slip. Stored for reference only. |
+| **Boli Parchi No.** (बोली पर्ची नं.) | The number on the mandi's auction slip for a lot (also called lot or Patti reference). Stored for reference only. |
 | **Godown** | The firm's storage location. |
 | **Quintal (qtl)** | 100 kg. |
 | **Bag weight** | The standard or actual weight of one bag of a crop. |
@@ -203,7 +209,8 @@ sent to the new number.
 
 **Adding staff**
 
-1. The owner enters the staff member's name and mobile number.
+1. The owner enters the staff member's name and mobile number and
+   chooses a role (Section 4.6).
 2. If no account exists for that number, the staff member verifies the
    number by OTP on first login and sets their own password.
 3. If an account already exists, that user is added to the firm (one
@@ -275,23 +282,53 @@ must not be able to accidentally save a record in another firm.
 
 ### 4.6 Roles and permissions
 
-Every user's access to a firm is through a membership with a role:
+Every user's access to a firm is through a membership:
 
-- **Owner** — full access, including settings and sensitive actions.
-- **Staff** — day-to-day entry. Available from the start but optional;
-  the first release can be used by the owner alone.
+- **Owner** — full access, always. Owners have no permissions to tick.
+- **Staff** — may do exactly what the owner has ticked for that person.
+  Staff are optional; a firm can be used by the owner alone.
 
-A firm can have more than one owner.
+A firm can have more than one owner and always keeps at least one active.
 
-Permissions:
+**Permissions per person** *(decided 23 December 2026; replaces the fixed
+owner/staff table of 9 November 2026)*
 
-| Action | Owner | Staff |
+- The owner ticks, for each staff member, what that person may do. There
+  are 65 permissions, grouped by area: farmers, clients, purchases, stock
+  receipts, sales, farmer payments, client receipts, farmer deductions,
+  expenses, cash and bank, stock, reports and settings. The list is fixed;
+  firms cannot add new kinds.
+- **"See" comes with the rest.** A person who may confirm purchases may
+  also see them.
+- A change works from the person's next action, without signing in again.
+- What a person may not do is hidden on their screens **and** refused by
+  the server. Exporting a register is checked by the server too; a file made
+  from figures already on the screen (a report, a statement) can only be
+  hidden.
+
+**Roles are saved presets.** Choosing a role for a person copies its ticks
+onto that person; the owner can then change single ticks ("Customised").
+Changing a role later changes nobody, until the owner chooses **Apply to
+users** on that role. Every firm starts with four roles, which the owner
+can rename, change, delete or add to:
+
+| Role | May do |
+|---|---|
+| Staff | The staff column of the table below. Given to a new staff member unless another role is chosen |
+| Buying agent | See, add and edit farmers; make, confirm and print purchases; receive stock; use the purchase calculator |
+| Accountant | See farmers, clients and their statements; record payments, receipts and expenses; cash and bank (not owner money); all reports and export. No cancelling |
+| Godown keeper | See purchases; receive stock; see and transfer stock; stock reports |
+
+**What the starting Staff role holds**
+
+| Action | Owner | Staff role |
 |---|:---:|:---:|
+| Add/remove users, change roles and permissions | ✔ | never (owners only) |
 | Firm, mandi, crop, charge, rounding and godown settings | ✔ | — |
-| Add/remove users and change roles | ✔ | — |
 | Opening balances | ✔ | — |
 | Create and edit farmers, clients | ✔ | ✔ |
 | Create drafts and confirm purchases and sales | ✔ | ✔ |
+| Change or delete another person's draft | ✔ | — |
 | Override a calculated charge on a transaction (reason required) | ✔ | ✔ |
 | Record payments, receipts and expenses | ✔ | ✔ |
 | Request an additional farmer deduction | ✔ | ✔ |
@@ -301,9 +338,14 @@ Permissions:
 | Stock adjustment | ✔ | — |
 | Stock transfer between godowns | ✔ | ✔ |
 | Print bills and statements | ✔ | ✔ |
-| View reports and financial overview | ✔ | ✔ (configurable later) |
+| View reports and financial overview | ✔ | ✔ |
+| Audit log | ✔ | — |
 
-The staff column is a confirmed default (Section 27, item H).
+Except for the first row, every "—" can be ticked for a person the owner
+trusts. **Where this document says "owner only", "only an owner" or "owner
+approval", it means an owner or a person the owner has given that
+permission.** Managing users, roles and permissions stays with owners, and
+nobody can change their own access.
 
 The system records who created, confirmed, changed, approved or
 cancelled every important record.
@@ -639,7 +681,9 @@ deleted.
 - Crop details: variety, **moisture %** and **quality/grade note**.
   These are recorded for reference and printed on the bill when entered.
   They do not change any calculation.
-- Boli/lot/Patti reference (record only).
+- Boli Parchi No. (record only). The form warns, but never blocks, when
+  another purchase that is not cancelled has the same number in the same
+  mandi and financial year. The purchase list shows it and can search it.
 - Vehicle number.
 - Number of vehicles (default 1; used by per-vehicle charges).
 - Weighment details/slip number.
@@ -768,7 +812,7 @@ physical receipt" mode) before the stock is received.
 
 - Financial fields (farmer, crop, weights, rate, charges, date, mandi)
   cannot be edited.
-- Non-financial fields (notes, vehicle number, lot reference,
+- Non-financial fields (notes, vehicle number, Boli Parchi No.,
   attachments) can be edited; each change is audited.
 - To correct a financial field, the owner cancels the purchase and a new
   purchase is entered (Section 20).
@@ -811,7 +855,7 @@ A bill can be generated for every confirmed purchase. It shows:
 - Bill number and date.
 - Farmer name, village and mobile.
 - Mandi, crop, variety, moisture % and quality note (if entered),
-  lot/Patti reference, vehicle number.
+  Boli Parchi No., vehicle number.
 - Bag count, bag weight, gross weight, weight deduction, net weight.
 - Rate and rate unit.
 - Gross purchase amount.
@@ -902,6 +946,14 @@ moisture loss, damage, or a count correction:
 - Godown, crop, date, quantity (+ or −), reason.
 - Valued at the current average cost.
 - Shown in reports as a stock gain or loss.
+
+**Bag count correction.** A godown counts full bags only. When bags are
+merged, split, torn or miscounted, the user enters the full bags actually
+counted and a reason; the application works out the difference.
+
+- Dated today. Weight, value, average cost and accounts do not change.
+- Needs the same permission as a stock adjustment. It can be cancelled with
+  a reason, which takes back the difference.
 
 ### 11.6 Stock integrity
 
@@ -1196,7 +1248,7 @@ correct from the go-live date.
 
 ### 16.3 Rules
 
-- Owner only.
+- Owner only (Section 4.6).
 - Dated on the firm's go-live date.
 - Normal transactions cannot be dated before the go-live date.
 - Opening balances can be added later (e.g. a forgotten farmer), still
@@ -1398,7 +1450,19 @@ only on recorded data.
 Filters: date range, mandi, crop, godown, farmer/client, transaction
 status, payment status, stock status, category, account.
 
-Common registers can be printed and exported (PDF and spreadsheet).
+Registers, reports and statements can be exported by a person who may see
+them and has the export permission:
+
+- **Excel:** real numbers and dates, with a heading and a total row.
+- **CSV:** plain rows for other software.
+- **PDF:** the print layout, saved from the browser's print screen.
+
+A file has every row that matches the filters, not only the page on screen,
+up to 10,000 rows. Over that, the user is asked for shorter dates; rows are
+never cut silently. Excel and PDF show the firm, the dates, the filters and
+when the file was made. Cancelled records are marked and left out of totals;
+weights of different crops are not added together. Every export is recorded in
+the audit log: who, which report, dates and format.
 
 ------------------------------------------------------------------------
 
@@ -1417,6 +1481,13 @@ The system records:
 
 The audit log cannot be edited or deleted.
 
+**Activity** (Settings → Activity) shows, for a chosen period, what each
+person did: how many purchases, sales, stock entries, payments, corrections
+and other entries they made, and the amount of those still valid. Every
+number opens the audit log entries behind it. The day counted is the day the
+work was done, not the date on the bill. It needs the same permission as the
+audit log and can be exported.
+
 ### 20.2 General rules
 
 - Confirmed financial records are never deleted or edited.
@@ -1424,8 +1495,9 @@ The audit log cannot be edited or deleted.
 - Historical calculations are never recalculated.
 - Corrections use **cancel → re-enter**. The cancelled record stays
   visible with its reason.
-- Cancellation is owner-only and requires a reason.
-- Drafts can be edited or deleted by their creator or an owner.
+- Cancellation is owner-only (Section 4.6) and requires a reason.
+- Drafts can be edited or deleted by their creator, an owner, or a person
+  allowed to change other people's drafts.
 - Nothing dated in a locked period can be added, changed or cancelled
   (Section 20.4).
 
@@ -1482,8 +1554,8 @@ a CA, bank or partner, from being changed by back-dated entries.
 
 **Unlocking**
 
-- Only an owner can move the lock date earlier (unlock), and must give a
-  reason.
+- Only an owner (Section 4.6) can move the lock date earlier (unlock), and
+  must give a reason.
 - Every lock, unlock and year close is recorded in the audit log with the
   old and new lock dates, user, time and reason.
 - After the correction, the owner sets the lock date again.
@@ -1531,7 +1603,7 @@ A purchase can be confirmed, unpaid and received at the same time.
 
 1. User registration and login.
 2. Firm registration, firm switching and firm settings.
-3. Owner/staff membership and permissions (Section 4.6).
+3. Owner/staff membership, permissions per person and roles (Section 4.6).
 4. Supported mandi list and system crops maintained by the platform
    administrator; optional mandi selection at firm registration with the
    app default mandi as fallback; copied firm settings.
@@ -1571,7 +1643,8 @@ A purchase can be confirmed, unpaid and received at the same time.
 - Weighbridge integration.
 - Advanced godown/warehouse management, lot-wise costing.
 - Vendor/transporter accounts.
-- Detailed staff permission customization.
+- Limiting a person to their own records only (for example, a buying agent
+  who sees only the purchases they made).
 - Farmer or mill portals.
 - Statutory accounting, GST/TDS and tax filing.
 - Sending bills or statements by email, WhatsApp or SMS.
@@ -1726,7 +1799,8 @@ The first release is ready for practical validation when:
       or before that date.
 - [ ] Closing FY 2026-27 sets the lock date to 31 March 2027 and labels
       that year's reports "Closed".
-- [ ] Only an owner can unlock, a reason is required, and the unlock
+- [ ] Only an owner, or a person given that permission, can unlock; a
+      reason is required, and the unlock
       appears in the audit log.
 - [ ] Balances at the start of FY 2027-28 equal the closing balances of
       FY 2026-27.
@@ -1747,6 +1821,16 @@ The first release is ready for practical validation when:
       registered mobile number.
 - [ ] An owner can add a staff member by mobile number and deactivate
       them; repeated failed logins are temporarily blocked.
+
+**Permissions**
+
+- [ ] A staff member without a permission does not see its buttons and
+      pages, and the server refuses the action.
+- [ ] After the owner ticks or unticks a permission, it applies to that
+      person's next action without signing in again.
+- [ ] Changing a role changes no user until it is applied to them.
+- [ ] No staff member can open Users or change anyone's permissions, and
+      nobody can change their own access.
 
 **Money and reports**
 
@@ -1778,14 +1862,14 @@ The first release is ready for practical validation when:
 | 10 | No vendor/transporter records; such payments are expenses with free-text payee |
 | 11 | Farmer bill can be printed; email/WhatsApp/SMS sending is not in the current scope |
 | 12 | Farmers and clients stored per firm |
-| 13 | Owner/staff membership from the start |
+| 13 | Owner/staff membership from the start; permissions per person since 23 December 2026 (Section 4.6) |
 | 14 | Numbering per firm, document type and financial year |
 | 15 | Offline use limited to the purchase calculator; all other features online |
 | 16 | Screens and bills in English and Hindi |
 | 17 | Users: mobile required and verified by OTP, email optional, login with mobile + password, OTP password reset. Farmer/client mobile and email are contact details only |
 | 18 | Moisture % and quality note optional on purchase, record only |
 | 19 | Supported mandis (with standard settings) maintained by the platform administrator; same list for all firms; mandi optional at firm registration, app default mandi used if skipped; firms cannot create their own mandis |
-| 20 | Owner can lock past dates and close financial years; nothing in a locked period can be changed; only an owner can unlock, with a reason |
+| 20 | Owner can lock past dates and close financial years; nothing in a locked period can be changed; only an owner (or a person given that permission) can unlock, with a reason |
 
 ------------------------------------------------------------------------
 
@@ -1803,7 +1887,7 @@ owner on 9 November 2026**. They are now part of the requirements.
 | E | **Client balance can also go negative** (client advance) | 14.6 |
 | F | Weight used for amount defaults to **net weight** | 5.3 |
 | G | Default money rounding ₹0.01 half up; default weight precision 3 decimals | 5.6 |
-| H | Staff permissions as in the table in Section 4.6 | 4.6 |
+| H | The starting Staff role as in the table in Section 4.6 (the owner can change it, and each person's permissions, since 23 December 2026) | 4.6 |
 | I | Stock receipt mode defaults to **on purchase confirmation** | 4.3 |
 | J | A cash/bank account may go negative after a warning | 13.4 |
 | K | Simple **stock transfer between godowns** included in the first release | 11.4 |

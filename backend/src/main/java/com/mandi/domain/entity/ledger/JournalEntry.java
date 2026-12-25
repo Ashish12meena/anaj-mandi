@@ -24,7 +24,7 @@ import com.mandi.domain.enums.JournalSourceType;
 /**
  * One accounting entry. Append-only; total debit = total credit (Data Model 8.2).
  *
- * <p>Table {@code journal_entries} - sql/v1/05_ledger.sql. The database enforces that file's
+ * <p>Table {@code journal_entries} - db/migration/V1_05__ledger.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

@@ -3,7 +3,6 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
-import type { Role } from '@/features/auth/session'
 import { crops as sampleCrops, currentUser, firms as demoFirms, godowns as sampleGodowns, moneyAccounts as sampleAccounts, openingPartyBalances, openingStock } from '@/mocks/data'
 import { allFarmers } from '@/mocks/farmerStore'
 import { allClients } from '@/mocks/clientStore'
@@ -57,7 +56,6 @@ export type OpeningEntry = {
 export type ExpenseCategoryOption = { id: string; nameEn: string; nameHi: string | null; key: string | null }
 
 export type OpeningBalances = {
-  myRole: Role
   goLiveDate: string
   lockDate: string | null
   /** The go-live date is not locked: owners can still add and cancel. */
@@ -161,7 +159,7 @@ type EntryWire = {
 }
 
 type BalancesWire = {
-  myRole: 'OWNER' | 'STAFF'; goLiveDate: string; lockDate: string | null; open: boolean; entries: EntryWire[]
+  goLiveDate: string; lockDate: string | null; open: boolean; entries: EntryWire[]
   expenseCategories: { id: string; nameEn: string; nameHi: string | null; key: string | null; isActive: boolean }[]
 }
 
@@ -182,7 +180,7 @@ const backend: Source = {
   get: async () => {
     const w = await apiGet<BalancesWire>('/api/v1/opening-balances')
     return {
-      myRole: w.myRole === 'OWNER' ? 'owner' : 'staff', goLiveDate: w.goLiveDate, lockDate: w.lockDate, open: w.open,
+      goLiveDate: w.goLiveDate, lockDate: w.lockDate, open: w.open,
       entries: w.entries.map(fromWire),
       expenseCategories: w.expenseCategories.map((c) => ({ ...c, key: lowerKey(c.key) })),
     }
@@ -308,7 +306,7 @@ function demoFields(i: OpeningInput) {
 const demo: Source = {
   get: async (firmId) => {
     const { firm, open } = demoOpen(firmId)
-    return { myRole: currentUser.role, goLiveDate: firm.goLiveDate, lockDate: firm.lockDate, open, entries: book(firmId), expenseCategories: demoCategories() }
+    return { goLiveDate: firm.goLiveDate, lockDate: firm.lockDate, open, entries: book(firmId), expenseCategories: demoCategories() }
   },
   add: async (firmId, i) => {
     demoCheck(firmId)

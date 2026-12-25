@@ -5,7 +5,6 @@ import java.time.LocalDate;
 import java.util.List;
 
 import com.mandi.domain.enums.LockEventType;
-import com.mandi.domain.enums.MembershipRole;
 
 /**
  * The lock screen (PRD 20.4).
@@ -15,7 +14,7 @@ import com.mandi.domain.enums.MembershipRole;
  * @param years    every financial year from the go-live year to the current one, oldest first
  * @param history  every lock, unlock and year close, newest first
  */
-public record LockStatusResult(MembershipRole myRole, LocalDate today, LocalDate goLiveDate, LocalDate lockDate,
+public record LockStatusResult(LocalDate today, LocalDate goLiveDate, LocalDate lockDate,
                                List<Year> years, List<Change> history) {
 
     /**

@@ -39,7 +39,7 @@ import com.mandi.domain.entity.firm.Firm;
 import com.mandi.domain.entity.firm.Godown;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.DocumentType;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.StockReceiptMode;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.domain.policy.DocumentNumbering;
@@ -47,8 +47,8 @@ import com.mandi.domain.policy.MobileNumber;
 import com.mandi.infrastructure.config.properties.AppProperties;
 
 /**
- * Firm profile and settings (PRD 4.2-4.3, 11.2, 18). Every member can read them; only an owner
- * can change them (PRD 4.6). The go-live date is fixed at creation, the financial year always
+ * Firm profile and settings (PRD 4.2-4.3, 11.2, 18).
+ * Any member reads; each change needs its permission. The go-live date is fixed at creation, the financial year always
  * starts in April, and the lock date has its own screen (PRD 20.4).
  */
 @Service
@@ -81,14 +81,14 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
     @Override
     @Transactional(readOnly = true)
     public FirmSettingsResult get(FirmSettingsQuery query) {
-        MembershipRole role = access.roleOf(query.firmId(), query.actorUserId());
-        return read(query.firmId(), role);
+        access.roleOf(query.firmId(), query.actorUserId());
+        return read(query.firmId());
     }
 
     @Override
     @Transactional
     public FirmSettingsResult update(UpdateFirmProfileCommand command) {
-        access.requireOwner(command.firmId(), command.actorUserId());
+        access.require(command.firmId(), command.actorUserId(), Permission.SETTINGS_FIRM);
         String mobile = validate(command);
         Firm firm = loadFirm(command.firmId());
 
@@ -106,7 +106,7 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
         Map<String, Object> after = profileOf(firm);
 
         recordChanges(firm, command.actorUserId(), before, after);
-        return read(command.firmId(), MembershipRole.OWNER);
+        return read(command.firmId());
     }
 
     @Override
@@ -114,7 +114,7 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
     public FirmSettingsResult update(UpdateFirmPreferencesCommand command) {
         Long firmId = command.firmId();
         Long actor = command.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.SETTINGS_FIRM);
         Firm firm = loadFirm(firmId);
         Instant now = clock.instant();
         Map<String, Object> before = new LinkedHashMap<>();
@@ -156,7 +156,7 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
         if (mandiChanges) {
             before.put("defaultMandi", currentMandi == null ? null : currentMandi.nameEn());
             after.put("defaultMandi", mandi.nameEn());
-            // The offline calculator reloads its rules when this moves (sql/v1/02_firm.sql).
+            // The offline calculator reloads its rules when this moves (db/migration/V1_02__firm.sql).
             firm.setSettingsChangedAt(now);
         }
         if (!after.isEmpty()) {
@@ -173,10 +173,10 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
         if (!after.isEmpty()) {
             audit.record(firmId, actor, ENTITY, firmId, AuditAction.UPDATE, before, after, null);
         }
-        return read(firmId, MembershipRole.OWNER);
+        return read(firmId);
     }
 
-    private FirmSettingsResult read(Long firmId, MembershipRole role) {
+    private FirmSettingsResult read(Long firmId) {
         Firm firm = loadFirm(firmId);
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
         String financialYear = BusinessCalendar.financialYearOf(today);
@@ -200,7 +200,7 @@ class FirmSettingsService implements GetFirmSettingsUseCase, UpdateFirmProfileUs
         return new FirmSettingsResult(firm.getPublicId(), firm.getName(), firm.getOwnerName(), firm.getMobile(),
                 firm.getEmail(), firm.getAddress(), firm.getCity(), firm.getDistrict(), firm.getState(),
                 firm.getPincode(), firm.getBusinessInfo(), firm.getStockReceiptMode(), firm.getDefaultBillLanguage(),
-                firm.getGoLiveDate(), firm.getFyStartMonth(), firm.getLockDate(), role, godowns, mandis,
+                firm.getGoLiveDate(), firm.getFyStartMonth(), firm.getLockDate(), godowns, mandis,
                 financialYear, numbering);
     }
 

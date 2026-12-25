@@ -22,6 +22,7 @@ import com.mandi.common.error.ApiException;
 import com.mandi.common.error.MandiErrorCode;
 import com.mandi.domain.entity.firm.Firm;
 import com.mandi.domain.entity.settings.FirmMandi;
+import com.mandi.domain.enums.Permission;
 
 /**
  * The offline calculator's settings (PRD 9.10, Data Model 11.3): for every active mandi of the firm
@@ -53,7 +54,7 @@ class PurchaseSettingsBundleService implements GetPurchaseSettingsBundleUseCase 
     @Transactional(readOnly = true)
     public PurchaseSettingsBundleResult get(PurchaseSettingsBundleQuery q) {
         Long firmId = q.firmId();
-        access.roleOf(firmId, q.actorUserId());
+        access.require(firmId, q.actorUserId(), Permission.PURCHASE_CALCULATOR);
         Firm firm = firms.findFirm(firmId).orElseThrow(() -> ApiException.of(MandiErrorCode.FIRM_NOT_FOUND));
         LocalDate today = mandiAccess.today();
 

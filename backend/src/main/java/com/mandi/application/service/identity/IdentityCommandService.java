@@ -53,7 +53,7 @@ import com.mandi.domain.policy.PasswordPolicy;
 
 /**
  * Registration, login, forgotten password and a staff member's first sign-in (PRD 4.1;
- * sql/v1/01_identity.sql).
+ * db/migration/V1_01__identity.sql).
  *
  * <p>Transactions are explicit ({@link TransactionTemplate}) because two rules need the
  * transaction to <em>commit</em> before the user is told no: a wrong OTP must use up an
@@ -373,7 +373,8 @@ class IdentityCommandService implements StartRegistrationUseCase, VerifyRegistra
             firms.touchMembership(activeFirmId, user.getId(), now);
         }
         return new SignedInResult(user.getId(), activeFirmId,
-                IdentityResultMapper.toCurrentUser(user, openable, activeFirmId));
+                IdentityResultMapper.toCurrentUser(user, openable, activeFirmId,
+                        firmId -> firms.findPermissions(firmId, user.getId())));
     }
 
     private String timingHash() {

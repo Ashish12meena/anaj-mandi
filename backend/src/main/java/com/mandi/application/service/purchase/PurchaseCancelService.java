@@ -28,12 +28,12 @@ import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.entity.purchase.StockReceipt;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.JournalSourceType;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.RecordStatus;
 import com.mandi.domain.enums.StockSourceType;
 
 /**
- * Cancelling a confirmed purchase (PRD 20.3, Data Model 12.3): owner only, with a reason, while
+ * Cancelling a confirmed purchase (PRD 20.3, Data Model 12.3): with a reason, while
  * neither its date nor any of its receipts' dates is locked. Everything it did is undone, dated as
  * the original: its stock goes back out (STOCK_NOT_ENOUGH when it is no longer in the godown), its
  * entries are reversed, its firm-paid expenses and their payment are cancelled, and payments
@@ -74,7 +74,7 @@ class PurchaseCancelService implements CancelPurchaseUseCase {
     public PurchaseResult cancel(CancelPurchaseCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        FirmAccess.Member member = access.require(firmId, actor, Permission.PURCHASE_CANCEL);
         String reason = PurchaseFields.tidy(c.reason());
         if (reason == null) {
             throw PurchaseFields.invalid("reason", FieldErrorCode.REQUIRED, "Give a reason for cancelling.");
@@ -124,6 +124,6 @@ class PurchaseCancelService implements CancelPurchaseUseCase {
                 Map.of("status", "cancelled"), reason);
         // Bulk updates above clear the persistence context: read the purchase again for the answer.
         Purchase done = purchases.find(firmId, c.purchaseId()).orElseThrow();
-        return views.detail(done, MembershipRole.OWNER, actor);
+        return views.detail(done, member, actor);
     }
 }

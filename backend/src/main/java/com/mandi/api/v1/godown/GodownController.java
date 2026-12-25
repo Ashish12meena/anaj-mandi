@@ -35,7 +35,7 @@ import com.mandi.common.response.ApiEnvelope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
-/** Godowns of the active firm (PRD 11.1). Any member can list them; only an owner changes them. */
+/** Godowns of the active firm (PRD 11.1). Any member reads; each change needs its permission. */
 @RestController
 @RequestMapping("/api/v1/godowns")
 @Tag(name = "Godowns")
@@ -71,7 +71,7 @@ public class GodownController {
     }
 
     @PostMapping
-    @Operation(summary = "Add a godown (owner only); names are unique in the firm, ignoring case")
+    @Operation(summary = "Add a godown; names are unique in the firm, ignoring case")
     public ResponseEntity<ApiEnvelope<GodownResponse>> create(@Valid @RequestBody GodownRequest request,
                                                               HttpServletRequest http) {
         long userId = session.requireUserId();
@@ -80,7 +80,7 @@ public class GodownController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Rename a godown or change its address (owner only)")
+    @Operation(summary = "Rename a godown or change its address")
     public ResponseEntity<ApiEnvelope<GodownResponse>> update(@PathVariable UUID id,
                                                               @Valid @RequestBody GodownRequest request,
                                                               HttpServletRequest http) {
@@ -89,19 +89,19 @@ public class GodownController {
     }
 
     @PutMapping("/{id}/default")
-    @Operation(summary = "Make this active godown the default (owner only)")
+    @Operation(summary = "Make this active godown the default")
     public ResponseEntity<ApiEnvelope<GodownResponse>> makeDefault(@PathVariable UUID id, HttpServletRequest http) {
         return Responses.ok(mapper.toResponse(setDefault.setDefault(command(id, http))));
     }
 
     @PostMapping("/{id}/deactivate")
-    @Operation(summary = "Deactivate a godown (owner only); not the default, not while it holds stock")
+    @Operation(summary = "Deactivate a godown; not the default, not while it holds stock")
     public ResponseEntity<ApiEnvelope<GodownResponse>> deactivate(@PathVariable UUID id, HttpServletRequest http) {
         return Responses.ok(mapper.toResponse(deactivate.deactivate(command(id, http))));
     }
 
     @PostMapping("/{id}/reactivate")
-    @Operation(summary = "Reactivate a godown (owner only)")
+    @Operation(summary = "Reactivate a godown")
     public ResponseEntity<ApiEnvelope<GodownResponse>> reactivate(@PathVariable UUID id, HttpServletRequest http) {
         return Responses.ok(mapper.toResponse(reactivate.reactivate(command(id, http))));
     }

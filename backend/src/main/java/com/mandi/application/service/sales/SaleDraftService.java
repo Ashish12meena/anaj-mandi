@@ -30,6 +30,7 @@ import com.mandi.application.service.audit.AuditRecorder;
 import com.mandi.application.service.firm.FirmAccess;
 import com.mandi.application.service.firm.MandiSettingsAccess;
 import com.mandi.application.service.period.PeriodGuard;
+import com.mandi.application.service.purchase.ChargeChanges;
 import com.mandi.application.service.purchase.PurchaseFields;
 import com.mandi.common.error.ApiException;
 import com.mandi.common.error.FieldErrorCode;
@@ -44,14 +45,14 @@ import com.mandi.domain.entity.sales.Sale;
 import com.mandi.domain.entity.settings.FirmMandi;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.ChargeTreatment;
-import com.mandi.domain.enums.MembershipRole;
 import com.mandi.domain.enums.PartyType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.RateUnit;
 
 /**
  * Sale drafts (PRD 14.2, 20.2): save, change and delete. A draft has no number and changes no
- * balance or stock. Anyone in the firm saves one; only its creator or an owner changes or deletes
- * it (DRAFT_NOT_YOURS). Every save works the preview out again with the charges in force on its
+ * balance or stock. Saving one needs SALE_DRAFT; someone else's draft is changed or deleted only
+ * with SALE_EDIT_OTHERS_DRAFTS (DRAFT_NOT_YOURS). Every save works the preview out again with the charges in force on its
  * date and the godown's stock now, and keeps it, so the register shows the draft's figures.
  *
  * <p>A draft may be incomplete, but what it has must be well formed (VALIDATION_FAILED), point at
@@ -97,14 +98,14 @@ class SaleDraftService implements CreateSaleDraftUseCase, UpdateSaleDraftUseCase
     public SaleResult create(SaveSaleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
+        FirmAccess.Member member = access.require(firmId, actor, Permission.SALE_DRAFT);
         Sale s = new Sale();
         s.setFirmId(firmId);
         s.setCreatedBy(actor);
-        fill(s, c);
+        fill(s, c, member);
         s = sales.save(s);
         audit.record(firmId, actor, ENTITY, s.getId(), AuditAction.CREATE, null, summary(s), null);
-        return views.detail(s, role, actor);
+        return views.detail(s, member, actor);
     }
 
     @Override
@@ -112,13 +113,14 @@ class SaleDraftService implements CreateSaleDraftUseCase, UpdateSaleDraftUseCase
     public SaleResult update(SaveSaleCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
-        Sale s = editableDraft(firmId, c.saleId(), role, actor);
+        FirmAccess.Member member = access.requireAny(firmId, actor,
+                Permission.SALE_DRAFT, Permission.SALE_EDIT_OTHERS_DRAFTS);
+        Sale s = editableDraft(firmId, c.saleId(), member, actor);
         Map<String, Object> before = summary(s);
-        fill(s, c);
+        fill(s, c, member);
         s = sales.save(s);
         audit.record(firmId, actor, ENTITY, s.getId(), AuditAction.UPDATE, before, summary(s), null);
-        return views.detail(s, role, actor);
+        return views.detail(s, member, actor);
     }
 
     @Override
@@ -126,8 +128,9 @@ class SaleDraftService implements CreateSaleDraftUseCase, UpdateSaleDraftUseCase
     public void delete(SaleRefCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
-        Sale s = editableDraft(firmId, c.saleId(), role, actor);
+        FirmAccess.Member member = access.requireAny(firmId, actor,
+                Permission.SALE_DRAFT, Permission.SALE_EDIT_OTHERS_DRAFTS);
+        Sale s = editableDraft(firmId, c.saleId(), member, actor);
         Map<String, Object> before = summary(s);
         long id = s.getId();
         sales.delete(s);
@@ -135,12 +138,12 @@ class SaleDraftService implements CreateSaleDraftUseCase, UpdateSaleDraftUseCase
     }
 
     /** The draft, locked; SALE_NOT_DRAFT once confirmed, DRAFT_NOT_YOURS for someone else's (staff). */
-    private Sale editableDraft(Long firmId, UUID saleId, MembershipRole role, Long actor) {
+    private Sale editableDraft(Long firmId, UUID saleId, FirmAccess.Member member, Long actor) {
         Sale s = sales.findForUpdate(firmId, saleId).orElseThrow(() -> ApiException.of(MandiErrorCode.SALE_NOT_FOUND));
         if (!s.isDraft()) {
             throw ApiException.of(MandiErrorCode.SALE_NOT_DRAFT);
         }
-        if (!SaleViews.editable(s, role, actor)) {
+        if (!SaleViews.editable(s, member, actor)) {
             throw ApiException.of(MandiErrorCode.DRAFT_NOT_YOURS);
         }
         return s;
@@ -148,7 +151,7 @@ class SaleDraftService implements CreateSaleDraftUseCase, UpdateSaleDraftUseCase
 
     // ---- filling a draft -------------------------------------------------------
 
-    private void fill(Sale s, SaveSaleCommand c) {
+    private void fill(Sale s, SaveSaleCommand c, FirmAccess.Member member) {
         long firmId = c.firmId();
         List<FieldViolation> problems = new ArrayList<>();
         if (c.saleDate() == null) {
@@ -168,6 +171,10 @@ class SaleDraftService implements CreateSaleDraftUseCase, UpdateSaleDraftUseCase
         String notes = PurchaseFields.text(problems, "notes", c.notes(), true);
         SaleCalculations.Choices choices = choices(problems, c);
         PurchaseFields.throwIfAny(problems);
+        if (!member.can(Permission.SALE_OVERRIDE_CHARGE)
+                && ChargeChanges.any(calculations.choices(s).lines(), choices.lines(), choices.oneOffs())) {
+            throw FirmAccess.refused(Permission.SALE_OVERRIDE_CHARGE);
+        }
 
         periods.requireOpen(firmId, c.saleDate());
         FirmMandi firmMandi = c.mandiId() == null ? null : mandiAccess.firmMandi(firmId, c.mandiId());

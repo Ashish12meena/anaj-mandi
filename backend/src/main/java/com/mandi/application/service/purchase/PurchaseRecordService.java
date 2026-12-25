@@ -26,14 +26,14 @@ import com.mandi.domain.entity.firm.Firm;
 import com.mandi.domain.entity.purchase.Purchase;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.Language;
-import com.mandi.domain.enums.MembershipRole;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.PrintDocumentType;
 import com.mandi.domain.enums.PrintFormat;
 
 /**
  * What may still happen to a purchase once it has a number: its record-only details change (PRD
  * 9.9: never an amount, each change in the audit log, not while its date is locked), and its bill
- * is printed (PRD 10.3: every print and reprint is logged). Any member of the firm.
+ * is printed (PRD 10.3: every print and reprint is logged). Each action needs its permission.
  */
 @Service
 class PurchaseRecordService implements UpdatePurchaseDetailsUseCase, RecordPurchasePrintUseCase {
@@ -60,7 +60,7 @@ class PurchaseRecordService implements UpdatePurchaseDetailsUseCase, RecordPurch
     public PurchaseResult update(UpdatePurchaseDetailsCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        MembershipRole role = access.roleOf(firmId, actor);
+        FirmAccess.Member member = access.requireAny(firmId, actor, Permission.PURCHASE_DRAFT, Permission.PURCHASE_CONFIRM);
         Purchase p = purchases.findForUpdate(firmId, c.purchaseId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PURCHASE_NOT_FOUND));
         if (p.isDraft()) {
@@ -104,7 +104,7 @@ class PurchaseRecordService implements UpdatePurchaseDetailsUseCase, RecordPurch
             audit.record(firmId, actor, PurchaseDraftService.ENTITY, p.getId(), AuditAction.UPDATE, changedBefore,
                     changedAfter, null);
         }
-        return views.detail(p, role, actor);
+        return views.detail(p, member, actor);
     }
 
     @Override
@@ -112,7 +112,7 @@ class PurchaseRecordService implements UpdatePurchaseDetailsUseCase, RecordPurch
     public void printed(PrintPurchaseCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.roleOf(firmId, actor);
+        access.require(firmId, actor, Permission.PURCHASE_PRINT);
         Purchase p = purchases.find(firmId, c.purchaseId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.PURCHASE_NOT_FOUND));
         if (p.isDraft()) {

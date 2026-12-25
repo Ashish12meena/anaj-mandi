@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import Decimal from 'decimal.js'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Ban, FileText, Pencil, Printer } from 'lucide-react'
 import { toast } from 'sonner'
+import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
@@ -28,7 +29,7 @@ import { salesApi, useSale } from './sales'
 export function SaleDetailPage() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
-  const { firm, role } = useFirm()
+  const { firm, can } = useFirm()
   const query = useSale(firm.id, id)
   const [params] = useSearchParams()
   const [language, setLanguage] = useState<'en' | 'hi'>(params.get('billLang') === 'hi' ? 'hi' : params.get('billLang') === 'en' ? 'en' : firm.defaultBillLanguage)
@@ -42,14 +43,13 @@ export function SaleDetailPage() {
       <div className="space-y-6">
         <PageHeader title={t('nav.sales')} />
         <Panel><EmptyState icon={FileText} message={errorText(t, query.error)}
-          action={<Link to="/sales" className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</Link>} /></Panel>
+          action={<ActionLink to="/sales" className={buttonVariants({ variant: 'secondary' })}>{t('common.back')}</ActionLink>} /></Panel>
       </div>
     )
   }
 
   const sale = query.data
   const { client, godown, crop } = sale
-  const isOwner = role === 'owner'
   const locked = Boolean(firm.lockDate && sale.date <= firm.lockDate)
   const isDraft = sale.status === 'draft'
   const confirmed = sale.status === 'confirmed'
@@ -78,16 +78,16 @@ export function SaleDetailPage() {
               <DocumentStatusBadge status={sale.status} />
               {confirmed && <PaymentStatusBadge status={sale.paymentStatus} receipt />}
               <span className="text-sm text-ink-secondary">
-                {client ? <><Link to={`/clients/${client.id}`} className="text-primary hover:underline">{client.name}</Link> · </> : null}{formatDate(sale.date)}
+                {client ? <><RecordLink to={`/clients/${client.id}`} className="text-primary hover:underline">{client.name}</RecordLink> · </> : null}{formatDate(sale.date)}
               </span>
             </span>
           }
           actions={
             <>
-              <Link to="/sales" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.sales')}</Link>
+              <ActionLink to="/sales" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.sales')}</ActionLink>
               {isDraft
-                ? sale.editable && <Link to={editLink} className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</Link>
-                : <Button onClick={print}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}
+                ? sale.editable && <ActionLink to={editLink} className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</ActionLink>
+                : can('sale.print') && <Button onClick={print}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}
             </>
           }
         />
@@ -119,7 +119,7 @@ export function SaleDetailPage() {
 
           {isDraft ? (
             <Panel><EmptyState icon={FileText} message={t('saleDetail.draftNoBill')}
-              action={sale.editable ? <Link to={editLink} className={buttonVariants()}>{t('common.editDraft')}</Link> : undefined} /></Panel>
+              action={sale.editable ? <ActionLink to={editLink} className={buttonVariants()}>{t('common.editDraft')}</ActionLink> : undefined} /></Panel>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-line bg-white print:overflow-visible print:border-0">
               <SaleBill sale={sale} firm={firm} language={language} format={format} />
@@ -175,9 +175,9 @@ export function SaleDetailPage() {
                 {sale.stock && confirmed && (
                   <Sum muted label={t('saleDetail.costPerKg')} value={`${formatRupees(sale.stock.avgCostPerKg)}/${t('common.kg')}`} />
                 )}
-                <Link to={`/stock-movements?godown=${godown?.id ?? ''}&crop=${crop?.id ?? ''}`} className="inline-block text-sm font-medium text-primary hover:underline">
+                <ActionLink to={`/stock-movements?godown=${godown?.id ?? ''}&crop=${crop?.id ?? ''}`} className="inline-block text-sm font-medium text-primary hover:underline">
                   {t('stock.movements')}
-                </Link>
+                </ActionLink>
               </PanelBody>
             </Panel>
           )}
@@ -197,7 +197,7 @@ export function SaleDetailPage() {
             </PanelBody>
           </Panel>
 
-          {confirmed && isOwner && (
+          {confirmed && can('sale.cancel') && (
             <div>
               <Button variant="secondary" className="w-full border-danger text-danger hover:bg-danger-subtle" disabled={locked} onClick={() => { setCancelKey(newActionKey()); setCancelling(true) }}>
                 <Ban aria-hidden="true" />{t('sales.cancelSale')}

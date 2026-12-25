@@ -12,8 +12,9 @@ import com.mandi.domain.enums.PaymentStatus;
  * @param search client name or bill number, any case
  * @param page   1-based; null = 1
  * @param size   null = 25, at most 100
+ * @param export every row that matches instead of a page (ExportRows); needs the export permission too
  */
 public record SalesQuery(Long firmId, Long actorUserId, LocalDate from, LocalDate to, UUID cropId, UUID godownId,
                          UUID clientId, String search, DocumentStatus status, PaymentStatus paymentStatus, Integer page,
-                         Integer size) {
+                         Integer size, boolean export) {
 }

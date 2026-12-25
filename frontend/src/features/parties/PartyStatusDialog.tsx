@@ -32,7 +32,7 @@ export function PartyStatusDialog({ kind, api, firmId, party, open, onOpenChange
   const [error, setError] = useState<string>()
   const action = party.isActive ? 'deactivate' : 'reactivate'
   const close = () => { setError(undefined); onOpenChange(false) }
-  const blocked = party.isActive && !party.balance.isZero()
+  const owed = party.isActive && party.balance && !party.balance.isZero() ? party.balance : null
 
   const confirm = async () => {
     if (saving) return
@@ -52,17 +52,17 @@ export function PartyStatusDialog({ kind, api, firmId, party, open, onOpenChange
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}
       title={t(`parties.confirm.${action}Title`, { name: party.name })}
-      description={blocked
+      description={owed
         ? t('parties.confirm.blocked', {
           name: party.name,
-          balance: formatRupees(party.balance.abs()),
-          way: party.balance.gt(0) ? t(`${list}.owes`) : t(`${list}.advance`),
+          balance: formatRupees(owed.abs()),
+          way: owed.gt(0) ? t(`${list}.owes`) : t(`${list}.advance`),
         })
         : t(`${detail}.confirm.${action}`, { name: party.name })}
       footer={
         <>
-          <Button variant="secondary" onClick={close}>{blocked ? t('common.close') : t('common.cancel')}</Button>
-          {!blocked && (
+          <Button variant="secondary" onClick={close}>{owed ? t('common.close') : t('common.cancel')}</Button>
+          {!owed && (
             <Button variant={action === 'deactivate' ? 'destructive' : 'primary'} loading={saving} onClick={() => void confirm()}>
               {t(`parties.${action}`)}
             </Button>

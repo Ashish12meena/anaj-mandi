@@ -3,15 +3,14 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
 import { ApiError, apiGet, apiSend } from '@/services/api/client'
-import type { Role } from '@/features/auth/session'
-import { crops as demoCrops, currentUser, godowns as demoGodownSeed } from '@/mocks/data'
+import { crops as demoCrops, godowns as demoGodownSeed } from '@/mocks/data'
 import { stockBalances } from '@/mocks/stock'
 
 /**
  * The active firm's godowns (PRD 11.1), for both modes (app/config.ts):
  *
- * - Backend: /api/v1/godowns. Everyone in the firm sees them; only an owner changes them
- *   (OWNER_ONLY).
+ * - Backend: /api/v1/godowns. Everyone in the firm sees the names (the entry screens need them);
+ *   changing them needs settings.godowns, and the stock in them needs a stock permission.
  * - Demo: the sample godowns, kept in this browser tab, with the same rules and error codes as the
  *   backend (GODOWN_NAME_TAKEN, GODOWN_IS_DEFAULT, GODOWN_HAS_STOCK, GODOWN_INACTIVE).
  *
@@ -25,11 +24,12 @@ export type Godown = {
   address: string
   isDefault: boolean
   isActive: boolean
+  /** Empty when the person may not see stock. */
   stock: GodownStock[]
-  /** Rupees, decimal string */
-  stockValue: string
+  /** Rupees, decimal string; null when the person may not see stock. */
+  stockValue: string | null
 }
-export type GodownList = { myRole: Role; godowns: Godown[] }
+export type GodownList = { godowns: Godown[] }
 export type GodownInput = { name: string; address: string }
 
 const key = (firmId: string | undefined) => ['godowns', firmId] as const
@@ -68,7 +68,7 @@ type Source = {
 // ====================================================================== backend
 
 type GodownWire = {
-  id: string; name: string; address: string | null; isDefault: boolean; isActive: boolean; stockValue: string
+  id: string; name: string; address: string | null; isDefault: boolean; isActive: boolean; stockValue: string | null
   stock: { cropId: string; cropNameEn: string; cropNameHi: string | null; quantityKg: string; bagCount: number; value: string }[]
 }
 
@@ -83,8 +83,8 @@ const body = (input: GodownInput) => ({ name: input.name.trim(), address: input.
 
 const backend: Source = {
   list: async () => {
-    const wire = await apiGet<{ myRole: 'OWNER' | 'STAFF'; godowns: GodownWire[] }>('/api/v1/godowns')
-    return { myRole: wire.myRole === 'OWNER' ? 'owner' : 'staff', godowns: wire.godowns.map(fromWire) }
+    const wire = await apiGet<{ godowns: GodownWire[] }>('/api/v1/godowns')
+    return { godowns: wire.godowns.map(fromWire) }
   },
   create: async (_f, input) => fromWire(await apiSend<GodownWire>('POST', '/api/v1/godowns', body(input))),
   update: async (_f, id, input) => fromWire(await apiSend<GodownWire>('PUT', `/api/v1/godowns/${id}`, body(input))),
@@ -117,7 +117,7 @@ function withStock(g: DemoGodown): Godown {
   const held = stockBalances.filter((b) => b.godownId === g.id)
   const stock = held.map((b) => {
     const crop = demoCrops.find((c) => c.id === b.cropId)
-    return { cropId: b.cropId, name_en: crop?.name_en ?? '', name_hi: crop?.name_hi ?? null, kg: b.kg.toFixed(3), bags: 0, value: b.value.toFixed(2) }
+    return { cropId: b.cropId, name_en: crop?.name_en ?? '', name_hi: crop?.name_hi ?? null, kg: b.kg.toFixed(3), bags: b.bags, value: b.value.toFixed(2) }
   })
   const total = held.reduce((sum, b) => sum.plus(b.value), new Decimal(0))
   return { ...g, stock, stockValue: total.toFixed(2) }
@@ -154,7 +154,7 @@ export function demoSetDefaultGodown(firmId: string, id: string): void {
 }
 
 const demo: Source = {
-  list: async (firmId) => ({ myRole: currentUser.role, godowns: sorted(demoGodowns(firmId)).map(withStock) }),
+  list: async (firmId) => ({ godowns: sorted(demoGodowns(firmId)).map(withStock) }),
   create: async (firmId, input) => {
     const g: DemoGodown = { id: `g${Date.now()}`, name: demoName(firmId, input, null), address: input.address.trim(), isDefault: false, isActive: true }
     demoGodowns(firmId).push(g)

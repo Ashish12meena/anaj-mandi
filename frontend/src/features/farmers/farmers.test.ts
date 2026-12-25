@@ -11,7 +11,7 @@ describe('farmers (demo)', () => {
     // Gurpreet Singh (p1) and Kuldeep Kumar (p7), sample farmers, already share 98140 11223.
     const added = await farmersApi.create('f', { ...emptyFarmer, name: '  Mohan   Lal ', village: ' Ikolaha ', mobile: '+91 98140-11223' })
     expect(added).toMatchObject({ name: 'Mohan Lal', village: 'Ikolaha', mobile: '9814011223', isActive: true })
-    expect(added.balance.isZero()).toBe(true)
+    expect(added.balance?.isZero()).toBe(true)
 
     const same = await farmersApi.sameMobile('f', '098140 11223')
     expect(same.map((p) => p.name)).toEqual(['Gurpreet Singh', 'Kuldeep Kumar', 'Mohan Lal'])

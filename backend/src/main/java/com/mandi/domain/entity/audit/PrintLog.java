@@ -20,7 +20,7 @@ import com.mandi.domain.enums.PrintFormat;
 /**
  * Every bill / statement printed. Append-only (PRD 10.3).
  *
- * <p>Table {@code print_log} - sql/v1/13_audit.sql. The database enforces that file's
+ * <p>Table {@code print_log} - db/migration/V1_13__audit.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

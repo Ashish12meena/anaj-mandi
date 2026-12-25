@@ -36,6 +36,7 @@ import com.mandi.domain.entity.stock.StockMovement;
 import com.mandi.domain.enums.AuditAction;
 import com.mandi.domain.enums.JournalSourceType;
 import com.mandi.domain.enums.MovementType;
+import com.mandi.domain.enums.Permission;
 import com.mandi.domain.enums.StockSourceType;
 import com.mandi.domain.policy.BusinessCalendar;
 import com.mandi.domain.policy.StockValuation;
@@ -44,13 +45,13 @@ import com.mandi.infrastructure.config.properties.AppProperties;
 /**
  * The owner's stock corrections (PRD 11.5): drying or moisture loss, damage, a count correction.
  *
- * <p><b>Recording</b> (owner only): the date is not after today and not locked; the godown is active;
+ * <p><b>Recording</b>: the date is not after today and not locked; the godown is active;
  * a reason and a note are given. The holding is locked and the adjustment valued at its average cost
  * (taking out everything left takes all of its value, as for a sale); stock never goes below zero
  * (STOCK_NOT_ENOUGH). A gain posts Dr Stock / Cr Stock adjustment gain, a loss Dr Stock adjustment
  * loss / Cr Stock (source {@code STOCK_ADJUSTMENT}); an adjustment valued at zero posts nothing.
  *
- * <p><b>Cancelling</b> (owner only, with a reason, while its date is open): the movement and the
+ * <p><b>Cancelling</b> (with a reason, while its date is open): the movement and the
  * entry are reversed on the adjustment's date; refused if a gain's grain has since left the godown.
  */
 @Service
@@ -94,7 +95,7 @@ class StockAdjustmentService implements RecordStockAdjustmentUseCase, CancelStoc
     public StockAdjustmentResult record(RecordStockAdjustmentCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.STOCK_ADJUST);
 
         List<FieldViolation> problems = new ArrayList<>();
         LocalDate today = BusinessCalendar.today(clock.instant(), properties.businessTimeZone());
@@ -195,7 +196,7 @@ class StockAdjustmentService implements RecordStockAdjustmentUseCase, CancelStoc
     public StockAdjustmentResult cancel(CancelStockAdjustmentCommand c) {
         Long firmId = c.firmId();
         Long actor = c.actorUserId();
-        access.requireOwner(firmId, actor);
+        access.require(firmId, actor, Permission.STOCK_CANCEL_ADJUSTMENT);
         String reason = StockTransferService.reason(c.reason());
         StockAdjustment a = records.lockAdjustment(firmId, c.adjustmentId())
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.STOCK_ADJUSTMENT_NOT_FOUND));

@@ -25,8 +25,6 @@
         <springdoc.version>3.2.1</springdoc.version>
         <!-- Argon2 password hashing (Spring Security's Argon2PasswordEncoder needs it) -->
         <bouncycastle.version>1.86</bouncycastle.version>
-        <!-- Database tables live outside this project, in ../sql/v1 (one file per module). -->
-        <schema.dir>${project.basedir}/../sql/v1</schema.dir>
     </properties>
 
     <dependencies>
@@ -40,7 +38,7 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
-        <!-- Database: Spring Data JPA (Hibernate) over HikariCP; also runs the sql/v1 scripts -->
+        <!-- Database: Spring Data JPA (Hibernate) over HikariCP -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
@@ -48,6 +46,17 @@
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Creates and upgrades the tables at start-up from db/migration (docs/database.md) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
 
@@ -59,7 +68,7 @@
         </dependency>
 
         <!-- Login, sessions and CSRF (Tech Stack 3.1): Spring Security, sessions stored in
-             PostgreSQL (Spring Session JDBC, table in sql/v1/15_session.sql), Argon2 hashes -->
+             PostgreSQL (Spring Session JDBC, table in db/migration/V1_15__session.sql), Argon2 hashes -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
@@ -116,18 +125,6 @@
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
-            </resource>
-            <!-- Copy the module SQL files into the app as classpath:db/schema/*.sql.
-                 00_create_all.sql is a psql-only helper and is left out. -->
-            <resource>
-                <directory>${schema.dir}</directory>
-                <targetPath>db/schema</targetPath>
-                <includes>
-                    <include>*.sql</include>
-                </includes>
-                <excludes>
-                    <exclude>00_create_all.sql</exclude>
-                </excludes>
             </resource>
         </resources>
 

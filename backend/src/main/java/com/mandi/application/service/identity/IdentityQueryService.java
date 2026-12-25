@@ -31,6 +31,7 @@ class IdentityQueryService implements GetCurrentUserUseCase {
         User user = users.findById(query.userId())
                 .filter(User::isActive)
                 .orElseThrow(() -> ApiException.of(MandiErrorCode.UNAUTHORIZED));
-        return IdentityResultMapper.toCurrentUser(user, firms.findOpenableFirms(user.getId()), query.activeFirmId());
+        return IdentityResultMapper.toCurrentUser(user, firms.findOpenableFirms(user.getId()), query.activeFirmId(),
+                firmId -> firms.findPermissions(firmId, user.getId()));
     }
 }

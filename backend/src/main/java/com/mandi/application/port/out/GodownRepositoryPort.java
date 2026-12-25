@@ -7,7 +7,7 @@ import java.util.UUID;
 
 import com.mandi.domain.entity.firm.Godown;
 
-/** A firm's godowns (sql/v1/02_firm.sql) and what they hold (stock_balances, sql/v1/09_stock.sql). */
+/** A firm's godowns (db/migration/V1_02__firm.sql) and what they hold (stock_balances, db/migration/V1_09__stock.sql). */
 public interface GodownRepositoryPort {
 
     /**

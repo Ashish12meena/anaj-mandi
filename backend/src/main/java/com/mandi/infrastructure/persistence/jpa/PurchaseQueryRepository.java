@@ -58,39 +58,50 @@ public interface PurchaseQueryRepository extends Repository<Purchase, Long> {
 
     /**
      * The purchase register. Payment and stock status filters match confirmed purchases only; the
-     * search matches the farmer's name or the bill number. Newest first, then by id, so rows never
+     * search matches the farmer's name, the bill number or the Boli Parchi No. Newest first, then by id, so rows never
      * swap between pages.
      */
     @Query(value = """
             select p from Purchase p left join Party f on f.id = p.farmerId and f.firmId = p.firmId
             where p.firmId = :firmId
-              and (:from is null or p.purchaseDate >= :from)
-              and (:to is null or p.purchaseDate <= :to)
+              and (cast(:from as LocalDate) is null or p.purchaseDate >= :from)
+              and (cast(:to as LocalDate) is null or p.purchaseDate <= :to)
               and (:firmMandiId is null or p.firmMandiId = :firmMandiId)
               and (:cropId is null or p.cropId = :cropId)
               and (:farmerId is null or p.farmerId = :farmerId)
               and (:status is null or p.status = :status)
               and (:paymentStatus is null or (p.status = :confirmed and p.paymentStatus = :paymentStatus))
               and (:stockStatus is null or (p.status = :confirmed and p.stockStatus = :stockStatus))
-              and (:search is null or lower(f.name) like :search or lower(p.purchaseNo) like :search)
+              and (:search is null or lower(f.name) like :search or lower(p.purchaseNo) like :search
+                   or lower(p.lotRef) like :search)
             order by p.purchaseDate desc, p.id desc""",
             countQuery = """
             select count(p) from Purchase p left join Party f on f.id = p.farmerId and f.firmId = p.firmId
             where p.firmId = :firmId
-              and (:from is null or p.purchaseDate >= :from)
-              and (:to is null or p.purchaseDate <= :to)
+              and (cast(:from as LocalDate) is null or p.purchaseDate >= :from)
+              and (cast(:to as LocalDate) is null or p.purchaseDate <= :to)
               and (:firmMandiId is null or p.firmMandiId = :firmMandiId)
               and (:cropId is null or p.cropId = :cropId)
               and (:farmerId is null or p.farmerId = :farmerId)
               and (:status is null or p.status = :status)
               and (:paymentStatus is null or (p.status = :confirmed and p.paymentStatus = :paymentStatus))
               and (:stockStatus is null or (p.status = :confirmed and p.stockStatus = :stockStatus))
-              and (:search is null or lower(f.name) like :search or lower(p.purchaseNo) like :search)""")
+              and (:search is null or lower(f.name) like :search or lower(p.purchaseNo) like :search
+                   or lower(p.lotRef) like :search)""")
     Page<Purchase> search(@Param("firmId") Long firmId, @Param("from") LocalDate from, @Param("to") LocalDate to,
                           @Param("firmMandiId") Long firmMandiId, @Param("cropId") Long cropId,
                           @Param("farmerId") Long farmerId, @Param("status") DocumentStatus status,
                           @Param("paymentStatus") PaymentStatus paymentStatus, @Param("stockStatus") StockStatus stockStatus,
                           @Param("confirmed") DocumentStatus confirmed, @Param("search") String search, Pageable page);
+
+    @Query("""
+            select p from Purchase p
+            where p.firmId = :firmId and p.firmMandiId = :firmMandiId and p.status <> :cancelled
+              and p.purchaseDate between :from and :to and lower(trim(p.lotRef)) = :number
+            order by p.purchaseDate, p.id""")
+    List<Purchase> findSameParchi(@Param("firmId") Long firmId, @Param("firmMandiId") Long firmMandiId,
+                                  @Param("number") String number, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                                  @Param("cancelled") DocumentStatus cancelled, Pageable page);
 
     @Query("select r from StockReceipt r where r.firmId = :firmId and r.purchaseId = :purchaseId order by r.receiptDate, r.id")
     List<StockReceipt> findReceipts(@Param("firmId") Long firmId, @Param("purchaseId") Long purchaseId);

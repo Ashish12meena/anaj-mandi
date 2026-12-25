@@ -12,8 +12,9 @@ import com.mandi.domain.enums.RecordStatus;
  *
  * @param page 1-based; default 1
  * @param size default 50, at most 200
+ * @param export every row that matches instead of a page (ExportRows); needs the export permission too
  */
 public record FarmerPaymentsQuery(Long firmId, Long actorUserId, LocalDate from, LocalDate to, UUID farmerId,
                                   String search, UUID moneyAccountId, PaymentMode mode, RecordStatus status,
-                                  Integer page, Integer size) {
+                                  Integer page, Integer size, boolean export) {
 }

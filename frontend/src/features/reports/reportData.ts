@@ -3,7 +3,7 @@ import Decimal from 'decimal.js'
 import { USE_BACKEND } from '@/app/config'
 import { apiGet } from '@/services/api/client'
 import type { CategoryKey } from '@/features/expenses/expenses'
-import { clients, crops, currentUser, TODAY } from '@/mocks/data'
+import { clients, crops, TODAY } from '@/mocks/data'
 import { purchases } from '@/mocks/transactions'
 import { sales } from '@/mocks/stock'
 import { expenses as sampleExpenses } from '@/mocks/money'
@@ -58,17 +58,19 @@ export type Position = {
 }
 
 export type RecentKind = 'purchase' | 'sale' | 'farmer_payment' | 'client_receipt' | 'expense'
+export type DayTotals = { count: number; weightKg: Decimal; amount: Decimal | null }
+/** What the person may not see is null (an amount, a day's totals), zero (counts) or left out (lists). */
 export type Dashboard = {
-  isOwner: boolean; today: string
-  purchasesToday: { count: number; weightKg: Decimal; amount: Decimal }
-  salesToday: { count: number; weightKg: Decimal; amount: Decimal }
-  farmerPayables: Decimal; farmerAdvances: Decimal; clientReceivables: Decimal; clientAdvances: Decimal
-  stock: { key: string; crop: CropName | null; kg: Decimal; value: Decimal }[]
-  notReceivedValue: Decimal
+  today: string
+  purchasesToday: DayTotals | null
+  salesToday: DayTotals | null
+  farmerPayables: Decimal | null; farmerAdvances: Decimal | null; clientReceivables: Decimal | null; clientAdvances: Decimal | null
+  stock: { key: string; crop: CropName | null; kg: Decimal; value: Decimal | null }[]
+  notReceivedValue: Decimal | null
   accounts: { id: string; name: string; balance: Decimal }[]
-  totalMoney: Decimal
-  unpaidExpenses: { count: number; amount: Decimal }
-  pendingDeductions: { count: number; amount: Decimal }
+  totalMoney: Decimal | null
+  unpaidExpenses: { count: number; amount: Decimal | null }
+  pendingDeductions: { count: number; amount: Decimal | null }
   recent: { key: string; kind: RecentKind; date: string; number: string; party: string; amount: Decimal; to?: string }[]
 }
 
@@ -156,29 +158,30 @@ export const positionFromWire = (w: PositionWire): Position => ({
   ...(Object.fromEntries(FIGURES.map((k) => [k, dec(w[k] as string)])) as Record<(typeof FIGURES)[number], Decimal>),
 })
 
-type TotalsWire = { count: number; weightKg: string; amount: string }
+type TotalsWire = { count: number; weightKg: string; amount: string | null }
 export type DashboardWire = {
-  myRole: 'OWNER' | 'STAFF'; today: string; purchasesToday: TotalsWire; salesToday: TotalsWire
-  farmerPayables: string; farmerAdvances: string; clientReceivables: string; clientAdvances: string
-  stock: { cropId: string | null; nameEn: string | null; nameHi: string | null; quantityKg: string; value: string }[]
-  notReceivedValue: string; accounts: { id: string; name: string; balance: string }[]; totalMoney: string
-  unpaidExpenseCount: number; unpaidExpenses: string; pendingDeductionCount: number; pendingDeductions: string
+  today: string; purchasesToday: TotalsWire | null; salesToday: TotalsWire | null
+  farmerPayables: string | null; farmerAdvances: string | null; clientReceivables: string | null; clientAdvances: string | null
+  stock: { cropId: string | null; nameEn: string | null; nameHi: string | null; quantityKg: string; value: string | null }[]
+  notReceivedValue: string | null; accounts: { id: string; name: string; balance: string }[]; totalMoney: string | null
+  unpaidExpenseCount: number; unpaidExpenses: string | null; pendingDeductionCount: number; pendingDeductions: string | null
   recent: { kind: string; id: string; date: string; number: string | null; partyId: string | null; party: string | null; amount: string }[]
 }
 
-const totals = (w: TotalsWire) => ({ count: w.count, weightKg: dec(w.weightKg), amount: dec(w.amount) })
+const seen = (value: string | null) => (value === null ? null : dec(value))
+const totals = (w: TotalsWire | null) => w && { count: w.count, weightKg: dec(w.weightKg), amount: seen(w.amount) }
 
 export const dashboardFromWire = (w: DashboardWire): Dashboard => ({
-  isOwner: w.myRole === 'OWNER', today: w.today, purchasesToday: totals(w.purchasesToday), salesToday: totals(w.salesToday),
-  farmerPayables: dec(w.farmerPayables), farmerAdvances: dec(w.farmerAdvances), clientReceivables: dec(w.clientReceivables),
-  clientAdvances: dec(w.clientAdvances),
+  today: w.today, purchasesToday: totals(w.purchasesToday), salesToday: totals(w.salesToday),
+  farmerPayables: seen(w.farmerPayables), farmerAdvances: seen(w.farmerAdvances), clientReceivables: seen(w.clientReceivables),
+  clientAdvances: seen(w.clientAdvances),
   stock: w.stock.map((s, i) => ({ key: s.cropId ?? `crop-${i}`, crop: s.nameEn ? { name_en: s.nameEn, name_hi: s.nameHi } : null,
-    kg: dec(s.quantityKg), value: dec(s.value) })),
-  notReceivedValue: dec(w.notReceivedValue),
+    kg: dec(s.quantityKg), value: seen(s.value) })),
+  notReceivedValue: seen(w.notReceivedValue),
   accounts: w.accounts.map((a) => ({ id: a.id, name: a.name, balance: dec(a.balance) })),
-  totalMoney: dec(w.totalMoney),
-  unpaidExpenses: { count: w.unpaidExpenseCount, amount: dec(w.unpaidExpenses) },
-  pendingDeductions: { count: w.pendingDeductionCount, amount: dec(w.pendingDeductions) },
+  totalMoney: seen(w.totalMoney),
+  unpaidExpenses: { count: w.unpaidExpenseCount, amount: seen(w.unpaidExpenses) },
+  pendingDeductions: { count: w.pendingDeductionCount, amount: seen(w.pendingDeductions) },
   recent: w.recent.map((r) => {
     const kind = r.kind.toLowerCase() as RecentKind
     return { key: `${kind}-${r.id}`, kind, date: r.date, number: r.number ?? '', party: r.party ?? '', amount: dec(r.amount),
@@ -266,7 +269,7 @@ const demo: Source = {
   dashboard: async () => {
     const d = sampleDashboard
     return {
-      isOwner: currentUser.role === 'owner', today: TODAY,
+      today: TODAY,
       purchasesToday: { count: d.purchasesToday.count, weightKg: d.purchasesToday.netWeightKg, amount: d.purchasesToday.amount },
       salesToday: { count: d.salesToday.count, weightKg: d.salesToday.netWeightKg, amount: d.salesToday.amount },
       farmerPayables: d.farmerOutstanding, farmerAdvances: d.farmerAdvances, clientReceivables: d.clientReceivable, clientAdvances: d.clientAdvances,

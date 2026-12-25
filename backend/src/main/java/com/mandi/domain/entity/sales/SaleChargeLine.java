@@ -21,7 +21,7 @@ import com.mandi.domain.enums.ChargeTreatment;
 /**
  * One charge line of a sale (PRD 14.3).
  *
- * <p>Table {@code sale_charge_lines} - sql/v1/08_sales.sql. The database enforces that file's
+ * <p>Table {@code sale_charge_lines} - db/migration/V1_08__sales.sql. The database enforces that file's
  * constraints; the rules in its "Backend must enforce" header belong to the use cases.
  * Setters are open for now: when this table's feature is built, fields that must not
  * change after confirmation lose their setters in favour of business methods

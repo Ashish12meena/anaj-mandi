@@ -19,7 +19,7 @@ import { moneyAccountsApi, type MoneyAccount, type MoneyAccountType } from '../m
 import { cashBankApi, transferMode } from '../cashBook'
 
 const balanceHelper = (t: (k: string) => string, account: MoneyAccount | undefined) =>
-  account ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined
+  account?.balance ? `${t('money.summary.balanceNow')}: ${formatRupees(account.balance)}` : undefined
 
 /** The server's field messages, by field name, for a refused save. */
 const fieldErrors = (error: unknown): Record<string, string> =>
@@ -99,7 +99,7 @@ type DialogProps = {
   defaultAccount?: string
 }
 
-/** PRD 13.3: one account down, the other up by the same amount; total money unchanged. Any member. */
+/** PRD 13.3: one account down, the other up by the same amount; total money unchanged. */
 export function TransferMoneyDialog({ open, ...props }: DialogProps & { open: boolean }) {
   return open ? <TransferForm {...props} /> : null
 }
@@ -120,7 +120,7 @@ function TransferForm({ onClose, accounts, defaultAccount }: DialogProps) {
   const [key] = useState(newActionKey)
   const from = accounts.find((a) => a.id === v.from)
   const to = accounts.find((a) => a.id === v.to)
-  const after = from ? (isAmount(v.amount) ? from.balance.minus(new Decimal(v.amount)) : from.balance) : null
+  const after = from?.balance ? (isAmount(v.amount) ? from.balance.minus(new Decimal(v.amount)) : from.balance) : null
   const errors = {
     to: !v.to ? t('money.required') : v.from === v.to ? t('cashBank.sameAccount') : server.toAccountId,
     amount: !v.amount ? t('money.required') : !isAmount(v.amount) ? t('money.amountInvalid') : server.amount,
@@ -206,7 +206,7 @@ function OwnerMoneyForm({ kind, onClose, accounts, defaultAccount }: DialogProps
   const [key] = useState(newActionKey)
   const account = accounts.find((a) => a.id === v.accountId)
   const amount = isAmount(v.amount) ? new Decimal(v.amount) : null
-  const after = account ? (amount ? (kind === 'owner_withdraw' ? account.balance.minus(amount) : account.balance.plus(amount)) : account.balance) : null
+  const after = account?.balance ? (amount ? (kind === 'owner_withdraw' ? account.balance.minus(amount) : account.balance.plus(amount)) : account.balance) : null
   const amountError = !v.amount ? t('money.required') : !amount ? t('money.amountInvalid') : server.amount
   const dateError = !v.date ? t('money.required') : v.date > today ? t('money.dateFuture') : server.entryDate
   const ok = Boolean(account && amount && v.date && v.date <= today && (!after?.isNegative() || negativeOk))

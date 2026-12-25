@@ -5,10 +5,9 @@
 #
 #   docker build -t mandi-backend .
 #
-# The image holds only the backend. sql/v1 is outside backend/, so the
-# jar has no table scripts and cannot run the "db-init" profile: the
-# server only uses tables that already exist (create them from a
-# developer machine, see application-db-init.yaml).
+# The jar holds the table scripts (db/migration): on every start Flyway
+# creates or upgrades the tables of the database it is given
+# (docs/database.md).
 #
 # Settings (database, cookies, OTP) come from environment variables;
 # see .env.example. The image holds no secrets.

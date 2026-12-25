@@ -12,7 +12,7 @@ import com.mandi.domain.entity.settings.RoundingRule;
 import com.mandi.domain.entity.settings.WeightDeductionRule;
 
 /**
- * A firm's own mandi settings (sql/v1/06_settings.sql).
+ * A firm's own mandi settings (db/migration/V1_06__settings.sql).
  *
  * <p>Single saves flush at once, so a database rule fails at the save: a second firm_mandis row
  * for the same mandi throws MANDI_ALREADY_ADDED, and two active rounding rules (same target) or

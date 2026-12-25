@@ -44,18 +44,18 @@ public class FarmerPaymentApiMapper {
     }
 
     public FarmerPaymentListResponse toResponse(FarmerPaymentListResult r) {
-        return new FarmerPaymentListResponse(r.role(), r.items().stream().map(this::toResponse).toList(), r.total(),
+        return new FarmerPaymentListResponse(r.items().stream().map(this::toResponse).toList(), r.total(),
                 r.page(), r.size(), text(r.totalAmount()));
     }
 
     public FarmerOpenBillsResponse toResponse(FarmerOpenBillsResult r) {
         return new FarmerOpenBillsResponse(r.bills().stream().map(b -> new FarmerOpenBillsResponse.Bill(b.id(), b.kind(),
-                b.ref(), b.date(), text(b.amount()), text(b.paid()), text(b.outstanding()), party(b.farmer()))).toList());
+                b.ref(), b.lotRef(), b.date(), text(b.amount()), text(b.paid()), text(b.outstanding()), party(b.farmer()))).toList());
     }
 
     public FarmerStatementResponse toResponse(FarmerStatementResult r) {
         return new FarmerStatementResponse(r.farmerId(), text(r.balance()), r.entries().stream()
-                .map(e -> new FarmerStatementResponse.Entry(e.date(), e.source(), e.cancelled(), e.ref(), e.sourceId(),
+                .map(e -> new FarmerStatementResponse.Entry(e.date(), e.source(), e.cancelled(), e.ref(), e.lotRef(), e.sourceId(),
                         text(e.change()))).toList());
     }
 

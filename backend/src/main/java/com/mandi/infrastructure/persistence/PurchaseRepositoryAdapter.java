@@ -2,6 +2,7 @@ package com.mandi.infrastructure.persistence;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -109,6 +110,12 @@ class PurchaseRepositoryAdapter implements PurchaseRepositoryPort {
         Page<Purchase> page = queries.search(firmId, c.from(), c.to(), c.firmMandiId(), c.cropId(), c.farmerId(), c.status(),
                 c.paymentStatus(), c.stockStatus(), DocumentStatus.CONFIRMED, search, PageRequest.of(c.page(), c.size()));
         return new PurchasePage(page.getContent(), page.getTotalElements());
+    }
+
+    @Override
+    public List<Purchase> findSameParchi(long firmId, long firmMandiId, String number, LocalDate from, LocalDate to, int limit) {
+        return queries.findSameParchi(firmId, firmMandiId, number.strip().toLowerCase(Locale.ROOT), from, to,
+                DocumentStatus.CANCELLED, PageRequest.of(0, limit));
     }
 
     @Override
