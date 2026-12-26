@@ -1,3 +1,5 @@
+import { randomUuid } from '@/utils/uuid'
+
 /**
  * Minimal API client. All calls go to the same address as the app
  * (/api/v1/...), with the session cookie (Tech Stack 2.3, 7.3).
@@ -43,7 +45,7 @@ export class ApiError extends Error {
 
 /** A new idempotency key for one user action (a UUID: 36 characters the backend accepts). */
 export function newActionKey(): string {
-  return crypto.randomUUID()
+  return randomUuid()
 }
 
 export async function apiGet<T>(path: string): Promise<T> {
@@ -84,7 +86,7 @@ export async function apiSend<T>(
 
 /** A new key for one user action. */
 export function newIdempotencyKey(): string {
-  return crypto.randomUUID()
+  return randomUuid()
 }
 
 /*
