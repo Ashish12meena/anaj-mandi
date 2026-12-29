@@ -42,7 +42,7 @@ the environment beat the `.env` value). `.env.example` is the committed template
 | `PORT` | `8080` | HTTP port |
 | `APP_BUSINESS_TIME_ZONE` | `Asia/Kolkata` | Time zone of business dates |
 | `SESSION_COOKIE_SECURE` | `true` | Session cookie sent over HTTPS only. **`.env` sets `false`** so login works on `http://localhost` |
-| `SESSION_IDLE_TIMEOUT` | `7d` | Logged out after this long without use |
+| `SESSION_IDLE_TIMEOUT` | `7d` | Logged out after this long without use. Closing the browser does not log out |
 | `SMS_PROVIDER` | `log` | Where OTPs go. `log`: development only, the code is written to the local log and nothing is sent. A real provider (MSG91) comes before go-live |
 | `OTP_FIXED_CODE` | empty; **`123456` with the `dev` profile** | Development only: every OTP is this code, for every mobile number. Empty = random codes. The app refuses to start with a fixed code and a real `SMS_PROVIDER` |
 | `SMS_API_KEY`, `SMS_SENDER_ID` | (commented out) | For the real SMS provider; not read yet |

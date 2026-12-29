@@ -897,7 +897,8 @@ a request body.
 **Login and sessions.** Our own JSON endpoints (`api.v1.identity.AuthController`); Spring Security
 only guards the paths (`SecurityConfig`: everything except `/api/v1/auth/**`, system and health
 needs login). The session is server-side in PostgreSQL (Spring Session, `db/migration/V1_15__session.sql`);
-the browser holds only the http-only `MANDI_SESSION` cookie (`secure`, `SameSite=Lax`, 7 days idle).
+the browser holds only the http-only `MANDI_SESSION` cookie (`secure`, `SameSite=Lax`). The
+login ends after 7 days without use; the cookie itself outlives a closed browser (`SessionConfig`).
 The session keeps internal ids only: the user id (the principal) and the active firm id. Only
 controllers read it, through `api.support.session.SessionAuth`, and pass the ids to use cases.
 
