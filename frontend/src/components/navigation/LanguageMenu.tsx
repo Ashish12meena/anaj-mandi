@@ -4,6 +4,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { LANGUAGES, setLanguage, type Language } from '@/i18n'
+import { toast } from 'sonner'
 import { cn } from '@/utils/cn'
 
 const LANGUAGE_LABELS: Record<Language, string> = { en: 'English', hi: 'हिंदी' }
@@ -22,7 +23,7 @@ export function LanguageMenu({ className }: { className?: string }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {LANGUAGES.map((lng) => (
-          <DropdownMenuItem key={lng} onSelect={() => setLanguage(lng)}>
+          <DropdownMenuItem key={lng} onSelect={() => { setLanguage(lng).catch(() => toast.error(t('errors.NETWORK_ERROR'))) }}>
             <span className="flex-1" lang={lng}>{LANGUAGE_LABELS[lng]}</span>
             {i18n.language === lng && <Check className="text-primary" aria-hidden="true" />}
           </DropdownMenuItem>

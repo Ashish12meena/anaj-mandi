@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, expect, it, vi } from 'vitest'
-import '@/i18n'
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { loadLanguage } from '@/i18n'
 import { ErrorPage } from './ErrorPage'
 import { OfflineBanner } from './OfflineBanner'
 
+beforeAll(() => loadLanguage('en'))
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 it('shows the error page, without the technical error, when a screen crashes', async () => {

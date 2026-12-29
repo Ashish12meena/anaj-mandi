@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { Building2, Check, ChevronDown, LogOut, Menu, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -62,8 +61,6 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
       </DropdownMenu>
 
       <div className="ml-auto flex items-center gap-2">
-        <Badge tone="warning" className="hidden md:inline-flex">{t('shell.designPreview')}</Badge>
-
         <LanguageMenu />
 
         <DropdownMenu>

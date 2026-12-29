@@ -1,57 +1,15 @@
 import { createBrowserRouter, Navigate } from 'react-router'
+import { PageLoading } from '@/components/feedback/PageLoading'
+import { screen } from './chunks'
 import { ErrorPage } from '@/components/feedback/ErrorPage'
 import { AuthLayout, GuestOnly, NewAccountOnly, RequireAuth } from '@/features/auth/AuthLayout'
-import { LoginPage } from '@/features/auth/LoginPage'
-import { RegisterPage } from '@/features/auth/RegisterPage'
-import { FirstLoginPage } from '@/features/auth/FirstLoginPage'
-import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
-import { CreateFirmPage } from '@/features/auth/CreateFirmPage'
 import { plannedItems } from '@/components/navigation/nav'
-import { DashboardPage } from '@/features/dashboard/DashboardPage'
-import { PurchasesPage } from '@/features/purchases/PurchasesPage'
-import { NewPurchasePage } from '@/features/purchases/NewPurchasePage'
-import { PurchaseDetailPage } from '@/features/purchases/PurchaseDetailPage'
-import { FarmerDetailPage } from '@/features/farmers/FarmerDetailPage'
-import { PurchaseCalculatorPage } from '@/features/purchase-calculator/PurchaseCalculatorPage'
-import { FarmersPage } from '@/features/farmers/FarmersPage'
-import { SalesPage } from '@/features/sales/SalesPage'
-import { NewSalePage } from '@/features/sales/NewSalePage'
-import { SaleDetailPage } from '@/features/sales/SaleDetailPage'
-import { ClientsPage } from '@/features/clients/ClientsPage'
-import { ClientDetailPage } from '@/features/clients/ClientDetailPage'
-import { StockPage } from '@/features/stock/StockPage'
-import { StockMovementsPage } from '@/features/stock/StockMovementsPage'
-import { GodownsPage } from '@/features/stock/GodownsPage'
-import { PartyMoneyRegisterPage } from '@/features/payments/PartyMoneyRegisterPage'
-import { RecordPartyMoneyPage } from '@/features/payments/RecordPartyMoneyPage'
-import { ExpensesPage } from '@/features/expenses/ExpensesPage'
-import { DeductionsPage } from '@/features/deductions/DeductionsPage'
-import { CashBankPage } from '@/features/cash-bank/CashBankPage'
-import { ReportsPage } from '@/features/reports/ReportsPage'
-import { ReportPage } from '@/features/reports/ReportPage'
-import { FinancialOverviewPage } from '@/features/financial-overview/FinancialOverviewPage'
-import { FirmSettingsPage } from '@/features/settings/FirmSettingsPage'
-import { MandiChargesPage } from '@/features/settings/MandiChargesPage'
-import { CropsPage } from '@/features/settings/CropsPage'
-import { MemberPermissionsPage } from '@/features/settings/MemberPermissionsPage'
-import { RolePage } from '@/features/settings/RolePage'
-import { UsersPage } from '@/features/settings/UsersPage'
-import { OpeningBalancesPage } from '@/features/settings/OpeningBalancesPage'
-import { LockDatePage } from '@/features/settings/LockDatePage'
-import { AuditLogPage } from '@/features/settings/AuditLogPage'
-import { ActivityPage } from '@/features/settings/ActivityPage'
 import { NotFoundPage, PlannedPage } from '@/features/planned/PlannedPage'
-import { LandingPage } from '@/features/landing/LandingPage'
-import { AccountPage } from '@/features/account/AccountPage'
 import { AdminGuestOnly, RequireAdmin } from '@/features/admin/AdminLayout'
-import { AdminLoginPage } from '@/features/admin/AdminLoginPage'
-import { AdminMandisPage } from '@/features/admin/AdminMandisPage'
-import { AdminMandiDetailPage } from '@/features/admin/AdminMandiDetailPage'
-import { AdminCropsPage } from '@/features/admin/AdminCropsPage'
 
 /**
  * Feature routes (guideline 4.1). Every route can be refreshed / deep-linked.
- * Large screens become lazy routes when the bundle grows (Tech Stack 5).
+ * Each screen is its own file, downloaded when first opened (chunks.ts, Tech Stack 5).
  *
  * Sign-in (PRD 4.1-4.2): log in / sign up / reset password for visitors; create firm right after
  * sign-up; everything else needs a signed-in user (RequireAuth renders the app shell).
@@ -60,77 +18,77 @@ import { AdminCropsPage } from '@/features/admin/AdminCropsPage'
  */
 export const router = createBrowserRouter([
   // Anything a frame itself throws; a page's own crash is caught inside its frame below.
-  { errorElement: <ErrorPage fullScreen />, children: [
+  { errorElement: <ErrorPage fullScreen />, hydrateFallbackElement: <PageLoading />, children: [
   // Landing page: what visitors see at /; /welcome shows it to signed-in users too.
-  { path: '/welcome', element: <LandingPage /> },
+  { path: '/welcome', ...screen(() => import('@/features/landing/LandingPage'), (m) => <m.LandingPage />) },
   {
     element: <AuthLayout />,
     children: [
       {
         element: <GuestOnly />,
         children: [
-          { path: '/login', element: <LoginPage /> },
-          { path: '/register', element: <RegisterPage /> },
-          { path: '/forgot-password', element: <ForgotPasswordPage /> },
-          { path: '/first-login', element: <FirstLoginPage /> },
+          { path: '/login', ...screen(() => import('@/features/auth/LoginPage'), (m) => <m.LoginPage />) },
+          { path: '/register', ...screen(() => import('@/features/auth/RegisterPage'), (m) => <m.RegisterPage />) },
+          { path: '/forgot-password', ...screen(() => import('@/features/auth/ForgotPasswordPage'), (m) => <m.ForgotPasswordPage />) },
+          { path: '/first-login', ...screen(() => import('@/features/auth/FirstLoginPage'), (m) => <m.FirstLoginPage />) },
         ],
       },
-      { element: <NewAccountOnly />, children: [{ path: '/create-firm', element: <CreateFirmPage /> }] },
-      { element: <AdminGuestOnly />, children: [{ path: '/admin/login', element: <AdminLoginPage /> }] },
+      { element: <NewAccountOnly />, children: [{ path: '/create-firm', ...screen(() => import('@/features/auth/CreateFirmPage'), (m) => <m.CreateFirmPage />) }] },
+      { element: <AdminGuestOnly />, children: [{ path: '/admin/login', ...screen(() => import('@/features/admin/AdminLoginPage'), (m) => <m.AdminLoginPage />) }] },
     ],
   },
   {
     element: <RequireAdmin />,
     children: [{ errorElement: <ErrorPage />, children: [
       { path: '/admin', element: <Navigate to="/admin/mandis" replace /> },
-      { path: '/admin/mandis', element: <AdminMandisPage /> },
-      { path: '/admin/mandis/:id', element: <AdminMandiDetailPage /> },
-      { path: '/admin/crops', element: <AdminCropsPage /> },
+      { path: '/admin/mandis', ...screen(() => import('@/features/admin/AdminMandisPage'), (m) => <m.AdminMandisPage />) },
+      { path: '/admin/mandis/:id', ...screen(() => import('@/features/admin/AdminMandiDetailPage'), (m) => <m.AdminMandiDetailPage />) },
+      { path: '/admin/crops', ...screen(() => import('@/features/admin/AdminCropsPage'), (m) => <m.AdminCropsPage />) },
       { path: '/admin/*', element: <Navigate to="/admin/mandis" replace /> },
     ] }],
   },
   {
     element: <RequireAuth />,
     children: [{ errorElement: <ErrorPage />, children: [
-      { path: '/', element: <DashboardPage /> },
-      { path: '/purchases', element: <PurchasesPage /> },
-      { path: '/purchases/new', element: <NewPurchasePage /> },
-      { path: '/purchases/:id', element: <PurchaseDetailPage /> },
-      { path: '/purchases/:id/edit', element: <NewPurchasePage /> },
-      { path: '/purchase-calculator', element: <PurchaseCalculatorPage /> },
-      { path: '/farmers', element: <FarmersPage /> },
-      { path: '/farmers/:id', element: <FarmerDetailPage /> },
-      { path: '/sales', element: <SalesPage /> },
-      { path: '/sales/new', element: <NewSalePage /> },
-      { path: '/sales/:id', element: <SaleDetailPage /> },
-      { path: '/sales/:id/edit', element: <NewSalePage /> },
-      { path: '/clients', element: <ClientsPage /> },
-      { path: '/clients/:id', element: <ClientDetailPage /> },
-      { path: '/stock', element: <StockPage /> },
-      { path: '/stock-movements', element: <StockMovementsPage /> },
-      { path: '/godowns', element: <GodownsPage /> },
-      { path: '/farmer-payments', element: <PartyMoneyRegisterPage key="farmer" kind="farmer" /> },
-      { path: '/farmer-payments/new', element: <RecordPartyMoneyPage key="farmer" kind="farmer" /> },
-      { path: '/client-receipts', element: <PartyMoneyRegisterPage key="client" kind="client" /> },
-      { path: '/client-receipts/new', element: <RecordPartyMoneyPage key="client" kind="client" /> },
-      { path: '/farmer-deductions', element: <DeductionsPage /> },
-      { path: '/expenses', element: <ExpensesPage /> },
-      { path: '/cash-bank', element: <CashBankPage /> },
-      { path: '/reports', element: <ReportsPage /> },
-      { path: '/reports/:key', element: <ReportPage /> },
-      { path: '/financial-overview', element: <FinancialOverviewPage /> },
-      { path: '/settings/firm', element: <FirmSettingsPage /> },
-      { path: '/settings/mandis', element: <MandiChargesPage /> },
-      { path: '/settings/crops', element: <CropsPage /> },
-      { path: '/settings/users', element: <UsersPage /> },
-      { path: '/settings/users/:id', element: <MemberPermissionsPage /> },
-      { path: '/settings/users/roles/new', element: <RolePage key="new" /> },
-      { path: '/settings/users/roles/:id', element: <RolePage key="edit" /> },
-      { path: '/settings/opening-balances', element: <OpeningBalancesPage /> },
-      { path: '/settings/lock-date', element: <LockDatePage /> },
-      { path: '/settings/audit-log', element: <AuditLogPage /> },
-      { path: '/settings/activity', element: <ActivityPage /> },
-      { path: '/account', element: <AccountPage /> },
+      { path: '/', ...screen(() => import('@/features/dashboard/DashboardPage'), (m) => <m.DashboardPage />) },
+      { path: '/purchases', ...screen(() => import('@/features/purchases/PurchasesPage'), (m) => <m.PurchasesPage />) },
+      { path: '/purchases/new', ...screen(() => import('@/features/purchases/NewPurchasePage'), (m) => <m.NewPurchasePage />) },
+      { path: '/purchases/:id', ...screen(() => import('@/features/purchases/PurchaseDetailPage'), (m) => <m.PurchaseDetailPage />) },
+      { path: '/purchases/:id/edit', ...screen(() => import('@/features/purchases/NewPurchasePage'), (m) => <m.NewPurchasePage />) },
+      { path: '/purchase-calculator', ...screen(() => import('@/features/purchase-calculator/PurchaseCalculatorPage'), (m) => <m.PurchaseCalculatorPage />) },
+      { path: '/farmers', ...screen(() => import('@/features/farmers/FarmersPage'), (m) => <m.FarmersPage />) },
+      { path: '/farmers/:id', ...screen(() => import('@/features/farmers/FarmerDetailPage'), (m) => <m.FarmerDetailPage />) },
+      { path: '/sales', ...screen(() => import('@/features/sales/SalesPage'), (m) => <m.SalesPage />) },
+      { path: '/sales/new', ...screen(() => import('@/features/sales/NewSalePage'), (m) => <m.NewSalePage />) },
+      { path: '/sales/:id', ...screen(() => import('@/features/sales/SaleDetailPage'), (m) => <m.SaleDetailPage />) },
+      { path: '/sales/:id/edit', ...screen(() => import('@/features/sales/NewSalePage'), (m) => <m.NewSalePage />) },
+      { path: '/clients', ...screen(() => import('@/features/clients/ClientsPage'), (m) => <m.ClientsPage />) },
+      { path: '/clients/:id', ...screen(() => import('@/features/clients/ClientDetailPage'), (m) => <m.ClientDetailPage />) },
+      { path: '/stock', ...screen(() => import('@/features/stock/StockPage'), (m) => <m.StockPage />) },
+      { path: '/stock-movements', ...screen(() => import('@/features/stock/StockMovementsPage'), (m) => <m.StockMovementsPage />) },
+      { path: '/godowns', ...screen(() => import('@/features/stock/GodownsPage'), (m) => <m.GodownsPage />) },
+      { path: '/farmer-payments', ...screen(() => import('@/features/payments/PartyMoneyRegisterPage'), (m) => <m.PartyMoneyRegisterPage key="farmer" kind="farmer" />) },
+      { path: '/farmer-payments/new', ...screen(() => import('@/features/payments/RecordPartyMoneyPage'), (m) => <m.RecordPartyMoneyPage key="farmer" kind="farmer" />) },
+      { path: '/client-receipts', ...screen(() => import('@/features/payments/PartyMoneyRegisterPage'), (m) => <m.PartyMoneyRegisterPage key="client" kind="client" />) },
+      { path: '/client-receipts/new', ...screen(() => import('@/features/payments/RecordPartyMoneyPage'), (m) => <m.RecordPartyMoneyPage key="client" kind="client" />) },
+      { path: '/farmer-deductions', ...screen(() => import('@/features/deductions/DeductionsPage'), (m) => <m.DeductionsPage />) },
+      { path: '/expenses', ...screen(() => import('@/features/expenses/ExpensesPage'), (m) => <m.ExpensesPage />) },
+      { path: '/cash-bank', ...screen(() => import('@/features/cash-bank/CashBankPage'), (m) => <m.CashBankPage />) },
+      { path: '/reports', ...screen(() => import('@/features/reports/ReportsPage'), (m) => <m.ReportsPage />) },
+      { path: '/reports/:key', ...screen(() => import('@/features/reports/ReportPage'), (m) => <m.ReportPage />) },
+      { path: '/financial-overview', ...screen(() => import('@/features/financial-overview/FinancialOverviewPage'), (m) => <m.FinancialOverviewPage />) },
+      { path: '/settings/firm', ...screen(() => import('@/features/settings/FirmSettingsPage'), (m) => <m.FirmSettingsPage />) },
+      { path: '/settings/mandis', ...screen(() => import('@/features/settings/MandiChargesPage'), (m) => <m.MandiChargesPage />) },
+      { path: '/settings/crops', ...screen(() => import('@/features/settings/CropsPage'), (m) => <m.CropsPage />) },
+      { path: '/settings/users', ...screen(() => import('@/features/settings/UsersPage'), (m) => <m.UsersPage />) },
+      { path: '/settings/users/:id', ...screen(() => import('@/features/settings/MemberPermissionsPage'), (m) => <m.MemberPermissionsPage />) },
+      { path: '/settings/users/roles/new', ...screen(() => import('@/features/settings/RolePage'), (m) => <m.RolePage key="new" />) },
+      { path: '/settings/users/roles/:id', ...screen(() => import('@/features/settings/RolePage'), (m) => <m.RolePage key="edit" />) },
+      { path: '/settings/opening-balances', ...screen(() => import('@/features/settings/OpeningBalancesPage'), (m) => <m.OpeningBalancesPage />) },
+      { path: '/settings/lock-date', ...screen(() => import('@/features/settings/LockDatePage'), (m) => <m.LockDatePage />) },
+      { path: '/settings/audit-log', ...screen(() => import('@/features/settings/AuditLogPage'), (m) => <m.AuditLogPage />) },
+      { path: '/settings/activity', ...screen(() => import('@/features/settings/ActivityPage'), (m) => <m.ActivityPage />) },
+      { path: '/account', ...screen(() => import('@/features/account/AccountPage'), (m) => <m.AccountPage />) },
       ...plannedItems.map((item) => ({ path: item.path, element: <PlannedPage item={item} /> })),
       { path: '*', element: <NotFoundPage /> },
     ] }],

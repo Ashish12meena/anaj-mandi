@@ -51,7 +51,6 @@
       "owner": "Owner",
       "staff": "Staff"
     },
-    "designPreview": "Design preview · sample data",
     "booksLocked": "Books locked up to {{date}}",
     "bottomNav": {
       "label": "Quick navigation",
@@ -557,6 +556,10 @@
     "back": "Back to dashboard"
   },
   "crash": {
+    "notLoaded": {
+      "title": "This screen could not be opened",
+      "body": "Check the internet connection, then reload the page."
+    },
     "title": "This screen stopped working",
     "body": "Records you have already saved are safe. Reload the page to try again; anything typed but not saved has to be entered again.",
     "reload": "Reload page"

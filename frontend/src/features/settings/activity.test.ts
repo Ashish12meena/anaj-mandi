@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => vi.stubGlobal('document', { documentElement: { lang: 'en' } }))
 
-import i18n from '@/i18n'
+import i18n, { loadLanguage } from '@/i18n'
 import { ACTIVITIES, ACTIVITY_COLUMNS, activityGrid, entriesOf, entriesPath, fetchActivity, periods } from './activity'
 import { fetchAuditLog } from './auditLog'
 
@@ -40,7 +40,8 @@ describe('activity counts (demo)', () => {
 
   it('makes a file with one row per person and translated headings', async () => {
     const people = await fetchActivity(from, to)
-    for (const language of ['en', 'hi']) {
+    for (const language of ['en', 'hi'] as const) {
+      await loadLanguage(language)
       await i18n.changeLanguage(language)
       const grid = activityGrid(i18n.t, people)
       expect(grid.rows).toHaveLength(people.length)

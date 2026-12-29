@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import Decimal from 'decimal.js'
 import { strFromU8, unzipSync } from 'fflate'
-import i18n from '@/i18n'
+import i18n, { loadLanguage } from '@/i18n'
 import { loadPurchases, type PurchaseFilters } from '@/features/purchases/purchases'
 import { loadAllSales, type SaleFilters } from '@/features/sales/sales'
 import { loadAllMoneyRows } from '@/features/payments/partyMoneyData'
@@ -116,7 +116,7 @@ describe('registers', () => {
   const purchases = (f: Partial<PurchaseFilters> = {}): PurchaseFilters =>
     ({ from: '', to: '', mandi: '', crop: '', q: '', status: '', payment: '', stock: '', ...f })
   const sales: SaleFilters = { from: '', to: '', q: '', crop: '', godown: '', status: '', payment: '' }
-  beforeAll(async () => { await i18n.changeLanguage('en') })
+  beforeAll(async () => { await Promise.all([loadLanguage('en'), loadLanguage('hi')]); await i18n.changeLanguage('en') })
 
   it('has every purchase that matches, not only the first page', async () => {
     const page = await loadPurchases(purchases(), 1)

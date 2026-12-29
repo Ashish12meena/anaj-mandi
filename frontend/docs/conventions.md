@@ -92,7 +92,6 @@ the backend.
   imports of a feature with its API hooks, then deleting `src/mocks` (guideline §13.7).
   - `admin.ts`: the platform admin's supported mandis (with standard settings and a count of
     firms using each, never which firms), the app default mandi and the system crops.
-- The top bar shows **"Design preview · sample data"** while this phase lasts.
 - **Platform admin** (`/admin`) signs in separately from firm users, with its own session in
   `mocks/authStore.ts`. Demo admin: mobile `90000 00001`, password `admin@123` (shown on the
   admin log in card). A firm user's session never opens `/admin`.
@@ -150,6 +149,10 @@ the backend.
   typed is lost. A call gives up after 60 seconds: `REQUEST_TIMEOUT` when trying again is harmless,
   `SAVE_UNCONFIRMED` for a POST without an idempotency key. `OfflineBanner` shows while there is no
   connection.
+- **Small first download** (29 Dec 2026): each screen is its own file (`screen()` in `app/routes/chunks.ts`), and
+  only the chosen language is loaded. A new page goes in the router through `screen()`, never a plain import.
+  Text in the other language (a bill) needs `useLanguageTexts` first. Both language files must have
+  every text (`i18n.test.ts`): there is no fallback to English.
 - **Register search boxes** use `SearchInput` (`components/forms`), directly inside `Field`: it searches when
   typing stops, never at each key.
 - **Offline calculator** (8 Dec 2026): `features/purchase-calculator/settingsBundle.ts` downloads the

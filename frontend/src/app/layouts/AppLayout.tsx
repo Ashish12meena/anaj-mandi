@@ -8,6 +8,7 @@ import { BottomNav } from '@/components/navigation/BottomNav'
 import { hidesBottomNav } from '@/components/navigation/nav'
 import { FirmProvider, useFirm } from '@/app/providers/FirmProvider'
 import { USE_BACKEND } from '@/app/config'
+import { NavigationProgress } from '@/components/feedback/PageLoading'
 import { OfflineBanner } from '@/components/feedback/OfflineBanner'
 import { refreshAccess } from '@/features/auth/session'
 import { SessionExpiredDialog } from '@/features/auth/components/SessionExpiredDialog'
@@ -93,6 +94,7 @@ export function AppLayout() {
         </div>
         <BottomNav onOpenMenu={() => setDrawerOpen(true)} />
       </div>
+      <NavigationProgress />
       <CalculatorSettingsSync />
       <SessionExpiredDialog />
     </FirmProvider>

@@ -8,12 +8,13 @@ import '@fontsource/noto-sans-devanagari/400.css'
 import '@fontsource/noto-sans-devanagari/500.css'
 import '@fontsource/noto-sans-devanagari/600.css'
 import '@/styles/index.css'
-import '@/i18n'
+import { loadLanguage, savedLanguage } from '@/i18n'
 import { queryClient } from '@/app/providers/queryClient'
 import { router } from '@/app/routes/router'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!
+const start = () => createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={300}>
@@ -24,3 +25,8 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 )
+
+loadLanguage(savedLanguage()).then(start, () => {
+  // No texts at all yet, so this one sentence is in both languages.
+  root.textContent = 'Could not load the app. Check the internet connection and reload the page. / ऐप लोड नहीं हुआ। इंटरनेट कनेक्शन जाँचें और पेज दोबारा लोड करें।'
+})

@@ -1,7 +1,5 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
-import en from './locales/en.json'
-import hi from './locales/hi.json'
 
 /**
  * English / Hindi screens (PRD 4.7).
@@ -13,6 +11,8 @@ import hi from './locales/hi.json'
  * - Names entered with an optional Hindi version (crops, mandis, charges)
  *   come from the server as name_en / name_hi; use pickName().
  *
+ * Only the chosen language is downloaded; the other one when it is needed (setLanguage, useLanguageTexts).
+ *
  * The language chosen here will later be saved to users.preferred_language.
  */
 export const LANGUAGES = ['en', 'hi'] as const
@@ -20,7 +20,7 @@ export type Language = (typeof LANGUAGES)[number]
 
 const STORAGE_KEY = 'mandi.language'
 
-function savedLanguage(): Language {
+export function savedLanguage(): Language {
   try {
     const value = localStorage.getItem(STORAGE_KEY)
     return value === 'hi' ? 'hi' : 'en'
@@ -30,16 +30,35 @@ function savedLanguage(): Language {
 }
 
 void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, hi: { translation: hi } },
+  resources: {},
+  initAsync: false,
   lng: savedLanguage(),
-  fallbackLng: 'en',
+  fallbackLng: false, // both files have every text (i18n.test.ts)
   interpolation: { escapeValue: false }, // React already escapes
 })
 
 document.documentElement.lang = i18n.language
 
-export function setLanguage(language: Language) {
-  void i18n.changeLanguage(language)
+const FILES = {
+  en: () => import('./locales/en.json'),
+  hi: () => import('./locales/hi.json'),
+}
+
+/** Downloads a language's texts, once. Rejects when they cannot be loaded (no connection). */
+export async function loadLanguage(language: Language): Promise<void> {
+  if (i18n.hasResourceBundle(language, 'translation')) return
+  const { default: texts } = await FILES[language]()
+  i18n.addResourceBundle(language, 'translation', texts)
+}
+
+let wanted: Language | undefined
+
+/** Rejects, and leaves the language as it was, when its texts cannot be loaded. */
+export async function setLanguage(language: Language): Promise<void> {
+  wanted = language
+  await loadLanguage(language)
+  if (wanted !== language) return // another one was chosen meanwhile
+  await i18n.changeLanguage(language)
   document.documentElement.lang = language
   try {
     localStorage.setItem(STORAGE_KEY, language)

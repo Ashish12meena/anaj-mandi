@@ -229,7 +229,10 @@ function LanguageSwitch() {
         const selected = i18n.language === lng
         return (
           <button key={lng} type="button" lang={lng} aria-pressed={selected}
-            onClick={() => { if (!selected) { setLanguage(lng); toast.success(t('account.language.changed')) } }}
+            onClick={() => {
+              if (selected) return
+              setLanguage(lng).then(() => toast.success(i18n.t('account.language.changed')), () => toast.error(t('errors.NETWORK_ERROR')))
+            }}
             className={cn('h-9 min-w-24 rounded px-4 text-sm transition-colors', selected ? 'bg-surface font-medium text-primary ring-1 ring-line' : 'text-ink-secondary hover:text-ink')}>
             {LANGUAGE_LABELS[lng]}
           </button>

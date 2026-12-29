@@ -1,9 +1,9 @@
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Loader2, LogOut, MapPinned, ShieldCheck, Sprout } from 'lucide-react'
+import { LogOut, MapPinned, ShieldCheck, Sprout } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand-mark'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
+import { NavigationProgress, PageLoading } from '@/components/feedback/PageLoading'
 import { Button } from '@/components/ui/button'
 import { LanguageMenu } from '@/components/navigation/LanguageMenu'
 import { cn } from '@/utils/cn'
@@ -32,6 +32,7 @@ export function AdminLayout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
+      <NavigationProgress />
       <header className="sticky top-0 z-30 border-b border-line bg-surface">
         <div className="flex h-16 items-center gap-3 px-4 lg:px-6">
           <BrandMark />
@@ -43,7 +44,6 @@ export function AdminLayout() {
             {LINKS.map((l) => <AdminLink key={l.key} name={l.key} to={l.to} icon={l.icon} />)}
           </nav>
           <div className="ml-auto flex items-center gap-2">
-            <Badge tone="warning" className="hidden lg:inline-flex">{t('shell.designPreview')}</Badge>
             <LanguageMenu />
             {admin && <span className="hidden text-sm text-ink-secondary xl:inline">{admin.name}</span>}
             <Button variant="ghost" size="sm" onClick={signOut}><LogOut aria-hidden="true" /><span className="max-sm:sr-only">{t('shell.signOut')}</span></Button>
@@ -77,7 +77,7 @@ function AdminLink({ name, to, icon: Icon }: { name: string; to: string; icon: t
 export function RequireAdmin() {
   const admin = useAdminSession()
   const location = useLocation()
-  if (admin === undefined) return <Checking />
+  if (admin === undefined) return <PageLoading />
   if (!admin) return <Navigate to="/admin/login" replace state={{ from: location.pathname + location.search }} />
   return <AdminLayout />
 }
@@ -86,18 +86,7 @@ export function RequireAdmin() {
 export function AdminGuestOnly() {
   const admin = useAdminSession()
   const location = useLocation()
-  if (admin === undefined) return <Checking />
+  if (admin === undefined) return <PageLoading />
   if (admin) return <Navigate to={(location.state as { from?: string } | null)?.from ?? '/admin/mandis'} replace />
   return <Outlet />
-}
-
-/** Backend mode: asking the server who is signed in. */
-function Checking() {
-  const { t } = useTranslation()
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas" role="status">
-      <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" />
-      <span className="sr-only">{t('common.loading')}</span>
-    </div>
-  )
 }

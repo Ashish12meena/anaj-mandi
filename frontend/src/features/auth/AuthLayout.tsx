@@ -1,17 +1,20 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Loader2 } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand-mark'
-import { Badge } from '@/components/ui/badge'
+import { PageLoading } from '@/components/feedback/PageLoading'
 import { LanguageMenu } from '@/components/navigation/LanguageMenu'
 import { AppLayout } from '@/app/layouts/AppLayout'
-import { LandingPage } from '@/features/landing/LandingPage'
-import { USE_BACKEND } from '@/app/config'
+import { loadScreen } from '@/app/routes/chunks'
 import { useServerUnreachable, useSession } from './session'
-import { OfflineCalculatorPage } from '@/features/purchase-calculator/PurchaseCalculatorPage'
 import { storedBundle } from '@/features/purchase-calculator/settingsBundle'
 import { cn } from '@/utils/cn'
+
+// Not part of the first download: signed-in people never see the one and rarely the other.
+const LandingPage = lazy(() => loadScreen(async () => ({ default: (await import('@/features/landing/LandingPage')).LandingPage })))
+const OfflineCalculatorPage = lazy(() => loadScreen(async () => ({
+  default: (await import('@/features/purchase-calculator/PurchaseCalculatorPage')).OfflineCalculatorPage,
+})))
 
 /** Page frame for log in, sign up, password reset and firm creation: brand, language, content. */
 export function AuthLayout() {
@@ -28,7 +31,6 @@ export function AuthLayout() {
           </span>
         </Link>
         <div className="ml-auto flex items-center gap-2">
-          {!USE_BACKEND && <Badge tone="warning" className="hidden md:inline-flex">{t('shell.designPreview')}</Badge>}
           <LanguageMenu />
         </div>
       </header>
@@ -81,17 +83,6 @@ export function SignUpSteps({ current }: { current: 1 | 2 | 3 }) {
 
 type FromState = { from?: string } | null
 
-/** While the server says who is signed in (backend mode, first load only). */
-function Checking() {
-  const { t } = useTranslation()
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas" role="status">
-      <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-      <span className="sr-only">{t('common.loading')}</span>
-    </div>
-  )
-}
-
 /**
  * The main app: only when signed in, and only after a new account has created its firm.
  * A visitor who is not signed in sees the landing page at / and the log-in screen elsewhere.
@@ -100,10 +91,10 @@ export function RequireAuth() {
   const session = useSession()
   const unreachable = useServerUnreachable()
   const location = useLocation()
-  if (session === undefined) return <Checking />
+  if (session === undefined) return <PageLoading />
   // PRD 9.10: no connection, but this device kept the calculator settings: the calculator still works.
-  if (!session && unreachable && location.pathname === '/purchase-calculator' && storedBundle()) return <OfflineCalculator />
-  if (!session && location.pathname === '/') return <LandingPage />
+  if (!session && unreachable && location.pathname === '/purchase-calculator' && storedBundle()) return <Suspense fallback={<PageLoading />}><OfflineCalculator /></Suspense>
+  if (!session && location.pathname === '/') return <Suspense fallback={<PageLoading />}><LandingPage /></Suspense>
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   if (session.isNew) return <Navigate to="/create-firm" replace />
   return <AppLayout />
@@ -133,7 +124,7 @@ function OfflineCalculator() {
 export function GuestOnly() {
   const session = useSession()
   const location = useLocation()
-  if (session === undefined) return <Checking />
+  if (session === undefined) return <PageLoading />
   if (session) {
     const from = (location.state as FromState)?.from
     return <Navigate to={session.isNew ? '/create-firm' : (from ?? '/')} replace />
@@ -144,7 +135,7 @@ export function GuestOnly() {
 /** Create firm: right after sign-up only. */
 export function NewAccountOnly() {
   const session = useSession()
-  if (session === undefined) return <Checking />
+  if (session === undefined) return <PageLoading />
   if (!session) return <Navigate to="/login" replace />
   if (!session.isNew) return <Navigate to="/" replace />
   return <Outlet />

@@ -12,6 +12,7 @@ import { Field } from '@/components/forms/field'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { DocumentStatusBadge, PaymentStatusBadge } from '@/components/data-display/StatusBadges'
 import { EmptyState } from '@/components/feedback/EmptyState'
+import { useLanguageTexts } from '@/i18n/useLanguageTexts'
 import { useFirm } from '@/app/providers/FirmProvider'
 import { USE_BACKEND } from '@/app/config'
 import { formatDate, formatDateTime, formatKg, formatRupees } from '@/utils/format'
@@ -34,6 +35,7 @@ export function SaleDetailPage() {
   const [params] = useSearchParams()
   const [language, setLanguage] = useState<'en' | 'hi'>(params.get('billLang') === 'hi' ? 'hi' : params.get('billLang') === 'en' ? 'en' : firm.defaultBillLanguage)
   const [format, setFormat] = useState<'a4' | 'receipt'>(params.get('paper') === 'receipt' ? 'receipt' : 'a4')
+  const billTexts = useLanguageTexts(language)
   const [cancelling, setCancelling] = useState(false)
   const [cancelKey, setCancelKey] = useState(newActionKey)   // renewed each time the dialog opens
 
@@ -87,7 +89,7 @@ export function SaleDetailPage() {
               <ActionLink to="/sales" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft aria-hidden="true" />{t('nav.sales')}</ActionLink>
               {isDraft
                 ? sale.editable && <ActionLink to={editLink} className={buttonVariants()}><Pencil aria-hidden="true" />{t('common.editDraft')}</ActionLink>
-                : can('sale.print') && <Button onClick={print}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}
+                : can('sale.print') && <Button onClick={print} disabled={billTexts !== 'ready'}><Printer aria-hidden="true" />{t('purchaseDetail.print')}</Button>}
             </>
           }
         />
@@ -122,7 +124,9 @@ export function SaleDetailPage() {
               action={sale.editable ? <ActionLink to={editLink} className={buttonVariants()}>{t('common.editDraft')}</ActionLink> : undefined} /></Panel>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-line bg-white print:overflow-visible print:border-0">
-              <SaleBill sale={sale} firm={firm} language={language} format={format} />
+              {billTexts === 'ready'
+                ? <SaleBill sale={sale} firm={firm} language={language} format={format} />
+                : <p role="status" className="px-4 py-10 text-center text-sm text-ink-secondary">{t(billTexts === 'failed' ? 'errors.NETWORK_ERROR' : 'common.loading')}</p>}
             </div>
           )}
         </div>
