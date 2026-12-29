@@ -32,7 +32,7 @@
     "mandisCharges": "मंडी और शुल्क",
     "crops": "फसलें",
     "users": "उपयोगकर्ता और अनुमतियाँ",
-    "openingBalances": "प्रारंभिक शेष",
+    "openingBalances": "शुरुआती बैलेंस",
     "lockDate": "वित्तीय वर्ष / लॉक तारीख",
     "activity": "गतिविधि",
     "auditLog": "ऑडिट लॉग",
@@ -174,7 +174,7 @@
       "submit": "फर्म बनाएँ",
       "created": "{{firm}} बन गई। प्रीव्यू नमूना फर्मों और डेटा के साथ चलता रहेगा।",
       "signOut": "साइन आउट करें, बाद में पूरा करें",
-      "createdLive": "{{firm}} बन गई। अब अपने किसान, गोदाम और प्रारंभिक शेष जोड़ें।",
+      "createdLive": "{{firm}} बन गई। अब अपने किसान, गोदाम और शुरुआती बैलेंस जोड़ें।",
       "noMandis": "अभी कोई मंडी सेट नहीं है। पहले डेवलपमेंट मंडियाँ लोड करें (backend/docs/setup.md)।",
       "mandiChoose": "मंडी चुनें"
     },
@@ -583,7 +583,7 @@
     "expenses_payable": "बकाया खर्च",
     "owner_capital": "मालिक की पूंजी",
     "owner_drawings": "मालिक की निकासी",
-    "opening_balance_equity": "प्रारंभिक शेष",
+    "opening_balance_equity": "शुरुआती बैलेंस",
     "sales": "बिक्री",
     "farmer_deductions_recovered": "किसान कटौती वसूली",
     "farmer_adjustments_recovered": "किसान अतिरिक्त कटौती वसूली",
@@ -722,7 +722,7 @@
     },
     "statementTitle": "{{name}} का खाता विवरण",
     "statementPeriod": "{{from}} से {{to}}",
-    "opening": "प्रारंभिक शेष",
+    "opening": "शुरुआती बैलेंस",
     "closing": "अंतिम शेष",
     "columns": {
       "date": "तारीख",
@@ -1156,7 +1156,7 @@
       "balance": "बाद में शेष"
     },
     "types": {
-      "opening": "प्रारंभिक",
+      "opening": "शुरुआती",
       "purchase_receipt": "खरीद से आया",
       "sale_dispatch": "बिक्री",
       "transfer_out": "ट्रांसफर बाहर",
