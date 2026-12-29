@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { BellRing, Loader2, MapPin, Pencil, Plus, Star } from 'lucide-react'
+import { BellRing, MapPin, Pencil, Plus, Star } from 'lucide-react'
 import { toast } from 'sonner'
+import { CardsSkeleton, ListSkeleton } from '@/components/feedback/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Panel, PanelBody, PanelHeader } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
@@ -75,7 +76,7 @@ export function MandiChargesPage() {
     <div className="space-y-6">
       <PageHeader title={t('mandis.title')} description={t('mandis.description')} />
 
-      {list.isPending && <Spinner />}
+      {list.isPending && <CardsSkeleton count={2} list={6} />}
       {list.isError && <Retry error={list.error} onRetry={() => void list.refetch()} />}
 
       {list.data && (
@@ -125,7 +126,7 @@ export function MandiChargesPage() {
         </div>
       )}
 
-      {selected && rules.isPending && <Spinner />}
+      {selected && rules.isPending && <Panel><ListSkeleton /></Panel>}
       {rules.isError && <Retry error={rules.error} onRetry={() => void rules.refetch()} />}
 
       {selected && rules.data && (
@@ -413,16 +414,6 @@ function AmountBasisSetting({ firmId, mandi, readOnly }: { firmId: string; mandi
         {!readOnly && <Button variant="secondary" loading={saving} disabled={basis === mandi.amountWeightBasis} onClick={() => void save()}>{t('mandis.amountBasis.save')}</Button>}
       </PanelBody>
     </Panel>
-  )
-}
-
-function Spinner() {
-  const { t } = useTranslation()
-  return (
-    <div className="flex justify-center py-16" role="status">
-      <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-      <span className="sr-only">{t('common.loading')}</span>
-    </div>
   )
 }
 

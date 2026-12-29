@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { History, UsersRound, X } from 'lucide-react'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -71,7 +72,7 @@ export function ActivityPage() {
         {q.isError ? (
           <p className="px-4 py-6 text-sm text-danger" role="alert">{errorText(t, q.error)}</p>
         ) : q.isPending ? (
-          <p className="px-4 py-6 text-sm text-ink-secondary">{t('common.loading')}</p>
+          <ListSkeleton />
         ) : people.length === 0 ? (
           <EmptyState icon={UsersRound} message={t('activity.empty')} />
         ) : (

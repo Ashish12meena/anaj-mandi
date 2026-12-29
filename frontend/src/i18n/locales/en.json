@@ -39,6 +39,8 @@
     "deductions": "Farmer Deductions"
   },
   "shell": {
+    "messages": "Messages",
+    "mainMenu": "Main menu",
     "collapse": "Collapse menu",
     "expand": "Expand menu",
     "openMenu": "Open menu",
@@ -172,7 +174,7 @@
       "submit": "Create firm",
       "created": "{{firm}} created. The preview continues with sample firms and data.",
       "signOut": "Sign out and finish later",
-      "createdLive": "{{firm}} created. Other screens still show sample data until they are connected.",
+      "createdLive": "{{firm}} created. Next: add your farmers, godowns and opening balances.",
       "noMandis": "No mandis are set up yet. Load the development mandis first (backend/docs/setup.md).",
       "mandiChoose": "Choose a mandi"
     },

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, History, MoreHorizontal, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -161,7 +162,7 @@ export function StockMovementsPage() {
         {list.isError ? (
           <p className="px-4 py-6 text-sm text-danger" role="alert">{errorText(t, list.error)}</p>
         ) : list.isPending ? (
-          <p className="px-4 py-6 text-sm text-ink-secondary">{t('common.loading')}</p>
+          <ListSkeleton />
         ) : rows.length === 0 ? (
           <EmptyState icon={History} message={t('movements.noResults')}
             action={FILTER_KEYS.some((k) => f[k])

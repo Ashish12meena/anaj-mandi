@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { MoreHorizontal, Plus, Receipt, XCircle, Zap } from 'lucide-react'
 import { toast } from 'sonner'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -140,7 +141,7 @@ export function ExpensesPage() {
         {list.isError ? (
           <p className="px-4 py-6 text-sm text-danger" role="alert">{errorText(t, list.error)}</p>
         ) : list.isPending ? (
-          <p className="px-4 py-6 text-sm text-ink-secondary">{t('common.loading')}</p>
+          <ListSkeleton />
         ) : rows.length === 0 ? (
           <EmptyState icon={Receipt} message={anyFilter ? t('expenses.noResults') : t('expenses.empty')}
             action={anyFilter

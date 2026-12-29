@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { mayReloadForNewVersion, ScreenLoadError } from '@/app/routes/chunks'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { cn } from '@/utils/cn'
 
 /**
@@ -15,6 +16,7 @@ export function ErrorPage({ fullScreen = false }: { fullScreen?: boolean }) {
   const { t } = useTranslation()
   const error = useRouteError()
   const text = error instanceof ScreenLoadError ? 'crash.notLoaded' : 'crash'
+  usePageTitle(t(`${text}.title`))
   useEffect(() => { if (mayReloadForNewVersion(error)) window.location.reload() }, [error])
   return (
     <div role="alert" className={cn('flex flex-col items-center justify-center gap-3 px-6 py-16 text-center', fullScreen && 'min-h-screen bg-canvas')}>

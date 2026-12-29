@@ -153,6 +153,8 @@ the backend.
   only the chosen language is loaded. A new page goes in the router through `screen()`, never a plain import.
   Text in the other language (a bill) needs `useLanguageTexts` first. Both language files must have
   every text (`i18n.test.ts`): there is no fallback to English.
+- **Loading**: content that is loading shows a shape from `components/feedback/Skeleton.tsx`, not the word
+  "Loading"; spinners are for buttons and small dialogs. `PageHeader` also names the browser tab.
 - **Register search boxes** use `SearchInput` (`components/forms`), directly inside `Field`: it searches when
   typing stops, never at each key.
 - **Offline calculator** (8 Dec 2026): `features/purchase-calculator/settingsBundle.ts` downloads the

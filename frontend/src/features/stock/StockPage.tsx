@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeftRight, History, Package, Shapes, SlidersHorizontal } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
@@ -125,7 +126,7 @@ export function StockPage() {
           <EmptyState icon={Package} message={errorText(t, query.error)}
             action={<Button variant="secondary" onClick={() => void query.refetch()}>{t('mandis.retry')}</Button>} />
         ) : query.isPending ? (
-          <p className="px-5 py-8 text-sm text-ink-secondary">{t('common.loading')}</p>
+          <ListSkeleton />
         ) : rows.length === 0 ? (
           <EmptyState icon={Package} message={anyFilter ? t('stock.empty') : t('stock.none')}
             action={anyFilter ? <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button> : undefined} />

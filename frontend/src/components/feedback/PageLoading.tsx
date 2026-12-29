@@ -21,7 +21,7 @@ export function NavigationProgress() {
     <div role="status" className="no-print">
       {loading && (
         <>
-          <div className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-primary" aria-hidden="true" />
+          <div className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-primary motion-reduce:animate-none" aria-hidden="true" />
           <span className="sr-only">{t('common.loading')}</span>
         </>
       )}

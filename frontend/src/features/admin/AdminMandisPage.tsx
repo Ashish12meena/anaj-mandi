@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Loader2, Plus, Search, Star } from 'lucide-react'
+import { AlertTriangle, Plus, Search, Star } from 'lucide-react'
 import { toast } from 'sonner'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -47,10 +48,7 @@ export function AdminMandisPage() {
         actions={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('admin.mandis.add')}</Button>} />
 
       {query.isPending && (
-        <div className="flex justify-center py-16" role="status">
-          <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <span className="sr-only">{t('common.loading')}</span>
-        </div>
+        <Panel><ListSkeleton /></Panel>
       )}
       {query.isError && (
         <Panel>

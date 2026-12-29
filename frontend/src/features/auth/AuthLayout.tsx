@@ -8,6 +8,7 @@ import { AppLayout } from '@/app/layouts/AppLayout'
 import { loadScreen } from '@/app/routes/chunks'
 import { useServerUnreachable, useSession } from './session'
 import { storedBundle } from '@/features/purchase-calculator/settingsBundle'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { cn } from '@/utils/cn'
 
 // Not part of the first download: signed-in people never see the one and rarely the other.
@@ -50,6 +51,7 @@ export function AuthCard({ title, description, step, children, footer, className
   footer?: ReactNode
   className?: string
 }) {
+  usePageTitle(title)
   return (
     <div className={cn('w-full max-w-md', className)}>
       <div className="rounded-xl border border-line bg-surface p-6 sm:p-8">

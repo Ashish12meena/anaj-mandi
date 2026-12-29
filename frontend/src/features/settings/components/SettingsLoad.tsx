@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Loader2 } from 'lucide-react'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { Button } from '@/components/ui/button'
 import { errorText } from '@/services/api/errorText'
 
@@ -17,8 +17,6 @@ export function SettingsLoad({ queries }: { queries: UseQueryResult<unknown>[] }
     )
   }
   return (
-    <div className="flex justify-center py-16" role="status">
-      <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" /><span className="sr-only">{t('common.loading')}</span>
-    </div>
+    <ListSkeleton />
   )
 }

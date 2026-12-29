@@ -4,6 +4,7 @@ import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Building2, ChevronDown, FileText } from 'lucide-react'
 import { toast } from 'sonner'
+import { RecordSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -62,7 +63,7 @@ export function NewPurchasePage() {
   const draft = usePurchase(firm.id, id)
 
   if (!id) return <PurchaseEditor />
-  if (draft.isPending) return <PageHeader title={t('newPurchase.editTitle')} />
+  if (draft.isPending) return <div className="space-y-6"><PageHeader title={t('newPurchase.editTitle')} /><RecordSkeleton /></div>
   if (draft.isError || !draft.data.editable) {
     return (
       <div className="space-y-6">

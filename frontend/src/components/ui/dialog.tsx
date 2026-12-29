@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import * as RadixDialog from '@radix-ui/react-dialog'
+import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { cn } from '@/utils/cn'
 
@@ -16,6 +17,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   footer?: ReactNode
   className?: string
 }) {
+  const { t } = useTranslation()
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
@@ -34,7 +36,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
                 <RadixDialog.Description className="mt-1 text-sm text-ink-secondary">{description}</RadixDialog.Description>
               )}
             </div>
-            <RadixDialog.Close className="rounded-md p-1 text-ink-secondary hover:bg-surface-muted" aria-label="Close">
+            <RadixDialog.Close className="rounded-md p-1 text-ink-secondary hover:bg-surface-muted" aria-label={t('common.close')}>
               <X className="size-4" aria-hidden="true" />
             </RadixDialog.Close>
           </div>

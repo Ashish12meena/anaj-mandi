@@ -22,7 +22,7 @@ export function Sidebar({ collapsed = false, onToggle, inDrawer = false, onNavig
   const { canOpen } = useFirm()
 
   return (
-    <nav aria-label="Main" className={cn('flex h-full flex-col bg-surface', !inDrawer && 'border-r border-line')}>
+    <nav aria-label={t('shell.mainMenu')} className={cn('flex h-full flex-col bg-surface', !inDrawer && 'border-r border-line')}>
       <div className={cn('flex h-16 shrink-0 items-center gap-2 border-b border-line', narrow ? 'justify-center px-2' : 'px-5')}>
         <BrandMark />
         {!narrow && <span className="text-base font-semibold text-ink">{t('app.name')}</span>}

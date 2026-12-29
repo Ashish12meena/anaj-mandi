@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Factory, Loader2, Plus, Search } from 'lucide-react'
+import { Factory, Plus, Search } from 'lucide-react'
 import Decimal from 'decimal.js'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -88,9 +89,7 @@ export function ClientsPage() {
         </div>
 
         {list.isPending ? (
-          <div className="flex justify-center py-16" role="status">
-            <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" /><span className="sr-only">{t('common.loading')}</span>
-          </div>
+          <ListSkeleton />
         ) : list.isError ? (
           <div className="space-y-3 px-5 py-6">
             <p className="text-sm text-danger" role="alert">{errorText(t, list.error)}</p>

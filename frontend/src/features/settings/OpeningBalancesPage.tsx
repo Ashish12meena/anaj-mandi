@@ -2,8 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Ban, Banknote, CalendarCheck, ClipboardList, Factory, Loader2, Package, Plus, Receipt, Tractor, type LucideIcon } from 'lucide-react'
+import { Ban, Banknote, CalendarCheck, ClipboardList, Factory, Package, Plus, Receipt, Tractor, type LucideIcon } from 'lucide-react'
 import type Decimal from 'decimal.js'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Panel, PanelHeader } from '@/components/ui/panel'
@@ -39,9 +40,7 @@ export function OpeningBalancesPage() {
     <div className="space-y-6">
       <PageHeader title={t('opening.title')} description={t('opening.description')} />
       {query.isPending ? (
-        <div className="flex justify-center py-16" role="status">
-          <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" /><span className="sr-only">{t('common.loading')}</span>
-        </div>
+        <Panel><ListSkeleton /></Panel>
       ) : query.isError ? (
         <Panel>
           <div className="space-y-3 px-5 py-6">

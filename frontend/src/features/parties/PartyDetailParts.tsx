@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, MapPin, Phone, type LucideIcon } from 'lucide-react'
+import { MapPin, Phone, type LucideIcon } from 'lucide-react'
 import type { UseQueryResult } from '@tanstack/react-query'
+import { RecordSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -27,9 +28,7 @@ export function PartyQueryState({ query, title, notFound, backTo, icon, children
   const { t } = useTranslation()
   if (query.isPending) {
     return (
-      <div className="flex justify-center py-16" role="status">
-        <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" /><span className="sr-only">{t('common.loading')}</span>
-      </div>
+      <RecordSkeleton />
     )
   }
   if (query.isError) {

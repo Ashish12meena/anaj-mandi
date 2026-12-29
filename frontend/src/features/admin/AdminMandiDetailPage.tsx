@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowLeft, Info, Loader2, Pencil, Plus, Send, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Info, Pencil, Plus, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { RecordSkeleton } from '@/components/feedback/Skeleton'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
 import { Field } from '@/components/forms/field'
@@ -69,10 +70,7 @@ export function AdminMandiDetailPage() {
     return (
       <div className="space-y-6">
         {back}
-        <div className="flex justify-center py-16" role="status">
-          <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <span className="sr-only">{t('common.loading')}</span>
-        </div>
+        <RecordSkeleton />
       </div>
     )
   }

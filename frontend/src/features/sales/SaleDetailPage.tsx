@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Ban, FileText, Pencil, Printer } from 'lucide-react'
 import { toast } from 'sonner'
+import { ListSkeleton, RecordSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Select } from '@/components/ui/input'
@@ -39,7 +40,7 @@ export function SaleDetailPage() {
   const [cancelling, setCancelling] = useState(false)
   const [cancelKey, setCancelKey] = useState(newActionKey)   // renewed each time the dialog opens
 
-  if (query.isPending) return <PageHeader title={t('nav.sales')} />
+  if (query.isPending) return <div className="space-y-6"><PageHeader title={t('nav.sales')} /><RecordSkeleton /></div>
   if (query.isError) {
     return (
       <div className="space-y-6">
@@ -126,7 +127,8 @@ export function SaleDetailPage() {
             <div className="overflow-x-auto rounded-lg border border-line bg-white print:overflow-visible print:border-0">
               {billTexts === 'ready'
                 ? <SaleBill sale={sale} firm={firm} language={language} format={format} />
-                : <p role="status" className="px-4 py-10 text-center text-sm text-ink-secondary">{t(billTexts === 'failed' ? 'errors.NETWORK_ERROR' : 'common.loading')}</p>}
+                : billTexts === 'loading' ? <ListSkeleton rows={8} />
+                : <p role="alert" className="px-4 py-10 text-center text-sm text-danger">{t('errors.NETWORK_ERROR')}</p>}
             </div>
           )}
         </div>

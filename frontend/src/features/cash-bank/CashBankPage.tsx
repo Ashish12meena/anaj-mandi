@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeftRight, Banknote, Info, Landmark, MinusCircle, MoreHorizontal, Plus, PlusCircle, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import Decimal from 'decimal.js'
+import { CardsSkeleton, ListSkeleton } from '@/components/feedback/Skeleton'
 import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -80,7 +81,7 @@ export function CashBankPage() {
       {accountsQuery.isError ? (
         <p className="text-sm text-danger" role="alert">{errorText(t, accountsQuery.error)}</p>
       ) : accountsQuery.isPending ? (
-        <p className="text-sm text-ink-secondary">{t('common.loading')}</p>
+        <CardsSkeleton />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-lg border border-primary/30 bg-primary-subtle p-4">
@@ -124,7 +125,7 @@ export function CashBankPage() {
           {book.isError ? (
             <p className="px-4 py-6 text-sm text-danger" role="alert">{errorText(t, book.error)}</p>
           ) : book.isPending ? (
-            <p className="px-4 py-6 text-sm text-ink-secondary">{t('common.loading')}</p>
+            <ListSkeleton />
           ) : (
             <Table>
               <THead>

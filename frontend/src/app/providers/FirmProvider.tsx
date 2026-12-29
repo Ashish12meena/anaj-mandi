@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { PageLoading } from '@/components/feedback/PageLoading'
 import { Dialog } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { USE_BACKEND } from '@/app/config'
@@ -106,7 +107,7 @@ export function FirmProvider({ children }: { children: ReactNode }) {
   // Signed in without a firm cannot reach here (RequireAuth sends them to Create firm).
   if (!firm) return null
   // Bills and dates need the real profile: wait for it (a failed load keeps the basic firm).
-  if (USE_BACKEND && settings.isPending) return null
+  if (USE_BACKEND && settings.isPending) return <PageLoading />
 
   return (
     <FirmContext.Provider value={value}>

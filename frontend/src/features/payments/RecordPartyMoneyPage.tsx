@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, Building2, Info, RotateCcw } from 'lucide-react'
 import Decimal from 'decimal.js'
 import { toast } from 'sonner'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { ParchiNote } from '@/components/data-display/ParchiNote'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -227,7 +228,7 @@ export function RecordPartyMoneyPage({ kind }: { kind: PartyKind }) {
             {!party ? (
               <PanelBody><p className="text-sm text-ink-secondary">{t('money.allocation.pickParty')}</p></PanelBody>
             ) : allBills.isLoading ? (
-              <PanelBody><p className="text-sm text-ink-secondary">{t('common.loading')}</p></PanelBody>
+              <ListSkeleton rows={3} />
             ) : bills.length === 0 ? (
               <PanelBody><p className="text-sm text-ink-secondary">{t('money.allocation.none')}</p></PanelBody>
             ) : (

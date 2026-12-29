@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Pencil, Plus } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Dialog } from '@/components/ui/dialog'
@@ -46,10 +47,7 @@ export function AdminCropsPage() {
         actions={<Button onClick={() => setEditing({ crop: null })}><Plus aria-hidden="true" />{t('admin.crops.add')}</Button>} />
 
       {query.isPending && (
-        <div className="flex justify-center py-16" role="status">
-          <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <span className="sr-only">{t('common.loading')}</span>
-        </div>
+        <Panel><ListSkeleton /></Panel>
       )}
       {query.isError && (
         <Panel>

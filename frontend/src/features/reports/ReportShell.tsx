@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, FileSearch, LockKeyhole, Printer } from 'lucide-react'
+import { CardsSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -82,7 +83,7 @@ export function ReportShell({ title, purpose, range = true, filters, summary, fi
       {error ? (
         <Panel><p className="px-5 py-6 text-sm text-danger" role="alert">{errorText(t, error)}</p></Panel>
       ) : loading ? (
-        <Panel><p className="px-5 py-6 text-sm text-ink-secondary">{t('common.loading')}</p></Panel>
+        <CardsSkeleton list={6} />
       ) : (
         <>
           {summary && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{summary}</div>}

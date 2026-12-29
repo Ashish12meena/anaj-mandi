@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Coins, HandCoins, Lock, Plus, Receipt, Store } from 'lucide-react'
+import { CardsSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { buttonVariants } from '@/components/ui/button'
 import { Panel, PanelHeader } from '@/components/ui/panel'
@@ -53,7 +54,7 @@ export function DashboardPage() {
       {q.isError ? (
         <Panel><p className="px-5 py-6 text-sm text-danger" role="alert">{errorText(t, q.error)}</p></Panel>
       ) : !q.data ? (
-        <Panel><p className="px-5 py-6 text-sm text-ink-secondary">{t('common.loading')}</p></Panel>
+        <CardsSkeleton list={4} />
       ) : <Figures dashboard={q.data} />}
     </div>
   )

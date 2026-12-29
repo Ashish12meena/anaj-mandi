@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
+import { usePageTitle } from '@/hooks/usePageTitle'
 
-/** Guideline 3.5: title, optional description / context, primary action aligned right. */
+/** Guideline 3.5: title (also the browser tab's name), optional description / context, primary action aligned right. */
 export function PageHeader({ title, description, context, actions }: {
   title: ReactNode
   description?: ReactNode
@@ -8,6 +9,7 @@ export function PageHeader({ title, description, context, actions }: {
   context?: ReactNode
   actions?: ReactNode
 }) {
+  usePageTitle(title)
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">

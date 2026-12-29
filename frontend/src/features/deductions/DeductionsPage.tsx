@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { MinusCircle } from 'lucide-react'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
@@ -95,7 +96,7 @@ export function DeductionsPage() {
         {list.isError ? (
           <p className="px-4 py-6 text-sm text-danger" role="alert">{errorText(t, list.error)}</p>
         ) : list.isPending ? (
-          <p className="px-4 py-6 text-sm text-ink-secondary">{t('common.loading')}</p>
+          <ListSkeleton />
         ) : rows.length === 0 ? (
           <EmptyState icon={MinusCircle} message={anyFilter ? t('deductions.noResults') : t('deductions.empty')}
             action={anyFilter ? <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>{t('common.clearFilters')}</Button> : undefined} />

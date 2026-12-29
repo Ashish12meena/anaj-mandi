@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Building2, CalendarRange, FileText, Loader2, Lock, Package, ScrollText, Sprout, Users, Warehouse, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Building2, CalendarRange, FileText, Lock, Package, ScrollText, Sprout, Users, Warehouse, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { RecordSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -75,10 +76,7 @@ export function FirmSettingsPage() {
           </PanelBody>
         </Panel>
       ) : (
-        <div className="flex justify-center py-16" role="status">
-          <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <span className="sr-only">{t('common.loading')}</span>
-        </div>
+        <RecordSkeleton />
       )}
     </div>
   )

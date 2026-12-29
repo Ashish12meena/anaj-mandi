@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { HandCoins, MoreHorizontal, Plus, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -121,7 +122,7 @@ export function PartyMoneyRegisterPage({ kind }: { kind: PartyKind }) {
           <EmptyState icon={HandCoins} message={t('mandis.loadFailed')}
             action={<Button variant="secondary" onClick={() => void list.refetch()}>{t('mandis.retry')}</Button>} />
         ) : list.isLoading ? (
-          <p className="px-5 py-8 text-sm text-ink-secondary">{t('common.loading')}</p>
+          <ListSkeleton />
         ) : list.rows.length === 0 ? (
           <EmptyState icon={HandCoins} message={anyFilter ? t(`${ns}.noResults`) : t(`${ns}.empty`)}
             action={anyFilter

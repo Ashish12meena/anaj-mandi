@@ -54,7 +54,7 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
                 <span className="block font-medium">{f.name}</span>
                 <span className="block text-xs text-ink-secondary">{f.city}</span>
               </span>
-              {f.id === firm.id && <Check className="text-primary" aria-label="Active" />}
+              {f.id === firm.id && <Check className="text-primary" aria-label={t('shell.activeFirm')} />}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>

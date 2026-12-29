@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AlertTriangle, CheckCircle2, Info, Printer } from 'lucide-react'
 import type Decimal from 'decimal.js'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { RecordLink } from '@/components/navigation/PageLink'
 import type { Position as PositionData } from '@/features/reports/reportData'
 import { Button } from '@/components/ui/button'
@@ -89,7 +90,7 @@ export function FinancialOverviewPage() {
       {q.isError ? (
         <Panel><p className="px-5 py-6 text-sm text-danger" role="alert">{errorText(t, q.error)}</p></Panel>
       ) : !p ? (
-        <Panel><p className="px-5 py-6 text-sm text-ink-secondary">{t('common.loading')}</p></Panel>
+        <Panel><ListSkeleton rows={10} /></Panel>
       ) : <Position p={p} asOf={asOf} />}
     </div>
   )

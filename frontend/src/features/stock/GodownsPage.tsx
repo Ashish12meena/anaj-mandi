@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, MapPin, Pencil, Plus, Star } from 'lucide-react'
+import { MapPin, Pencil, Plus, Star } from 'lucide-react'
 import { toast } from 'sonner'
+import { CardsSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -58,10 +59,7 @@ export function GodownsPage() {
       />
 
       {query.isPending && (
-        <div className="flex justify-center py-16" role="status">
-          <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <span className="sr-only">{t('common.loading')}</span>
-        </div>
+        <CardsSkeleton />
       )}
       {query.isError && (
         <Panel>

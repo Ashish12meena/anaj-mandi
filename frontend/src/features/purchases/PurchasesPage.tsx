@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Ban, MoreHorizontal, Pencil, Plus, Printer, ShoppingCart, Trash2, HandCoins } from 'lucide-react'
 import { toast } from 'sonner'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -161,7 +162,7 @@ export function PurchasesPage() {
           <EmptyState icon={ShoppingCart} message={errorText(t, list.error)}
             action={<Button variant="secondary" onClick={() => void list.refetch()}>{t('mandis.retry')}</Button>} />
         ) : list.isPending ? (
-          <p role="status" className="px-4 py-10 text-center text-sm text-ink-secondary">{t('common.loading')}</p>
+          <ListSkeleton />
         ) : rows.length === 0 ? (
           <EmptyState
             icon={ShoppingCart}

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { usePageTitle } from '@/hooks/usePageTitle'
 import { AlertTriangle, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,7 @@ import { adminAuth } from './adminSession'
  */
 export function AdminLoginPage() {
   const { t } = useTranslation()
+  usePageTitle(t('admin.login.title')) // the card's title carries an icon, so it cannot name the tab
   const [mobile, setMobile] = useState('')
   const [password, setPassword] = useState('')
   const [submitted, setSubmitted] = useState(false)

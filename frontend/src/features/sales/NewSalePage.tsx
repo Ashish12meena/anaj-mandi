@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, Building2, ChevronDown, FileText } from 'lucide-react'
 import Decimal from 'decimal.js'
 import { toast } from 'sonner'
+import { RecordSkeleton } from '@/components/feedback/Skeleton'
 import { ActionLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -54,7 +55,7 @@ export function NewSalePage() {
   const draft = useSale(firm.id, id)
 
   if (!id) return <SaleEditor />
-  if (draft.isPending) return <PageHeader title={t('newSale.editTitle')} />
+  if (draft.isPending) return <div className="space-y-6"><PageHeader title={t('newSale.editTitle')} /><RecordSkeleton /></div>
   if (draft.isError || !draft.data.editable) {
     return (
       <div className="space-y-6">

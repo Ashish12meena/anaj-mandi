@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
+import { ListSkeleton } from '@/components/feedback/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Panel, PanelBody } from '@/components/ui/panel'
 import { Badge } from '@/components/ui/badge'
@@ -50,10 +51,7 @@ export function CropsPage() {
         actions={canChange && <Button onClick={() => setEditing('new')}><Plus aria-hidden="true" />{t('crops.add')}</Button>} />
 
       {query.isPending && (
-        <div className="flex justify-center py-16" role="status">
-          <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <span className="sr-only">{t('common.loading')}</span>
-        </div>
+        <Panel><ListSkeleton /></Panel>
       )}
       {query.isError && (
         <Panel>

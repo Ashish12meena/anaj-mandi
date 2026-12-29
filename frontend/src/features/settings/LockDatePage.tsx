@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, LockKeyhole, LockKeyholeOpen } from 'lucide-react'
 import { toast } from 'sonner'
+import { RecordSkeleton } from '@/components/feedback/Skeleton'
 import { RecordLink } from '@/components/navigation/PageLink'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -31,9 +32,7 @@ export function LockDatePage() {
     <div className="space-y-6">
       <PageHeader title={t('lock.title')} description={t('lock.description')} />
       {status.isPending ? (
-        <div className="flex justify-center py-16" role="status">
-          <Loader2 className="size-6 animate-spin text-ink-secondary" aria-hidden="true" /><span className="sr-only">{t('common.loading')}</span>
-        </div>
+        <RecordSkeleton />
       ) : status.isError ? (
         <Panel>
           <div className="space-y-3 px-5 py-6">
