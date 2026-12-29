@@ -144,6 +144,14 @@ the backend.
 - **Double taps** (8 Dec 2026): a create, confirm, cancel or receive call sends `X-Idempotency-Key`
   from `newActionKey()` (`services/api/client.ts`). Make the key when the user starts the action (the
   form or dialog opens) and send the same key on a retry; never one per click.
+- **When things go wrong** (29 Dec 2026): a screen that crashes shows `ErrorPage` inside the app frame
+  (`errorElement` in `app/routes/router.tsx`). A call refused with `UNAUTHORIZED` opens
+  `SessionExpiredDialog` over the page, which logs the same person in again, in the same firm, so nothing
+  typed is lost. A call gives up after 60 seconds: `REQUEST_TIMEOUT` when trying again is harmless,
+  `SAVE_UNCONFIRMED` for a POST without an idempotency key. `OfflineBanner` shows while there is no
+  connection.
+- **Register search boxes** use `SearchInput` (`components/forms`), directly inside `Field`: it searches when
+  typing stops, never at each key.
 - **Offline calculator** (8 Dec 2026): `features/purchase-calculator/settingsBundle.ts` downloads the
   firm's calculator settings (`GET /purchases/settings-bundle`) whenever the app is open and online
   (`AppLayout` keeps it fresh) and keeps the last copy per firm in `localStorage`
@@ -195,6 +203,7 @@ show error messages through translation keys.
 | What | Where |
 |---|---|
 | Unit tests | `src/**/*.test.ts`, run with `npm test` (example: `src/lib/format.test.ts`) |
+| Component tests | `src/**/*.test.tsx` with Testing Library; the first line is `// @vitest-environment jsdom` |
 | Shared calculation cases | `calc-test-cases/purchase/*.json`, run by `SharedPurchaseCasesTest` (Java) and `sharedCases.test.ts` (loaded with `import.meta.glob`, as the app's TypeScript has no Node types) |
 | End-to-end | Playwright, added when the first full flow exists |
 

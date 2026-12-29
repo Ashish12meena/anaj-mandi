@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import i18next from 'i18next'
+import { toast } from 'sonner'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
-import { ApiError, apiGet, apiSend } from '@/services/api/client'
+import { ApiError, apiGet, apiSend, onSessionExpired } from '@/services/api/client'
 import * as demo from '@/mocks/authStore'
 
 /**
@@ -51,6 +53,15 @@ export const adminAuth = USE_BACKEND
 // ====================================================================== backend
 
 const ADMIN_ME = ['admin-me'] as const
+
+// The session ended while the admin area is open: back to the admin log in, saying why.
+if (USE_BACKEND) {
+  onSessionExpired((path) => {
+    if (!path.startsWith('/api/v1/admin/') || !queryClient.getQueryData(ADMIN_ME)) return
+    queryClient.setQueryData(ADMIN_ME, null)
+    toast.error(i18next.t('auth.expired.title'))
+  })
+}
 
 async function fetchAdmin(): Promise<AdminSession | null> {
   try {

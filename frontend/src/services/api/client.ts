@@ -107,7 +107,7 @@ async function csrfToken(fresh: boolean): Promise<string | undefined> {
   const current = readCookie(CSRF_COOKIE)
   if (current) return current
   try {
-    await fetch('/api/v1/system/info', { credentials: 'include' })
+    await request('/api/v1/system/info', { method: 'GET' })
   } catch {
     return undefined // the send that follows reports the network problem
   }
@@ -123,7 +123,43 @@ export function onAccessRefused(listener: () => void) {
   accessRefused = listener
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+/** Told when the server says nobody is signed in any more, with the path that was refused. */
+type ExpiredListener = (path: string) => void
+const expiredListeners: ExpiredListener[] = []
+
+/** Adds a listener for a session the server has ended (features/auth/session.ts, features/admin/adminSession.ts). */
+export function onSessionExpired(listener: ExpiredListener) {
+  expiredListeners.push(listener)
+}
+
+/** How long to wait for an answer. Generous: a sleeping test server needs most of a minute to start. */
+export const REQUEST_TIMEOUT_MS = 60_000
+
+async function request<T>(path: string, init: RequestInit & { headers?: Record<string, string> }): Promise<T> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    return await answer<T>(path, { ...init, signal: controller.signal })
+  } catch (error) {
+    if (controller.signal.aborted) throw timedOut(path, init)
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * No answer in time does not mean nothing was saved. Trying again is harmless for a read, a PUT / DELETE and
+ * a call with an idempotency key; any other save may have gone through, so the message says to check first.
+ */
+function timedOut(path: string, init: RequestInit & { headers?: Record<string, string> }): ApiError {
+  const repeatable = init.method !== 'POST' || init.headers?.['X-Idempotency-Key'] !== undefined || path.includes('/auth/')
+  return repeatable
+    ? new ApiError(0, 'REQUEST_TIMEOUT', 'The server did not answer in time. Please try again.', [], null)
+    : new ApiError(0, 'SAVE_UNCONFIRMED', 'The server did not answer in time. This may already be saved: check before trying again.', [], null)
+}
+
+async function answer<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response
   try {
     response = await fetch(path, { credentials: 'include', ...init })
@@ -136,12 +172,14 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   let envelope: Envelope<T> | null = null
   try {
     envelope = (await response.json()) as Envelope<T>
-  } catch {
+  } catch (error) {
+    if (init.signal?.aborted) throw error // the time ran out while the answer was arriving
     // Not JSON (e.g. a proxy error page when the backend is down)
   }
 
   if (!response.ok || !envelope?.success) {
     if (envelope && ACCESS_CODES.includes(envelope.code)) accessRefused()
+    if (envelope?.code === 'UNAUTHORIZED') expiredListeners.forEach((listener) => listener(path))
     throw new ApiError(
       response.status,
       // No envelope with a 5xx: the backend itself did not answer (e.g. not started; the dev

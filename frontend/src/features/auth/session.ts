@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { USE_BACKEND } from '@/app/config'
 import { queryClient } from '@/app/providers/queryClient'
-import { ApiError, apiGet, apiSend, onAccessRefused } from '@/services/api/client'
+import { ApiError, apiGet, apiSend, onAccessRefused, onSessionExpired } from '@/services/api/client'
 import { normaliseMobile } from '@/utils/mobile'
 import type { Language } from '@/i18n'
 import * as demo from '@/mocks/authStore'
@@ -93,7 +93,10 @@ async function fetchMe(): Promise<Session | null> {
   try {
     return toSession(await apiGet<MeWire>('/api/v1/me'))
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return null
+    if (error instanceof ApiError && error.status === 401) {
+      setExpired(false) // the log in screen takes over
+      return null
+    }
     throw error
   }
 }
@@ -128,7 +131,54 @@ export function refreshAccess() {
 // The server refused something the screen offered: the ticks on this device are out of date.
 if (USE_BACKEND) onAccessRefused(() => void queryClient.invalidateQueries({ queryKey: ME }))
 
-const signedIn = (me: MeWire) => queryClient.setQueryData(ME, toSession(me))
+/*
+ * The session ended on the server while a page is open. The page stays, with whatever is typed on it, and
+ * SessionExpiredDialog asks for the password. Not for /me: its 401 already leads to the log in screen.
+ */
+let expired = false
+const expiredWatchers = new Set<() => void>()
+function setExpired(value: boolean) {
+  expired = value
+  expiredWatchers.forEach((notify) => notify())
+}
+export function useSessionExpired(): boolean {
+  return useSyncExternalStore((notify) => { expiredWatchers.add(notify); return () => expiredWatchers.delete(notify) }, () => expired)
+}
+export const dismissExpired = () => setExpired(false)
+
+if (USE_BACKEND) {
+  onSessionExpired((path) => {
+    if (path === '/api/v1/me' || path.startsWith('/api/v1/admin/')) return
+    if (queryClient.getQueryData(ME)) setExpired(true)
+  })
+}
+
+/**
+ * Logs the same person in again, in the firm the open page belongs to. Log in opens the firm used last,
+ * which another device may have changed: saving the page there would put the entry in the wrong firm.
+ */
+export async function resumeSession(password: string) {
+  const before = queryClient.getQueryData<Session>(ME)
+  if (!before) return
+  let me = await apiSend<MeWire>('POST', '/api/v1/auth/login', { mobile: before.mobile, password })
+  if (before.activeFirmId && me.activeFirmId !== before.activeFirmId) {
+    if (!me.firms.some((f) => f.id === before.activeFirmId)) {
+      // No longer in that firm, so the page cannot be kept: load the app afresh in the firm they do have.
+      window.location.assign('/')
+      return
+    }
+    await apiSend('PUT', '/api/v1/me/active-firm', { firmId: before.activeFirmId })
+    me = await apiGet<MeWire>('/api/v1/me')
+  }
+  signedIn(me)
+  // Only what failed meanwhile: reloading everything could reset a form being filled in.
+  void queryClient.refetchQueries({ type: 'active', predicate: (q) => q.state.status === 'error' })
+}
+
+const signedIn = (me: MeWire) => {
+  setExpired(false)
+  queryClient.setQueryData(ME, toSession(me))
+}
 const otpSent = (wire: OtpSentWire): OtpSent => ({ resendAfterSeconds: wire.resendAfterSeconds, expiresInSeconds: wire.expiresInSeconds })
 const wirePurpose = (purpose: OtpPurpose) => ({ register: 'REGISTER', reset: 'RESET_PASSWORD', first: 'STAFF_FIRST_LOGIN' })[purpose]
 const blank = (value: string) => (value.trim() === '' ? null : value.trim())
@@ -171,6 +221,7 @@ const backendAuth = {
     try {
       await apiSend<void>('POST', '/api/v1/auth/logout')
     } finally {
+      setExpired(false)
       queryClient.setQueryData(ME, null)
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== ME[0] })
     }

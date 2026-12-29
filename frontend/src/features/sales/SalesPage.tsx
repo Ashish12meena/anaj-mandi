@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Ban, MoreHorizontal, Pencil, Plus, Printer, Search, Trash2, Truck } from 'lucide-react'
+import { Ban, MoreHorizontal, Pencil, Plus, Printer, Trash2, Truck } from 'lucide-react'
 import { toast } from 'sonner'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { Panel } from '@/components/ui/panel'
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/forms/field'
+import { SearchInput } from '@/components/forms/SearchInput'
 import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { DocumentStatusBadge, PaymentStatusBadge } from '@/components/data-display/StatusBadges'
@@ -111,10 +112,7 @@ export function SalesPage() {
           <Field label={t('common.to')}><Input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
           <FilterPrimary>
             <Field label={t('sales.filters.client')}>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-                <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('sales.filters.clientPlaceholder')} className="h-9 pl-9" />
-              </div>
+              <SearchInput value={f.q} onSearch={(q) => set('q', q)} placeholder={t('sales.filters.clientPlaceholder')} />
             </Field>
           </FilterPrimary>
           <Field label={t('sales.filters.crop')}>

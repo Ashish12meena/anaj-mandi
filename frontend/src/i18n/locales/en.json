@@ -64,6 +64,13 @@
     "myAccount": "My account"
   },
   "auth": {
+    "expired": {
+      "title": "Your session has ended",
+      "body": "Log in again to continue. This page and what you typed on it are kept.",
+      "later": "Not now",
+      "done": "Logged in again. You can continue.",
+      "wrongPassword": "The password is incorrect. Try again."
+    },
     "tagline": "Purchases, sales, stock and ledgers for your mandi firm, in one place.",
     "features": {
       "bills": "Farmer bills calculated with your mandi’s charges, shown step by step",
@@ -184,6 +191,7 @@
     }
   },
   "common": {
+    "offline": "You are offline. What you see may be out of date, and nothing can be saved until the connection is back.",
     "parchi": "Boli Parchi {{number}}",
     "loading": "Loading…",
     "cancel": "Cancel",
@@ -547,6 +555,11 @@
     "title": "{{page}}",
     "body": "This screen is designed in a later round. Its layout follows design guideline section {{section}}.",
     "back": "Back to dashboard"
+  },
+  "crash": {
+    "title": "This screen stopped working",
+    "body": "Records you have already saved are safe. Reload the page to try again; anything typed but not saved has to be entered again.",
+    "reload": "Reload page"
   },
   "notFound": {
     "title": "Page not found",
@@ -3377,6 +3390,8 @@
     }
   },
   "errors": {
+    "REQUEST_TIMEOUT": "The server did not answer in time. Please try again.",
+    "SAVE_UNCONFIRMED": "The server did not answer in time. This may already be saved: check the list before trying again.",
     "EXPORT_TOO_LARGE": "More than 10,000 rows match. Choose shorter dates or more filters and export again.",
     "BAD_REQUEST": "The request could not be read.",
     "UNAUTHORIZED": "Please log in.",

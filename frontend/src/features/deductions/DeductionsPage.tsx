@@ -1,10 +1,11 @@
 import { useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { MinusCircle, Search } from 'lucide-react'
+import { MinusCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { Panel } from '@/components/ui/panel'
 import { Field } from '@/components/forms/field'
+import { SearchInput } from '@/components/forms/SearchInput'
 import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { PageHeader } from '@/components/data-display/PageHeader'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -80,10 +81,7 @@ export function DeductionsPage() {
           <Field label={t('common.to')}><Input type="date" value={f.to} onChange={(e) => set('to', e.target.value)} className="h-9" /></Field>
           <FilterPrimary>
             <Field label={t('deductions.filters.q')}>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-                <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('deductions.filters.qPlaceholder')} className="h-9 pl-9" />
-              </div>
+              <SearchInput value={f.q} onSearch={(q) => set('q', q)} placeholder={t('deductions.filters.qPlaceholder')} />
             </Field>
           </FilterPrimary>
           <Field label={t('deductions.columns.status')}>

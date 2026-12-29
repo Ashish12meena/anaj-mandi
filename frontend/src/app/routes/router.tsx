@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate } from 'react-router'
+import { ErrorPage } from '@/components/feedback/ErrorPage'
 import { AuthLayout, GuestOnly, NewAccountOnly, RequireAuth } from '@/features/auth/AuthLayout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
@@ -58,6 +59,8 @@ import { AdminCropsPage } from '@/features/admin/AdminCropsPage'
  * Platform admin (PRD 4.8): /admin/* has its own sign-in and frame, separate from firm users.
  */
 export const router = createBrowserRouter([
+  // Anything a frame itself throws; a page's own crash is caught inside its frame below.
+  { errorElement: <ErrorPage fullScreen />, children: [
   // Landing page: what visitors see at /; /welcome shows it to signed-in users too.
   { path: '/welcome', element: <LandingPage /> },
   {
@@ -78,17 +81,17 @@ export const router = createBrowserRouter([
   },
   {
     element: <RequireAdmin />,
-    children: [
+    children: [{ errorElement: <ErrorPage />, children: [
       { path: '/admin', element: <Navigate to="/admin/mandis" replace /> },
       { path: '/admin/mandis', element: <AdminMandisPage /> },
       { path: '/admin/mandis/:id', element: <AdminMandiDetailPage /> },
       { path: '/admin/crops', element: <AdminCropsPage /> },
       { path: '/admin/*', element: <Navigate to="/admin/mandis" replace /> },
-    ],
+    ] }],
   },
   {
     element: <RequireAuth />,
-    children: [
+    children: [{ errorElement: <ErrorPage />, children: [
       { path: '/', element: <DashboardPage /> },
       { path: '/purchases', element: <PurchasesPage /> },
       { path: '/purchases/new', element: <NewPurchasePage /> },
@@ -130,6 +133,7 @@ export const router = createBrowserRouter([
       { path: '/account', element: <AccountPage /> },
       ...plannedItems.map((item) => ({ path: item.path, element: <PlannedPage item={item} /> })),
       { path: '*', element: <NotFoundPage /> },
-    ],
+    ] }],
   },
+  ] },
 ])

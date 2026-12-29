@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { Ban, MoreHorizontal, Pencil, Plus, Printer, Search, ShoppingCart, Trash2, HandCoins } from 'lucide-react'
+import { Ban, MoreHorizontal, Pencil, Plus, Printer, ShoppingCart, Trash2, HandCoins } from 'lucide-react'
 import { toast } from 'sonner'
 import { ActionLink, RecordLink } from '@/components/navigation/PageLink'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table'
 import { Dialog } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field } from '@/components/forms/field'
+import { SearchInput } from '@/components/forms/SearchInput'
 import { FilterPanel, FilterPrimary } from '@/components/forms/FilterPanel'
 import { payBillPath } from '@/features/payments/partyMoney'
 import { PageHeader } from '@/components/data-display/PageHeader'
@@ -133,10 +134,7 @@ export function PurchasesPage() {
           </Field>
           <FilterPrimary>
             <Field label={t('purchases.filters.farmer')}>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-                <Input value={f.q} onChange={(e) => set('q', e.target.value)} placeholder={t('purchases.filters.farmerPlaceholder')} className="h-9 pl-9" />
-              </div>
+              <SearchInput value={f.q} onSearch={(q) => set('q', q)} placeholder={t('purchases.filters.farmerPlaceholder')} />
             </Field>
           </FilterPrimary>
           <Field label={t('purchases.filters.status')}>

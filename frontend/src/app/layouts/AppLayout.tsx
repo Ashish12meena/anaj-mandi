@@ -7,7 +7,10 @@ import { Topbar } from '@/components/navigation/Topbar'
 import { BottomNav } from '@/components/navigation/BottomNav'
 import { hidesBottomNav } from '@/components/navigation/nav'
 import { FirmProvider, useFirm } from '@/app/providers/FirmProvider'
+import { USE_BACKEND } from '@/app/config'
+import { OfflineBanner } from '@/components/feedback/OfflineBanner'
 import { refreshAccess } from '@/features/auth/session'
+import { SessionExpiredDialog } from '@/features/auth/components/SessionExpiredDialog'
 import { NoPermissionPage } from '@/features/planned/PlannedPage'
 import { clearCalculatorSettings, useSettingsBundle } from '@/features/purchase-calculator/settingsBundle'
 import { cn } from '@/utils/cn'
@@ -79,6 +82,8 @@ export function AppLayout() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar onOpenMenu={() => setDrawerOpen(true)} />
+          {/* The calculator works offline and says so itself; the demo needs no connection. */}
+          {USE_BACKEND && pathname !== '/purchase-calculator' && <OfflineBanner />}
           {/* Phones: room at the bottom for the bottom bar (or an entry screen's action bar). */}
           <main className={cn('flex-1 px-4 py-5 md:py-6 lg:px-6 print:p-0', hidesBottomNav(pathname) ? 'max-xl:pb-24' : 'max-md:pb-24')}>
             <div className="mx-auto max-w-[1440px]">
@@ -89,6 +94,7 @@ export function AppLayout() {
         <BottomNav onOpenMenu={() => setDrawerOpen(true)} />
       </div>
       <CalculatorSettingsSync />
+      <SessionExpiredDialog />
     </FirmProvider>
   )
 }
