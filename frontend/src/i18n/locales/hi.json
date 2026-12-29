@@ -33,7 +33,7 @@
     "crops": "फसलें",
     "users": "उपयोगकर्ता और अनुमतियाँ",
     "openingBalances": "शुरुआती बैलेंस",
-    "lockDate": "वित्तीय वर्ष / लॉक तारीख",
+    "lockDate": "वित्त वर्ष / लॉक तारीख",
     "activity": "गतिविधि",
     "auditLog": "कामों का रिकॉर्ड",
     "deductions": "किसान कटौतियाँ"
@@ -252,7 +252,7 @@
   },
   "dashboard": {
     "title": "डैशबोर्ड",
-    "subtitle": "आज, {{date}} · वित्तीय वर्ष {{fy}}",
+    "subtitle": "आज, {{date}} · वित्त वर्ष {{fy}}",
     "quick": {
       "newPurchase": "नई खरीद",
       "newSale": "नई बिक्री",
